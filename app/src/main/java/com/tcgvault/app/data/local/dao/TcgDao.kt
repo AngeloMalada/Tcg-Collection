@@ -74,7 +74,9 @@ interface TcgDao {
         """
         SELECT s.*,
                COUNT(DISTINCT CASE WHEN ce.quantity > 0 THEN c.id END) AS collectedUniqueCount,
-               COALESCE(SUM(CASE WHEN ce.quantity > 0 THEN ce.quantity ELSE 0 END), 0) AS totalOwnedCopies
+               COALESCE(SUM(CASE WHEN ce.quantity > 0 THEN ce.quantity ELSE 0 END), 0) AS totalOwnedCopies,
+               COUNT(DISTINCT c.name) AS distinctNameCount,
+               COUNT(DISTINCT CASE WHEN ce.quantity > 0 THEN c.name END) AS collectedDistinctNameCount
         FROM tcg_sets s
         LEFT JOIN tcg_cards c ON c.setId = s.id
         LEFT JOIN collection_entries ce ON ce.cardId = c.id
@@ -90,7 +92,9 @@ interface TcgDao {
         """
         SELECT s.*,
                COUNT(DISTINCT CASE WHEN ce.quantity > 0 THEN c.id END) AS collectedUniqueCount,
-               COALESCE(SUM(CASE WHEN ce.quantity > 0 THEN ce.quantity ELSE 0 END), 0) AS totalOwnedCopies
+               COALESCE(SUM(CASE WHEN ce.quantity > 0 THEN ce.quantity ELSE 0 END), 0) AS totalOwnedCopies,
+               COUNT(DISTINCT c.name) AS distinctNameCount,
+               COUNT(DISTINCT CASE WHEN ce.quantity > 0 THEN c.name END) AS collectedDistinctNameCount
         FROM tcg_sets s
         LEFT JOIN tcg_cards c ON c.setId = s.id
         LEFT JOIN collection_entries ce ON ce.cardId = c.id
@@ -144,7 +148,8 @@ interface TcgDao {
                COALESCE(ce.quantity, 0) AS ownedQuantity,
                COALESCE(ce.foilQuantity, 0) AS foilQuantity,
                s.name AS setName,
-               s.code AS setCode
+               s.code AS setCode,
+               1 AS variantCount
         FROM tcg_cards c
         INNER JOIN tcg_sets s ON s.id = c.setId
         LEFT JOIN collection_entries ce ON ce.cardId = c.id
@@ -206,7 +211,8 @@ interface TcgDao {
                ce.quantity AS ownedQuantity,
                ce.foilQuantity AS foilQuantity,
                s.name AS setName,
-               s.code AS setCode
+               s.code AS setCode,
+               1 AS variantCount
         FROM collection_entries ce
         INNER JOIN tcg_cards c ON c.id = ce.cardId
         INNER JOIN tcg_sets s ON s.id = c.setId
@@ -223,6 +229,7 @@ interface TcgDao {
         SELECT
             COALESCE((SELECT SUM(quantity) FROM collection_entries WHERE quantity > 0), 0) AS totalCopies,
             COALESCE((SELECT COUNT(*) FROM collection_entries WHERE quantity > 0), 0) AS uniqueCards,
+            COALESCE((SELECT COUNT(*) FROM (SELECT DISTINCT c.setId, c.name FROM collection_entries ce INNER JOIN tcg_cards c ON c.id = ce.cardId WHERE ce.quantity > 0)), 0) AS uniqueNameCards,
             COALESCE((SELECT SUM(ce.quantity) FROM collection_entries ce INNER JOIN tcg_cards c ON c.id = ce.cardId WHERE ce.quantity > 0 AND c.game = 'YUGIOH'), 0) AS yugiohCopies,
             COALESCE((SELECT SUM(ce.quantity) FROM collection_entries ce INNER JOIN tcg_cards c ON c.id = ce.cardId WHERE ce.quantity > 0 AND c.game = 'MTG'), 0) AS mtgCopies,
             COALESCE((SELECT SUM(ownedCount) FROM precon_decks WHERE ownedCount > 0), 0) AS ownedPrecons,

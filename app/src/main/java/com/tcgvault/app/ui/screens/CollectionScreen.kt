@@ -270,7 +270,10 @@ private fun OwnedCardRow(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${item.setCode} · #${card.collectorNumber}",
+                    text = buildString {
+                        append("${item.setCode} · #${card.collectorNumber}")
+                        if (item.variantCount > 1) append(" · ${item.variantCount} versions")
+                    },
                     fontFamily = MonoFont,
                     style = MaterialTheme.typography.labelMedium,
                     color = TextMuted,

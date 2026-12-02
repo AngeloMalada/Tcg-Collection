@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -83,6 +84,7 @@ import com.tcgvault.app.ui.components.TopLeftGameSelector
 import com.tcgvault.app.ui.screens.CollectionScreen
 import com.tcgvault.app.ui.screens.SetDetailScreen
 import com.tcgvault.app.ui.screens.SetsScreen
+import com.tcgvault.app.ui.screens.SettingsScreen
 import com.tcgvault.app.ui.theme.MonoFont
 import com.tcgvault.app.ui.theme.SubtleBorder
 import com.tcgvault.app.ui.theme.TcgVaultTheme
@@ -111,7 +113,9 @@ class MainActivity : ComponentActivity() {
                     factory = TcgViewModel.Factory(
                         repository = app.repository,
                         initialGame = app.getLastSelectedGame(),
-                        onGamePersisted = app::saveLastSelectedGame
+                        onGamePersisted = app::saveLastSelectedGame,
+                        initialUniqueCardsOnly = app.isUniqueCardsOnly(),
+                        onUniqueCardsOnlyPersisted = app::saveUniqueCardsOnly
                     )
                 )
                 TcgVaultRoot(
@@ -139,7 +143,8 @@ class MainActivity : ComponentActivity() {
 
 private enum class TopLevelTab(val route: String, val label: String, val icon: ImageVector) {
     SETS("sets", "Catalog", Icons.Default.Layers),
-    COLLECTION("collection", "Collection", Icons.Default.CollectionsBookmark)
+    COLLECTION("collection", "Collection", Icons.Default.CollectionsBookmark),
+    SETTINGS("settings", "Settings", Icons.Default.Settings)
 }
 
 @Composable
@@ -167,6 +172,7 @@ private fun TcgVaultRoot(
     val collectionQuery by viewModel.collectionQuery.collectAsState()
     val ownedCards by viewModel.ownedCards.collectAsState()
     val stats by viewModel.stats.collectAsState()
+    val uniqueCardsOnly by viewModel.uniqueCardsOnly.collectAsState()
 
     val activeSet by viewModel.activeSet.collectAsState()
     val activeSetCards by viewModel.activeSetCards.collectAsState()
@@ -334,6 +340,16 @@ private fun TcgVaultRoot(
                         onQueryChange = viewModel::updateCollectionQuery,
                         onAdjustQuantity = viewModel::adjustCardQuantity,
                         onToggleCardFavorite = viewModel::toggleCardFavorite,
+                        bottomContentPadding = floatingBarClearance
+                    )
+                }
+
+                composable(TopLevelTab.SETTINGS.route) {
+                    SettingsScreen(
+                        uniqueCardsOnly = uniqueCardsOnly,
+                        onUniqueCardsOnlyChange = viewModel::setUniqueCardsOnly,
+                        lightMode = lightMode,
+                        onLightModeChange = { enabled -> if (enabled != lightMode) onToggleLightMode() },
                         bottomContentPadding = floatingBarClearance
                     )
                 }

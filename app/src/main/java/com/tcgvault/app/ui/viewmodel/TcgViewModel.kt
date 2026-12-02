@@ -46,6 +46,8 @@ class TcgViewModel(
     private val repository: TcgRepository,
     initialGame: TcgGame = TcgGame.YUGIOH,
     private val onGamePersisted: (TcgGame) -> Unit = {},
+    initialUniqueCardsOnly: Boolean = false,
+    private val onUniqueCardsOnlyPersisted: (Boolean) -> Unit = {},
     private val updateChecker: GitHubUpdateChecker = GitHubUpdateChecker()
 ) : ViewModel() {
 
@@ -63,6 +65,17 @@ class TcgViewModel(
 
     private val _collectionQuery = MutableStateFlow("")
     val collectionQuery: StateFlow<String> = _collectionQuery.asStateFlow()
+
+    private val _uniqueCardsOnly = MutableStateFlow(initialUniqueCardsOnly)
+    /** Global setting: condense every printing of a card into a single entry. */
+    val uniqueCardsOnly: StateFlow<Boolean> = _uniqueCardsOnly.asStateFlow()
+
+    // Printings behind each condensed entry, used to route "-1" to a printing that is owned.
+    @Volatile
+    private var setVariantMembers: Map<String, List<CardWithCollection>> = emptyMap()
+
+    @Volatile
+    private var ownedVariantMembers: Map<String, List<CardWithCollection>> = emptyMap()
 
     private val _isSyncingCatalog = MutableStateFlow(false)
     val isSyncingCatalog: StateFlow<Boolean> = _isSyncingCatalog.asStateFlow()
@@ -122,12 +135,13 @@ class TcgViewModel(
         _isSyncingCatalog.value = false
     }
 
-    val sets: StateFlow<List<SetWithProgress>> = combine(_selectedGame, _setsQuery) { game, query ->
-        game to query
-    }.flatMapLatest { (game, query) ->
+    val sets: StateFlow<List<SetWithProgress>> = combine(_selectedGame, _setsQuery, _uniqueCardsOnly) { game, query, unique ->
+        Triple(game, query, unique)
+    }.flatMapLatest { (game, query, unique) ->
         repository.observeSets(game, query).map { list ->
             val today = ReleaseDateFilter.todayIso()
             list.filter { ReleaseDateFilter.isReleased(it.set.releaseDate, today) }
+                .let { released -> if (unique) released.map(UniqueCards::setProgress) else released }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -137,18 +151,37 @@ class TcgViewModel(
         repository.observePrecons(game, query)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val ownedCards: StateFlow<List<CardWithCollection>> = combine(_selectedGame, _collectionQuery) { game, query ->
-        game to query
-    }.flatMapLatest { (game, query) ->
-        repository.observeOwnedCards(game, query)
+    val ownedCards: StateFlow<List<CardWithCollection>> = combine(_selectedGame, _collectionQuery, _uniqueCardsOnly) { game, query, unique ->
+        Triple(game, query, unique)
+    }.flatMapLatest { (game, query, unique) ->
+        repository.observeOwnedCards(game, query).map { cards ->
+            if (unique) {
+                val condensed = UniqueCards.condense(cards)
+                ownedVariantMembers = condensed.membersByRepresentativeId
+                condensed.cards
+            } else {
+                ownedVariantMembers = emptyMap()
+                cards
+            }
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val stats: StateFlow<CollectionStats> = repository.observeCollectionStats()
+    val stats: StateFlow<CollectionStats> = combine(repository.observeCollectionStats(), _uniqueCardsOnly) { stats, unique ->
+        if (unique) UniqueCards.stats(stats) else stats
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CollectionStats())
 
-    val activeSet: StateFlow<SetWithProgress?> = _activeSetId
-        .flatMapLatest { setId ->
-            if (setId == null) flowOf(null) else repository.observeSet(setId)
+    val activeSet: StateFlow<SetWithProgress?> = combine(_activeSetId, _uniqueCardsOnly) { setId, unique ->
+        setId to unique
+    }
+        .flatMapLatest { (setId, unique) ->
+            if (setId == null) {
+                flowOf(null)
+            } else {
+                repository.observeSet(setId).map { progress ->
+                    if (unique && progress != null) UniqueCards.setProgress(progress) else progress
+                }
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -156,14 +189,23 @@ class TcgViewModel(
         _activeSetId,
         _setCardQuery,
         _setCardFilter,
-        _setCardSort
-    ) { setId, query, ownershipFilter, sortOrder ->
-        Quadruple(setId, query, ownershipFilter, sortOrder)
-    }.flatMapLatest { (setId, query, ownershipFilter, sortOrder) ->
+        _setCardSort,
+        _uniqueCardsOnly
+    ) { setId, query, ownershipFilter, sortOrder, unique ->
+        SetCardsParams(setId, query, ownershipFilter, sortOrder, unique)
+    }.flatMapLatest { (setId, query, ownershipFilter, sortOrder, unique) ->
         if (setId == null) {
             flowOf(emptyList())
         } else {
-            repository.observeCardsInSet(setId, query).map { cards ->
+            repository.observeCardsInSet(setId, query).map { allCards ->
+                val cards = if (unique) {
+                    val condensed = UniqueCards.condense(allCards)
+                    setVariantMembers = condensed.membersByRepresentativeId
+                    condensed.cards
+                } else {
+                    setVariantMembers = emptyMap()
+                    allCards
+                }
                 val filtered = when (ownershipFilter) {
                     CardOwnershipFilter.ALL -> cards
                     CardOwnershipFilter.COLLECTED -> cards.filter { it.isCollected }
@@ -216,6 +258,13 @@ class TcgViewModel(
         _setCardSort.value = sortOrder
     }
 
+    fun setUniqueCardsOnly(enabled: Boolean) {
+        if (_uniqueCardsOnly.value != enabled) {
+            _uniqueCardsOnly.value = enabled
+            onUniqueCardsOnlyPersisted(enabled)
+        }
+    }
+
     fun dismissBanner() {
         _statusBanner.value = null
     }
@@ -257,8 +306,16 @@ class TcgViewModel(
     }
 
     fun adjustCardQuantity(cardId: String, delta: Int) {
+        // A condensed entry adds to its base printing, but removing must take a copy that
+        // is actually owned, which may be one of the variant printings.
+        val targetId = if (delta < 0 && _uniqueCardsOnly.value) {
+            val members = setVariantMembers[cardId] ?: ownedVariantMembers[cardId]
+            members?.let { UniqueCards.cardIdToDecrement(cardId, it) } ?: cardId
+        } else {
+            cardId
+        }
         viewModelScope.launch {
-            repository.adjustCardQuantity(cardId, delta)
+            repository.adjustCardQuantity(targetId, delta)
         }
     }
 
@@ -343,7 +400,13 @@ class TcgViewModel(
         }
     }
 
-    private data class Quadruple<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+    private data class SetCardsParams(
+        val setId: String?,
+        val query: String,
+        val ownershipFilter: CardOwnershipFilter,
+        val sortOrder: CardSortOrder,
+        val uniqueOnly: Boolean
+    )
 
     private fun sortSetCards(
         cards: List<CardWithCollection>,
@@ -394,11 +457,19 @@ class TcgViewModel(
     class Factory(
         private val repository: TcgRepository,
         private val initialGame: TcgGame = TcgGame.YUGIOH,
-        private val onGamePersisted: (TcgGame) -> Unit = {}
+        private val onGamePersisted: (TcgGame) -> Unit = {},
+        private val initialUniqueCardsOnly: Boolean = false,
+        private val onUniqueCardsOnlyPersisted: (Boolean) -> Unit = {}
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return TcgViewModel(repository, initialGame, onGamePersisted) as T
+            return TcgViewModel(
+                repository,
+                initialGame,
+                onGamePersisted,
+                initialUniqueCardsOnly,
+                onUniqueCardsOnlyPersisted
+            ) as T
         }
     }
 }

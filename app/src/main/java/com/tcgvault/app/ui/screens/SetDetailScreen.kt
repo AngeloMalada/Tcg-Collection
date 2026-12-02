@@ -462,7 +462,11 @@ private fun SetCardTile(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = card.collectorNumber,
+                            text = if (item.variantCount > 1) {
+                                "${card.collectorNumber} +${item.variantCount - 1}"
+                            } else {
+                                card.collectorNumber
+                            },
                             fontFamily = MonoFont,
                             style = MaterialTheme.typography.labelMedium,
                             color = TextMuted,
