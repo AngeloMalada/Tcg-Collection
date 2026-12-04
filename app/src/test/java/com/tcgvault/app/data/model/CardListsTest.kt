@@ -59,7 +59,7 @@ class CardListsTest {
                 SharedListLine(3, "Ash Blossom & Joyous Spring"),
                 SharedListLine(2, "Called by the Grave"),
                 SharedListLine(1, "Infinite Impermanence"),
-                SharedListLine(1, "Sol Ring", "C21", "263"),
+                SharedListLine(1, "Sol Ring", "C21", "263", foil = true),
                 SharedListLine(1, "Maxx \"C\"", "RA01", "EN008")
             ),
             parsed.lines
@@ -141,37 +141,82 @@ class CardListsTest {
     }
 
     @Test
-    fun sharedListLink_roundTripsListTextInsideAMessage() {
-        val listText = SharedCardListText.format(
-            CardListType.TRADE,
-            TcgGame.YUGIOH,
-            (1..60).map { SharedListLine(it % 3 + 1, "Card number $it · “quoted” ✦", "RA01", "EN0$it") }
+    fun compactLink_isShortAndRoundTripsPrintingsAnyVersionAndHolo() {
+        val lines = listOf(
+            SharedListLine(2, "Ash Blossom & Joyous Spring", "RA01", "RA01-EN008"),
+            SharedListLine(1, "Pot of Greed", "LOB", "LOB-EN119", foil = true),
+            SharedListLine(3, "Maxx \"C\"")
         )
-        val link = SharedListLink.encode(listText)
+        val link = SharedListLink.encode(CardListType.WANT, TcgGame.YUGIOH, lines)
 
-        assertTrue(link.startsWith("https://angelomalada.github.io/Tcg-Collection/list/#d="))
-        assertTrue(link.substringAfter("#d=").all { it.isLetterOrDigit() || it == '-' || it == '_' })
-        assertTrue("compressed link should be shorter than the text", link.length < listText.length)
-        assertEquals(listText, SharedListLink.decodeFirstIn("Here's my list: $link — have a look!"))
+        assertTrue(link, link.startsWith("https://angelomalada.github.io/Tcg-Collection/list/#"))
+        assertTrue("link should be short: $link", link.length < 120)
+
+        val decoded = SharedListLink.decodeFirstIn("Here's my list: $link — have a look!")!!
+        assertEquals(CardListType.WANT, decoded.listType)
+        assertEquals(TcgGame.YUGIOH, decoded.game)
+        assertEquals(
+            listOf(
+                // Printings travel without names; the receiving app looks them up.
+                SharedListLine(2, "", "RA01", "RA01-EN008"),
+                SharedListLine(1, "", "LOB", "LOB-EN119", foil = true),
+                SharedListLine(3, "Maxx \"C\"")
+            ),
+            decoded.lines
+        )
     }
 
     @Test
-    fun sharedListLink_stillReadsAppLinksFromOlderMessages() {
+    fun compactLink_usesPlainFormWhenPossible() {
+        val link = SharedListLink.encode(
+            CardListType.TRADE,
+            TcgGame.MTG,
+            listOf(SharedListLine(4, "Lightning Bolt", "M10", "146"), SharedListLine(1, "Sol Ring", "C21", "263", foil = true))
+        )
+        assertEquals("https://angelomalada.github.io/Tcg-Collection/list/#r=TM_4.M10.146_1~.C21.263", link)
+        assertEquals(
+            listOf(SharedListLine(4, "", "M10", "146"), SharedListLine(1, "", "C21", "263", foil = true)),
+            SharedListLink.decodeFirstIn(link)!!.lines
+        )
+        // The page hands r= to the app as a tcgvault:// link; a trailing full stop is ignored.
+        assertEquals(2, SharedListLink.decodeFirstIn("tcgvault://list?r=TM_4.M10.146_1~.C21.263.")!!.lines.size)
+    }
+
+    @Test
+    fun sharedListLink_stillReadsFullTextLinksFromOlderVersions() {
         val listText = "TCG Vault · Want list · Yu-Gi-Oh!\n1x Pot of Greed"
         val payload = SharedListLink.encodePayload(listText)
+        val expected = listOf(SharedListLine(1, "Pot of Greed"))
 
-        assertEquals(listText, SharedListLink.decodeFirstIn("tcgvault://list?d=$payload"))
-        assertEquals(listText, SharedListLink.decodeFirstIn("https://tcgvault://list?d=$payload"))
-        assertEquals(listText, SharedListLink.decodeFirstIn("angelomalada.github.io/Tcg-Collection/list#d=$payload"))
+        assertEquals(expected, SharedListLink.decodeFirstIn("tcgvault://list?d=$payload")!!.lines)
+        assertEquals(expected, SharedListLink.decodeFirstIn("https://tcgvault://list?d=$payload")!!.lines)
+        assertEquals(expected, SharedListLink.decodeFirstIn("angelomalada.github.io/Tcg-Collection/list/#d=$payload")!!.lines)
     }
 
     @Test
     fun sharedListLink_rejectsMissingOrDamagedLinks() {
         assertNull(SharedListLink.decodeFirstIn("2x Sol Ring"))
         assertNull(SharedListLink.decodeFirstIn("tcgvault://list?d=AAAA"))
+        assertNull(SharedListLink.decodeFirstIn("tcgvault://list?z=AAAA"))
+        assertNull(SharedListLink.decodeFirstIn("tcgvault://list?r=XX_1.M10.146"))
         assertNull(SharedListLink.decodePayload("not base64!"))
-        val valid = SharedListLink.encode("TCG Vault · Want list · Yu-Gi-Oh!\n1x Pot of Greed")
-        assertNull(SharedListLink.decodePayload(valid.substringAfter("#d=").dropLast(3)))
+        // A plain list still reads as text.
+        assertEquals(1, SharedListLink.readList("2x Sol Ring").lines.size)
+    }
+
+    @Test
+    fun textFormat_marksAndReadsHoloAndFoil() {
+        val text = SharedCardListText.format(
+            CardListType.TRADE,
+            TcgGame.YUGIOH,
+            listOf(SharedListLine(1, "Dark Magician", "LOB", "LOB-EN005", foil = true))
+        )
+        assertTrue(text, text.endsWith("1x Dark Magician [LOB #LOB-EN005] *Holo*"))
+        assertEquals(
+            SharedListLine(1, "Dark Magician", "LOB", "LOB-EN005", foil = true),
+            SharedCardListText.parse(text).lines.single()
+        )
+        assertEquals(true, SharedCardListText.parseCardLine("1 Sol Ring (C21) 263 *F*")!!.foil)
     }
 
     @Test

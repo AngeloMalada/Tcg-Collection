@@ -5,6 +5,7 @@ import com.tcgvault.app.data.local.entity.PreconDeckEntity
 import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.data.local.entity.TcgSetEntity
 import com.tcgvault.app.data.model.CardListType
+import com.tcgvault.app.data.model.TcgGame
 
 data class SetWithProgress(
     @Embedded val set: TcgSetEntity,
@@ -60,24 +61,36 @@ data class CollectionStats(
     val setsStarted: Int = 0
 )
 
-/** A card on a want or trade list, with how many the user owns for context. */
+/**
+ * A want or trade list entry: a specific printing ([card] set) or any version of [cardName]
+ * ([card] null), with how many the user owns for context.
+ */
 data class CardListItem(
-    @Embedded val card: TcgCardEntity,
+    val entryKey: String,
     val listType: CardListType,
+    val foil: Boolean,
     val listQuantity: Int,
+    val cardName: String,
+    val game: TcgGame,
+    @Embedded(prefix = "card_") val card: TcgCardEntity?,
+    val setCode: String?,
+    val setName: String?,
+    val imageUrl: String?,
     val ownedQuantity: Int,
-    val foilQuantity: Int,
-    val setName: String,
-    val setCode: String
+    val foilQuantity: Int
 ) {
-    /** The same card in the shape the shared card detail sheet expects. */
-    fun asCardWithCollection(): CardWithCollection = CardWithCollection(
-        card = card,
-        ownedQuantity = ownedQuantity,
-        foilQuantity = foilQuantity,
-        setName = setName,
-        setCode = setCode
-    )
+    val isAnyVersion: Boolean get() = card == null
+
+    /** The printing in the shape the shared card detail sheet expects, or null for "any version". */
+    fun asCardWithCollection(): CardWithCollection? = card?.let {
+        CardWithCollection(
+            card = it,
+            ownedQuantity = ownedQuantity,
+            foilQuantity = foilQuantity,
+            setName = setName.orEmpty(),
+            setCode = setCode.orEmpty()
+        )
+    }
 }
 
 /** How many of one card are on each of the user's lists. */

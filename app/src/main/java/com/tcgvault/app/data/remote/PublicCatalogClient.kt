@@ -288,41 +288,7 @@ class PublicCatalogClient {
                 val data = root["data"]?.jsonArray ?: break
 
                 for (element in data) {
-                    val obj = element.jsonObject
-                    val scryfallId = obj["id"]?.jsonPrimitive?.contentOrNull ?: continue
-                    val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: continue
-                    val collectorNumber = obj["collector_number"]?.jsonPrimitive?.contentOrNull ?: ""
-                    val rarity = obj["rarity"]?.jsonPrimitive?.contentOrNull
-                        ?.replaceFirstChar { it.uppercase() } ?: "Common"
-                    val typeLine = obj["type_line"]?.jsonPrimitive?.contentOrNull ?: "Card"
-                    val manaCost = obj["mana_cost"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                    val power = obj["power"]?.jsonPrimitive?.contentOrNull
-                    val toughness = obj["toughness"]?.jsonPrimitive?.contentOrNull
-                    val stats = buildString {
-                        if (manaCost.isNotBlank()) append(manaCost)
-                        if (power != null && toughness != null) {
-                            if (isNotEmpty()) append(" • ")
-                            append("$power/$toughness")
-                        }
-                    }
-                    val oracleText = obj["oracle_text"]?.jsonPrimitive?.contentOrNull
-                        ?: extractFirstFaceField(obj, "oracle_text").orEmpty()
-                    val imageUrl = extractMtgImageUrl(obj)
-
-                    cards.add(
-                        TcgCardEntity(
-                            id = "mtg:${setCode.lowercase()}:$scryfallId",
-                            setId = setId,
-                            game = TcgGame.MTG,
-                            name = name,
-                            collectorNumber = collectorNumber.padStart(3, '0'),
-                            rarity = rarity,
-                            cardType = typeLine,
-                            manaOrStats = stats,
-                            description = oracleText,
-                            imageUrl = imageUrl
-                        )
-                    )
+                    parseMtgCard(element.jsonObject, setId, setCode)?.let(cards::add)
                 }
 
                 val hasMore = root["has_more"]?.jsonPrimitive?.booleanOrNull ?: false
@@ -399,6 +365,145 @@ class PublicCatalogClient {
                 )
             }
             cards
+        }
+
+    private fun parseMtgCard(obj: JsonObject, setId: String, setCode: String): TcgCardEntity? {
+        val scryfallId = obj["id"]?.jsonPrimitive?.contentOrNull ?: return null
+        val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: return null
+        val collectorNumber = obj["collector_number"]?.jsonPrimitive?.contentOrNull ?: ""
+        val rarity = obj["rarity"]?.jsonPrimitive?.contentOrNull
+            ?.replaceFirstChar { it.uppercase() } ?: "Common"
+        val typeLine = obj["type_line"]?.jsonPrimitive?.contentOrNull ?: "Card"
+        val manaCost = obj["mana_cost"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val power = obj["power"]?.jsonPrimitive?.contentOrNull
+        val toughness = obj["toughness"]?.jsonPrimitive?.contentOrNull
+        val stats = buildString {
+            if (manaCost.isNotBlank()) append(manaCost)
+            if (power != null && toughness != null) {
+                if (isNotEmpty()) append(" • ")
+                append("$power/$toughness")
+            }
+        }
+        val oracleText = obj["oracle_text"]?.jsonPrimitive?.contentOrNull
+            ?: extractFirstFaceField(obj, "oracle_text").orEmpty()
+        return TcgCardEntity(
+            id = "mtg:${setCode.lowercase()}:$scryfallId",
+            setId = setId,
+            game = TcgGame.MTG,
+            name = name,
+            collectorNumber = collectorNumber.padStart(3, '0'),
+            rarity = rarity,
+            cardType = typeLine,
+            manaOrStats = stats,
+            description = oracleText,
+            imageUrl = extractMtgImageUrl(obj)
+        )
+    }
+
+    // --- Card search, for adding cards to lists without opening their set ---
+
+    /** Card names matching [query]: Scryfall's autocomplete, plus its typo-tolerant best guess. */
+    suspend fun searchMtgCardNames(query: String): List<String> =
+        withContext(Dispatchers.IO) {
+            val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+            val names = mutableListOf<String>()
+            runCatching {
+                val root = json.parseToJsonElement(get("https://api.scryfall.com/cards/autocomplete?q=$encoded")).jsonObject
+                root["data"]?.jsonArray?.forEach { el -> el.jsonPrimitive.contentOrNull?.let(names::add) }
+            }
+            // Autocomplete only matches what was typed; the fuzzy lookup also forgives typos.
+            runCatching {
+                val root = json.parseToJsonElement(get("https://api.scryfall.com/cards/named?fuzzy=$encoded")).jsonObject
+                root["name"]?.jsonPrimitive?.contentOrNull?.let { if (it !in names) names.add(0, it) }
+            }
+            names
+        }
+
+    /** Every printing of the MTG card called exactly [name]. */
+    suspend fun fetchMtgPrintings(name: String): List<TcgCardEntity> =
+        withContext(Dispatchers.IO) {
+            val query = URLEncoder.encode("!\"$name\" include:extras", "UTF-8")
+            var nextUrl: String? = "https://api.scryfall.com/cards/search?q=$query&unique=prints&order=released"
+            val cards = mutableListOf<TcgCardEntity>()
+            var pages = 0
+            while (nextUrl != null && pages < 4) {
+                pages++
+                val root = json.parseToJsonElement(get(nextUrl)).jsonObject
+                root["data"]?.jsonArray?.forEach { el ->
+                    val obj = el.jsonObject
+                    val set = obj["set"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+                    parseMtgCard(obj, "mtg:${set.lowercase()}", set.uppercase())?.let(cards::add)
+                }
+                val hasMore = root["has_more"]?.jsonPrimitive?.booleanOrNull ?: false
+                nextUrl = if (hasMore) root["next_page"]?.jsonPrimitive?.contentOrNull else null
+            }
+            cards
+        }
+
+    /** Yu-Gi-Oh! card names containing [query] (YGOPRODeck matches parts of names). */
+    suspend fun searchYugiohCardNames(query: String): List<String> =
+        withContext(Dispatchers.IO) {
+            val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+            val body = runCatching {
+                get("https://db.ygoprodeck.com/api/v7/cardinfo.php?fname=$encoded&num=40&offset=0")
+            }.getOrNull() ?: return@withContext emptyList()
+            json.parseToJsonElement(body).jsonObject["data"]?.jsonArray
+                ?.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull }
+                .orEmpty()
+        }
+
+    /** A Yu-Gi-Oh! printing as YGOPRODeck lists it; the repository maps it onto a local set. */
+    data class YugiohPrinting(
+        val passcode: String,
+        val name: String,
+        val setName: String,
+        val setNumber: String,
+        val rarity: String,
+        val cardType: String,
+        val stats: String,
+        val description: String,
+        val imageUrl: String?
+    )
+
+    /** Every printing of the Yu-Gi-Oh! card called exactly [name]. */
+    suspend fun fetchYugiohPrintings(name: String): List<YugiohPrinting> =
+        withContext(Dispatchers.IO) {
+            val encoded = URLEncoder.encode(name, "UTF-8")
+            val body = get("https://db.ygoprodeck.com/api/v7/cardinfo.php?name=$encoded")
+            val obj = json.parseToJsonElement(body).jsonObject["data"]?.jsonArray?.firstOrNull()?.jsonObject
+                ?: return@withContext emptyList()
+            val passcode = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@withContext emptyList()
+            val cardName = obj["name"]?.jsonPrimitive?.contentOrNull ?: name
+            val atk = obj["atk"]?.jsonPrimitive?.intOrNull
+            val def = obj["def"]?.jsonPrimitive?.intOrNull
+            val level = obj["level"]?.jsonPrimitive?.intOrNull
+            val stats = buildString {
+                if (atk != null) append("ATK $atk")
+                if (def != null) {
+                    if (isNotEmpty()) append(" / ")
+                    append("DEF $def")
+                }
+                if (level != null) {
+                    if (isNotEmpty()) append(" • ")
+                    append("LV $level")
+                }
+            }
+            val imageUrl = obj["card_images"]?.jsonArray?.firstOrNull()?.jsonObject
+                ?.get("image_url_small")?.jsonPrimitive?.contentOrNull
+            obj["card_sets"]?.jsonArray.orEmpty().mapNotNull { el ->
+                val set = el.jsonObject
+                YugiohPrinting(
+                    passcode = passcode,
+                    name = cardName,
+                    setName = decodeHtmlEntities(set["set_name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null),
+                    setNumber = set["set_code"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null,
+                    rarity = set["set_rarity"]?.jsonPrimitive?.contentOrNull ?: "Common",
+                    cardType = obj["type"]?.jsonPrimitive?.contentOrNull ?: "Card",
+                    stats = stats,
+                    description = obj["desc"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    imageUrl = imageUrl
+                )
+            }
         }
 
     private fun extractMtgImageUrl(obj: JsonObject): String? {

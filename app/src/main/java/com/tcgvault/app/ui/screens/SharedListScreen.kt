@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,6 +49,7 @@ import com.tcgvault.app.data.model.SharedListEntry
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.model.TradeMatcher
 import com.tcgvault.app.ui.components.CardDetailBottomSheet
+import com.tcgvault.app.ui.components.FoilBadge
 import com.tcgvault.app.ui.components.GameBadge
 import com.tcgvault.app.ui.components.cardListAccent
 import com.tcgvault.app.ui.theme.MonoFont
@@ -68,6 +71,7 @@ import com.tcgvault.app.ui.viewmodel.SharedListState
 fun SharedListScreen(
     state: SharedListState?,
     fallbackGame: TcgGame,
+    isResolving: Boolean,
     listQuantities: Map<String, CardListQuantities>,
     onBack: () -> Unit,
     onTheirListTypeChange: (CardListType) -> Unit,
@@ -110,7 +114,22 @@ fun SharedListScreen(
         }
         HorizontalDivider(color = SubtleBorder)
 
-        if (view == null) {
+        if (isResolving) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = TextSecondary)
+                Text(
+                    text = "Looking up the cards on this list...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextMuted
+                )
+            }
+        } else if (view == null) {
             Surface(
                 color = VaultSurface,
                 shape = RoundedCornerShape(8.dp),
@@ -281,15 +300,23 @@ private fun SharedEntryRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                TradeMatcher.printingLabel(line.setCode, line.collectorNumber)?.let { printing ->
-                    Text(
-                        text = printing,
-                        fontFamily = MonoFont,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                val printing = TradeMatcher.printingLabel(line.setCode, line.collectorNumber)
+                if (printing != null || line.foil) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = printing ?: "Any version",
+                            fontFamily = MonoFont,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (line.foil) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            FoilBadge(game = game)
+                        }
+                    }
                 }
                 Text(
                     text = status,

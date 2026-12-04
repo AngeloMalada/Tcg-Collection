@@ -41,7 +41,7 @@ class TcgConverters {
         PreconCardEntity::class,
         CardListEntryEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(TcgConverters::class)
@@ -77,6 +77,30 @@ abstract class TcgDatabase : RoomDatabase() {
             }
         }
 
+        // Lists gain "any version" and holo / foil entries; SQLite cannot change a primary key,
+        // so the table is rebuilt and every existing entry copied across as a non-foil printing.
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `card_list_entries_new` (" +
+                        "`entryKey` TEXT NOT NULL, `listType` TEXT NOT NULL, `foil` INTEGER NOT NULL, " +
+                        "`cardId` TEXT, `cardName` TEXT NOT NULL, `game` TEXT NOT NULL, " +
+                        "`quantity` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`entryKey`, `listType`, `foil`))"
+                )
+                db.execSQL(
+                    "INSERT INTO `card_list_entries_new` " +
+                        "(entryKey, listType, foil, cardId, cardName, game, quantity, updatedAt) " +
+                        "SELECT le.cardId, le.listType, 0, le.cardId, c.name, c.game, le.quantity, le.updatedAt " +
+                        "FROM `card_list_entries` le INNER JOIN `tcg_cards` c ON c.id = le.cardId"
+                )
+                db.execSQL("DROP TABLE `card_list_entries`")
+                db.execSQL("ALTER TABLE `card_list_entries_new` RENAME TO `card_list_entries`")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_card_list_entries_listType` ON `card_list_entries` (`listType`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_card_list_entries_cardId` ON `card_list_entries` (`cardId`)")
+            }
+        }
+
         fun getInstance(context: Context): TcgDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -84,7 +108,7 @@ abstract class TcgDatabase : RoomDatabase() {
                     TcgDatabase::class.java,
                     "tcg_vault_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     // Never wipe user data on upgrade: a schema change without a migration
                     // should fail loudly in testing rather than silently erase collections.
                     .fallbackToDestructiveMigrationOnDowngrade()
