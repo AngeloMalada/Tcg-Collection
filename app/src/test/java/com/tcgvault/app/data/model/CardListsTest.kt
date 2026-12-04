@@ -1,7 +1,6 @@
 package com.tcgvault.app.data.model
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,31 +79,6 @@ class CardListsTest {
     }
 
     @Test
-    fun match_aggregatesByNameAndIgnoresCaseAndPunctuation() {
-        val theirs = listOf(
-            SharedListLine(2, "ash blossom & joyous spring", "RA01", "EN008"),
-            SharedListLine(1, "Ash Blossom & Joyous Spring"),
-            SharedListLine(4, "Pot of Greed")
-        )
-        val mine = listOf(
-            OwnListCard("a1", "Ash Blossom & Joyous Spring", 1, "RA01", "EN008"),
-            OwnListCard("a2", "Ash Blossom & Joyous Spring", 1, "MP18", "EN001"),
-            OwnListCard("x", "Monster Reborn", 1, "LOB", "118")
-        )
-
-        val matches = TradeMatcher.match(theirs, mine)
-
-        assertEquals(1, matches.size)
-        val match = matches.single()
-        assertEquals("Ash Blossom & Joyous Spring", match.name)
-        assertEquals(3, match.theirQuantity)
-        assertEquals(2, match.myQuantity)
-        assertEquals(2, match.tradeableQuantity)
-        assertEquals(listOf("RA01 #EN008"), match.theirPrintings)
-        assertTrue(match.samePrinting)
-    }
-
-    @Test
     fun normalizeName_unifiesQuotesAndDoubleFacedNames() {
         assertEquals(
             TradeMatcher.normalizeName("Delver of Secrets"),
@@ -114,41 +88,87 @@ class CardListsTest {
     }
 
     @Test
-    fun compare_theirTradeList_matchesMyWantList() {
-        val shared = SharedCardList(CardListType.TRADE, TcgGame.MTG, listOf(SharedListLine(1, "Sol Ring")))
-        val result = TradeMatcher.compare(
-            shared,
+    fun sharedListView_theirTradeList_putsMyWantsFirstAndPicksSamePrinting() {
+        val shared = SharedCardList(
             CardListType.TRADE,
-            myWantList = listOf(OwnListCard("s", "Sol Ring", 1, "C21", "263")),
+            TcgGame.MTG,
+            listOf(SharedListLine(2, "Counterspell"), SharedListLine(1, "Sol Ring", "C21", "263"))
+        )
+        val view = SharedListView.build(
+            shared = shared,
+            theirListType = CardListType.TRADE,
+            game = TcgGame.MTG,
+            myWantList = listOf(OwnListCard("s-cmr", "Sol Ring", 1, "CMR", "472")),
             myTradeList = emptyList(),
-            myCollection = listOf(OwnListCard("s2", "Sol Ring", 4, "CMR", "472"))
+            myCollection = emptyList(),
+            localCatalog = listOf(
+                OwnListCard("s-cmr", "Sol Ring", 0, "CMR", "472"),
+                OwnListCard("s-c21", "Sol Ring", 0, "C21", "263")
+            )
         )
 
-        assertEquals(1, result.listMatches.size)
-        assertTrue(result.collectionMatches.isEmpty())
-        assertFalse(result.listMatches.single().samePrinting)
+        assertEquals(listOf("Sol Ring", "Counterspell"), view.entries.map { it.line.name })
+        assertEquals(1, view.matchCount)
+        assertEquals("s-c21", view.entries.first().localCardId)
+        assertNull(view.entries.last().localCardId)
+        assertEquals(3, view.totalQuantity)
     }
 
     @Test
-    fun compare_theirWantList_matchesTradeListThenRestOfCollection() {
+    fun sharedListView_theirWantList_matchesTradeListThenCountsOtherOwnedCards() {
         val shared = SharedCardList(
             CardListType.WANT,
             TcgGame.MTG,
-            listOf(SharedListLine(1, "Sol Ring"), SharedListLine(2, "Counterspell"))
+            listOf(SharedListLine(1, "Brainstorm"), SharedListLine(1, "Sol Ring"), SharedListLine(2, "Counterspell"))
         )
-        val result = TradeMatcher.compare(
-            shared,
-            CardListType.WANT,
+        val view = SharedListView.build(
+            shared = shared,
+            theirListType = CardListType.WANT,
+            game = TcgGame.MTG,
             myWantList = emptyList(),
             myTradeList = listOf(OwnListCard("s", "Sol Ring", 1, "C21", "263")),
             myCollection = listOf(
                 OwnListCard("s", "Sol Ring", 3, "C21", "263"),
                 OwnListCard("c", "Counterspell", 1, "MH2", "267")
-            )
+            ),
+            localCatalog = emptyList()
         )
 
-        assertEquals(listOf("Sol Ring"), result.listMatches.map { it.name })
-        // Sol Ring is already offered for trade, so only Counterspell is suggested from the collection.
-        assertEquals(listOf("Counterspell"), result.collectionMatches.map { it.name })
+        assertEquals(listOf("Sol Ring", "Counterspell", "Brainstorm"), view.entries.map { it.line.name })
+        assertEquals(1, view.matchCount)
+        assertEquals(1, view.ownedNotListedCount)
+        assertEquals(3, view.entries.first().myOwnedQuantity)
+    }
+
+    @Test
+    fun sharedListLink_roundTripsListTextInsideAMessage() {
+        val listText = SharedCardListText.format(
+            CardListType.TRADE,
+            TcgGame.YUGIOH,
+            (1..60).map { SharedListLine(it % 3 + 1, "Card number $it · “quoted” ✦", "RA01", "EN0$it") }
+        )
+        val link = SharedListLink.encode(listText)
+
+        assertTrue(link.startsWith("tcgvault://list?d="))
+        assertTrue(link.substringAfter("?d=").all { it.isLetterOrDigit() || it == '-' || it == '_' })
+        assertTrue("compressed link should be shorter than the text", link.length < listText.length)
+        assertEquals(listText, SharedListLink.decodeFirstIn("Here's my list: $link — have a look!"))
+    }
+
+    @Test
+    fun sharedListLink_rejectsMissingOrDamagedLinks() {
+        assertNull(SharedListLink.decodeFirstIn("2x Sol Ring"))
+        assertNull(SharedListLink.decodeFirstIn("tcgvault://list?d=AAAA"))
+        assertNull(SharedListLink.decodePayload("not base64!"))
+        val valid = SharedListLink.encode("TCG Vault · Want list · Yu-Gi-Oh!\n1x Pot of Greed")
+        assertNull(SharedListLink.decodePayload(valid.substringAfter("?d=").dropLast(3)))
+    }
+
+    @Test
+    fun base64Url_roundTripsEveryLength() {
+        for (size in 0..10) {
+            val bytes = ByteArray(size) { (it * 37 - 5).toByte() }
+            assertTrue(bytes.contentEquals(Base64Url.decode(Base64Url.encode(bytes))))
+        }
     }
 }

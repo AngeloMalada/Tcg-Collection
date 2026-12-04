@@ -17,9 +17,9 @@ import com.tcgvault.app.data.model.ReleaseDateFilter
 import com.tcgvault.app.data.model.SetCategoryClassifier
 import com.tcgvault.app.data.model.SharedCardListText
 import com.tcgvault.app.data.model.SharedListLine
+import com.tcgvault.app.data.model.SharedListLink
+import com.tcgvault.app.data.model.SharedListView
 import com.tcgvault.app.data.model.TcgGame
-import com.tcgvault.app.data.model.TradeComparison
-import com.tcgvault.app.data.model.TradeMatcher
 import com.tcgvault.app.data.remote.AppUpdateInfo
 import com.tcgvault.app.data.remote.GitHubUpdateChecker
 import com.tcgvault.app.data.repository.TcgRepository
@@ -34,6 +34,12 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/** A friend's list as shown on the Shared list screen, with the local catalog cards it mentions. */
+data class SharedListState(
+    val view: SharedListView,
+    val cardsById: Map<String, CardWithCollection>
+)
 
 enum class CardOwnershipFilter(val label: String) {
     ALL("All"),
@@ -120,14 +126,12 @@ class TcgViewModel(
     private val _selectedListType = MutableStateFlow(CardListType.WANT)
     val selectedListType: StateFlow<CardListType> = _selectedListType.asStateFlow()
 
-    // Comparing a friend's shared list with the user's own lists
-    private val _compareText = MutableStateFlow("")
-    val compareText: StateFlow<String> = _compareText.asStateFlow()
+    // A friend's shared list (from a tcgvault:// link, the share menu or a paste)
+    private val _sharedListText = MutableStateFlow<String?>(null)
+    private val _sharedListTypeOverride = MutableStateFlow<CardListType?>(null)
 
-    private val _compareListTypeOverride = MutableStateFlow<CardListType?>(null)
-
-    private val _isCompareOpen = MutableStateFlow(false)
-    val isCompareOpen: StateFlow<Boolean> = _isCompareOpen.asStateFlow()
+    private val _isOpenSharedListSheetVisible = MutableStateFlow(false)
+    val isOpenSharedListSheetVisible: StateFlow<Boolean> = _isOpenSharedListSheetVisible.asStateFlow()
 
     private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
     val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdate.asStateFlow()
@@ -253,16 +257,17 @@ class TcgViewModel(
     val listQuantities: StateFlow<Map<String, CardListQuantities>> = repository.observeListQuantities()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    val tradeComparison: StateFlow<TradeComparison?> = combine(
-        _compareText,
-        _compareListTypeOverride,
+    /** The friend's list currently open on the Shared list screen, or null when none is open or it could not be read. */
+    val sharedList: StateFlow<SharedListState?> = combine(
+        _sharedListText,
+        _sharedListTypeOverride,
         _selectedGame
     ) { text, typeOverride, game ->
         Triple(text, typeOverride, game)
     }.flatMapLatest { (text, typeOverride, selected) ->
-        val shared = SharedCardListText.parse(text)
-        if (shared.lines.isEmpty()) {
-            flowOf<TradeComparison?>(null)
+        val shared = text?.let(SharedCardListText::parse)
+        if (shared == null || shared.lines.isEmpty()) {
+            flowOf<SharedListState?>(null)
         } else {
             // A list with no type in its header is most often someone's trade binder.
             val theirType = typeOverride ?: shared.listType ?: CardListType.TRADE
@@ -270,17 +275,19 @@ class TcgViewModel(
             combine(
                 repository.observeListItems(CardListType.WANT, game),
                 repository.observeListItems(CardListType.TRADE, game),
-                repository.observeOwnedCards(game, "")
-            ) { want, trade, owned ->
-                TradeMatcher.compare(
+                repository.observeOwnedCards(game, ""),
+                repository.observeCardsByNames(game, shared.lines.map { it.name })
+            ) { want, trade, owned, catalog ->
+                val view = SharedListView.build(
                     shared = shared,
                     theirListType = theirType,
+                    game = game,
                     myWantList = want.map { it.toOwnListCard() },
                     myTradeList = trade.map { it.toOwnListCard() },
-                    myCollection = owned.map {
-                        OwnListCard(it.card.id, it.card.name, it.ownedQuantity, it.setCode, it.card.collectorNumber)
-                    }
-                ).copy(game = game)
+                    myCollection = owned.map { it.toOwnListCard(it.ownedQuantity) },
+                    localCatalog = catalog.map { it.toOwnListCard(it.ownedQuantity) }
+                )
+                SharedListState(view, catalog.associateBy { it.card.id })
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -295,8 +302,8 @@ class TcgViewModel(
         }
     }
 
-    /** The open list (for the selected game) as plain text, ready for the share sheet. */
-    fun shareTextForCurrentList(): String? {
+    /** The open list (for the selected game) as plain text, one card per line. */
+    fun listTextForCurrentList(): String? {
         val items = listItems.value
         if (items.isEmpty()) return null
         return SharedCardListText.format(
@@ -308,27 +315,45 @@ class TcgViewModel(
         )
     }
 
-    fun openCompare(prefilledText: String? = null) {
-        if (prefilledText != null) {
-            _compareText.value = prefilledText
-            _compareListTypeOverride.value = null
+    /** A short message carrying a tcgvault:// link that opens the open list in a friend's app. */
+    fun linkMessageForCurrentList(): String? {
+        val text = listTextForCurrentList() ?: return null
+        val type = _selectedListType.value
+        val count = listItems.value.sumOf { it.listQuantity }
+        return "My ${type.label.lowercase()} for ${_selectedGame.value.displayName} ($count card${if (count == 1) "" else "s"}). " +
+            "Open it in TCG Collection Tracker:\n${SharedListLink.encode(text)}"
+    }
+
+    /**
+     * Opens a friend's list from a tcgvault:// link, a message containing one, or plain list text.
+     * Returns false when nothing in [raw] could be read as a list.
+     */
+    fun openSharedList(raw: String): Boolean {
+        val text = SharedListLink.decodeFirstIn(raw) ?: raw
+        if (SharedCardListText.parse(text).lines.isEmpty()) {
+            _statusBanner.value = "Couldn't read a card list from that."
+            return false
         }
-        _isCompareOpen.value = true
+        _sharedListText.value = text
+        _sharedListTypeOverride.value = null
+        _isOpenSharedListSheetVisible.value = false
+        return true
     }
 
-    fun closeCompare() {
-        _isCompareOpen.value = false
+    fun setSharedListType(type: CardListType) {
+        _sharedListTypeOverride.value = type
     }
 
-    fun updateCompareText(text: String) {
-        _compareText.value = text
-        // Keep a manual "their list is a…" choice while editing; a fresh list starts from its header.
-        if (text.isBlank()) _compareListTypeOverride.value = null
+    fun showOpenSharedListSheet() {
+        _isOpenSharedListSheetVisible.value = true
     }
 
-    fun setCompareListType(type: CardListType) {
-        _compareListTypeOverride.value = type
+    fun hideOpenSharedListSheet() {
+        _isOpenSharedListSheetVisible.value = false
     }
+
+    private fun CardWithCollection.toOwnListCard(quantity: Int) =
+        OwnListCard(card.id, card.name, quantity, setCode, card.collectorNumber)
 
     private fun CardListItem.toOwnListCard() =
         OwnListCard(card.id, card.name, listQuantity, setCode, card.collectorNumber)

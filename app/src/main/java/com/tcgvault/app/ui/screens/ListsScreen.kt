@@ -27,9 +27,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -57,9 +59,9 @@ import coil.compose.AsyncImage
 import com.tcgvault.app.data.local.model.CardListItem
 import com.tcgvault.app.data.local.model.CardListQuantities
 import com.tcgvault.app.data.model.CardListType
+import com.tcgvault.app.data.model.SharedCardListText
+import com.tcgvault.app.data.model.SharedListLink
 import com.tcgvault.app.data.model.TcgGame
-import com.tcgvault.app.data.model.TradeComparison
-import com.tcgvault.app.data.model.TradeMatch
 import com.tcgvault.app.ui.components.AnimatedCounterText
 import com.tcgvault.app.ui.components.CardDetailBottomSheet
 import com.tcgvault.app.ui.components.GameBadge
@@ -71,6 +73,8 @@ import com.tcgvault.app.ui.theme.SubtleBorder
 import com.tcgvault.app.ui.theme.TextMuted
 import com.tcgvault.app.ui.theme.TextPrimary
 import com.tcgvault.app.ui.theme.TextSecondary
+import com.tcgvault.app.ui.theme.VaultAccentWhite
+import com.tcgvault.app.ui.theme.VaultBackground
 import com.tcgvault.app.ui.theme.VaultEmerald
 import com.tcgvault.app.ui.theme.VaultGold
 import com.tcgvault.app.ui.theme.VaultSurface
@@ -91,8 +95,9 @@ fun ListsScreen(
     onAdjustList: (String, CardListType, Int) -> Unit,
     onAdjustQuantity: (String, Int) -> Unit,
     onToggleCardFavorite: (String) -> Unit,
-    onShare: () -> Unit,
-    onOpenCompare: () -> Unit,
+    onShareLink: () -> Unit,
+    onShareText: () -> Unit,
+    onOpenFriendList: () -> Unit,
     bottomContentPadding: Dp = 24.dp
 ) {
     var query by remember { mutableStateOf("") }
@@ -136,18 +141,41 @@ fun ListsScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            ListActionButton(
-                icon = Icons.Default.Share,
-                label = "Share list",
-                enabled = items.isNotEmpty(),
-                onClick = onShare,
-                modifier = Modifier.weight(1f)
-            )
+            Box(modifier = Modifier.weight(1f)) {
+                var shareMenuOpen by remember { mutableStateOf(false) }
+                ListActionButton(
+                    icon = Icons.Default.Share,
+                    label = "Share list",
+                    enabled = items.isNotEmpty(),
+                    onClick = { shareMenuOpen = true },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                DropdownMenu(
+                    expanded = shareMenuOpen,
+                    onDismissRequest = { shareMenuOpen = false },
+                    modifier = Modifier.background(VaultSurface)
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Share link", color = TextPrimary) },
+                        onClick = {
+                            shareMenuOpen = false
+                            onShareLink()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Share as text", color = TextPrimary) },
+                        onClick = {
+                            shareMenuOpen = false
+                            onShareText()
+                        }
+                    )
+                }
+            }
             ListActionButton(
                 icon = Icons.Default.SwapHoriz,
-                label = "Compare",
+                label = "Friend's list",
                 enabled = true,
-                onClick = onOpenCompare,
+                onClick = onOpenFriendList,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -398,20 +426,21 @@ private fun ListCardRow(
 }
 
 /**
- * Paste (or receive through the share sheet) a friend's list and see which cards you could
- * trade. Matching is by card name, so lists written by hand or exported from other apps work.
+ * Opens a friend's list that arrived as a link the chat app didn't make tappable, or as text:
+ * paste it here and the Shared list screen opens.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CompareListsSheet(
-    text: String,
-    comparison: TradeComparison?,
-    onTextChange: (String) -> Unit,
-    onTheirListTypeChange: (CardListType) -> Unit,
+fun OpenSharedListSheet(
+    onOpen: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var text by remember { mutableStateOf("") }
+    val cardCount = remember(text) {
+        SharedCardListText.parse(SharedListLink.decodeFirstIn(text) ?: text).lines.size
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -428,176 +457,57 @@ fun CompareListsSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Compare with a friend",
+                text = "Open a friend's list",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary
             )
             Text(
-                text = "Paste a want or trade list your friend sent you. Nothing is uploaded: the comparison runs on this device.",
+                text = "Paste the tcgvault:// link or the list your friend sent. Nothing is uploaded: it opens right here on this device.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
             )
-
             OutlinedTextField(
                 value = text,
-                onValueChange = onTextChange,
-                label = { Text("Their list") },
-                placeholder = { Text("2x Lightning Bolt\n1 Sol Ring") },
-                minLines = 4,
-                maxLines = 8,
+                onValueChange = { text = it },
+                label = { Text("Link or list") },
+                placeholder = { Text("tcgvault://list?d=…\nor 2x Lightning Bolt") },
+                minLines = 3,
+                maxLines = 6,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { clipboard.getText()?.text?.let(onTextChange) }) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TextButton(onClick = { clipboard.getText()?.text?.let { text = it } }) {
                     Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Paste")
                 }
-                if (text.isNotEmpty()) {
-                    TextButton(onClick = { onTextChange("") }) {
-                        Text("Clear", color = TextSecondary)
-                    }
-                }
-            }
-
-            if (comparison == null) {
-                if (text.isNotBlank()) {
+                Spacer(modifier = Modifier.weight(1f))
+                Button(
+                    onClick = { onOpen(text) },
+                    enabled = cardCount > 0,
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = VaultAccentWhite,
+                        contentColor = VaultBackground
+                    )
+                ) {
                     Text(
-                        text = "No cards found in that text. Put one card per line, like \"2x Sol Ring\".",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextMuted
+                        text = if (cardCount > 0) "Open $cardCount card${if (cardCount == 1) "" else "s"}" else "Open",
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
-            } else {
-                ComparisonResults(comparison = comparison, onTheirListTypeChange = onTheirListTypeChange)
             }
-        }
-    }
-}
-
-@Composable
-private fun ComparisonResults(
-    comparison: TradeComparison,
-    onTheirListTypeChange: (CardListType) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        HorizontalDivider(color = SubtleBorder)
-        Text(
-            text = "Their list is a",
-            style = MaterialTheme.typography.labelMedium,
-            color = TextMuted
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardListType.entries.forEach { type ->
-                FilterChip(
-                    selected = comparison.theirListType == type,
-                    onClick = { onTheirListTypeChange(type) },
-                    label = { Text(type.label) }
+            if (text.isNotBlank() && cardCount == 0) {
+                Text(
+                    text = "No cards found. Paste the whole link, or one card per line like \"2x Sol Ring\".",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextMuted
                 )
-            }
-        }
-        Text(
-            text = buildString {
-                append("Read ${comparison.parsedCardCount} card")
-                if (comparison.parsedCardCount != 1) append('s')
-                comparison.game?.let { append(" · compared with your ${it.displayName} cards") }
-            },
-            style = MaterialTheme.typography.labelMedium,
-            color = TextMuted
-        )
-
-        when (comparison.theirListType) {
-            CardListType.TRADE -> MatchSection(
-                title = "They have, you want",
-                emptyText = "None of their cards are on your want list.",
-                matches = comparison.listMatches,
-                theirLabel = "they have",
-                myLabel = "you want"
-            )
-            CardListType.WANT -> {
-                MatchSection(
-                    title = "They want, on your trade list",
-                    emptyText = "None of the cards they want are on your trade list.",
-                    matches = comparison.listMatches,
-                    theirLabel = "they want",
-                    myLabel = "for trade"
-                )
-                if (comparison.collectionMatches.isNotEmpty()) {
-                    MatchSection(
-                        title = "They want, in your collection",
-                        emptyText = "",
-                        matches = comparison.collectionMatches,
-                        theirLabel = "they want",
-                        myLabel = "you own"
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MatchSection(
-    title: String,
-    emptyText: String,
-    matches: List<TradeMatch>,
-    theirLabel: String,
-    myLabel: String
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = TextPrimary
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "${matches.size}",
-                fontFamily = MonoFont,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (matches.isEmpty()) TextMuted else VaultEmerald
-            )
-        }
-        if (matches.isEmpty()) {
-            Text(text = emptyText, style = MaterialTheme.typography.bodyMedium, color = TextMuted)
-        }
-        matches.forEach { match ->
-            Surface(
-                color = VaultSurfaceElevated,
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, SubtleBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                    Text(
-                        text = match.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "$theirLabel ${match.theirQuantity} · $myLabel ${match.myQuantity}",
-                        fontFamily = MonoFont,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary
-                    )
-                    if (match.theirPrintings.isNotEmpty()) {
-                        Text(
-                            text = buildString {
-                                append("Their printing: ${match.theirPrintings.joinToString()}")
-                                if (match.samePrinting) append(" · same as yours")
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (match.samePrinting) VaultEmerald else TextMuted,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
             }
         }
     }

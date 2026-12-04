@@ -110,6 +110,10 @@ class TcgRepository(
             }
         }
 
+    /** Local catalog cards named in a shared list; names beyond SQLite's parameter limit are skipped. */
+    fun observeCardsByNames(game: TcgGame?, names: Collection<String>): Flow<List<CardWithCollection>> =
+        dao.observeCardsByNames(game, names.map { it.trim().lowercase() }.distinct().take(900))
+
     suspend fun adjustListQuantity(cardId: String, listType: CardListType, delta: Int) {
         dao.adjustListQuantity(cardId, listType, delta)
     }

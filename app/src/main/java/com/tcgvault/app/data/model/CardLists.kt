@@ -1,5 +1,10 @@
 package com.tcgvault.app.data.model
 
+import java.io.ByteArrayOutputStream
+import java.util.zip.DataFormatException
+import java.util.zip.Deflater
+import java.util.zip.Inflater
+
 /** The two personal card lists a collector keeps next to their collection. */
 enum class CardListType(val label: String, val shortLabel: String) {
     WANT("Want list", "Want"),
@@ -160,32 +165,6 @@ data class OwnListCard(
     val collectorNumber: String
 )
 
-/** One card name that appears on both sides of a comparison. */
-data class TradeMatch(
-    val name: String,
-    val theirQuantity: Int,
-    val myQuantity: Int,
-    /** Printings the friend named, e.g. "M10 #146"; empty when they gave names only. */
-    val theirPrintings: List<String>,
-    /** The user's own matching cards, for opening their details. */
-    val myCards: List<OwnListCard>,
-    /** True when at least one printing (set + number) is the same on both sides. */
-    val samePrinting: Boolean
-) {
-    val tradeableQuantity: Int get() = minOf(theirQuantity, myQuantity)
-}
-
-data class TradeComparison(
-    val theirListType: CardListType,
-    val detectedListType: CardListType?,
-    val game: TcgGame?,
-    val parsedCardCount: Int,
-    /** Their trade list against my want list, or their want list against my trade list. */
-    val listMatches: List<TradeMatch>,
-    /** Only for their want list: cards I own that are not on my trade list. */
-    val collectionMatches: List<TradeMatch>
-)
-
 object TradeMatcher {
 
     /** Lower-cases and unifies punctuation so "Ash Blossom & Joyous Spring" written different ways still matches. */
@@ -202,67 +181,6 @@ object TradeMatcher {
         .replace(Regex("""\s+"""), " ")
         .trim()
 
-    fun match(theirs: List<SharedListLine>, mine: List<OwnListCard>): List<TradeMatch> {
-        val mineByName = mine.filter { it.quantity > 0 }.groupBy { normalizeName(it.name) }
-        return theirs
-            .filter { it.quantity > 0 }
-            .groupBy { normalizeName(it.name) }
-            .mapNotNull { (key, theirLines) ->
-                val myCards = mineByName[key] ?: return@mapNotNull null
-                val theirPrintings = theirLines.mapNotNull { printingLabel(it.setCode, it.collectorNumber) }.distinct()
-                val samePrinting = theirLines.any { line ->
-                    val set = line.setCode ?: return@any false
-                    val number = line.collectorNumber ?: return@any false
-                    myCards.any { it.setCode.equals(set, ignoreCase = true) && it.collectorNumber.equals(number, ignoreCase = true) }
-                }
-                TradeMatch(
-                    name = myCards.first().name,
-                    theirQuantity = theirLines.sumOf { it.quantity },
-                    myQuantity = myCards.sumOf { it.quantity },
-                    theirPrintings = theirPrintings,
-                    myCards = myCards,
-                    samePrinting = samePrinting
-                )
-            }
-            .sortedBy { it.name.lowercase() }
-    }
-
-    /**
-     * Compares a friend's shared list with the user's own lists.
-     * Their trade list is matched against my want list; their want list against my trade
-     * list, and also against the rest of my collection so cards I could part with show up.
-     */
-    fun compare(
-        shared: SharedCardList,
-        theirListType: CardListType,
-        myWantList: List<OwnListCard>,
-        myTradeList: List<OwnListCard>,
-        myCollection: List<OwnListCard>
-    ): TradeComparison {
-        val listMatches: List<TradeMatch>
-        val collectionMatches: List<TradeMatch>
-        when (theirListType) {
-            CardListType.TRADE -> {
-                listMatches = match(shared.lines, myWantList)
-                collectionMatches = emptyList()
-            }
-            CardListType.WANT -> {
-                listMatches = match(shared.lines, myTradeList)
-                val listedForTrade = listMatches.map { normalizeName(it.name) }.toSet()
-                val notListed = myCollection.filter { normalizeName(it.name) !in listedForTrade }
-                collectionMatches = match(shared.lines, notListed)
-            }
-        }
-        return TradeComparison(
-            theirListType = theirListType,
-            detectedListType = shared.listType,
-            game = shared.game,
-            parsedCardCount = shared.lines.size,
-            listMatches = listMatches,
-            collectionMatches = collectionMatches
-        )
-    }
-
     fun printingLabel(setCode: String?, collectorNumber: String?): String? {
         val set = setCode?.trim().orEmpty()
         val number = collectorNumber?.trim().orEmpty()
@@ -271,5 +189,187 @@ object TradeMatcher {
             set.isNotEmpty() -> set
             else -> null
         }
+    }
+}
+
+/** One card from a friend's shared list, next to what the user has of it. */
+data class SharedListEntry(
+    val line: SharedListLine,
+    val myWantQuantity: Int,
+    val myTradeQuantity: Int,
+    val myOwnedQuantity: Int,
+    /** The user's local catalog card that best fits this line (same printing first), for images and details. */
+    val localCardId: String?
+) {
+    /** Their trade card is on my want list, or their want is on my trade list. */
+    fun isMatch(theirListType: CardListType): Boolean = when (theirListType) {
+        CardListType.TRADE -> myWantQuantity > 0
+        CardListType.WANT -> myTradeQuantity > 0
+    }
+}
+
+/** A friend's list as the Shared list screen shows it: every card, matches first. */
+data class SharedListView(
+    val theirListType: CardListType,
+    val detectedListType: CardListType?,
+    val game: TcgGame?,
+    val entries: List<SharedListEntry>
+) {
+    val matchCount: Int get() = entries.count { it.isMatch(theirListType) }
+
+    /** Their wants that I own but have not put on my trade list. */
+    val ownedNotListedCount: Int
+        get() = if (theirListType == CardListType.WANT) {
+            entries.count { !it.isMatch(theirListType) && it.myOwnedQuantity > 0 }
+        } else {
+            0
+        }
+
+    val totalQuantity: Int get() = entries.sumOf { it.line.quantity }
+
+    companion object {
+        fun build(
+            shared: SharedCardList,
+            theirListType: CardListType,
+            game: TcgGame?,
+            myWantList: List<OwnListCard>,
+            myTradeList: List<OwnListCard>,
+            myCollection: List<OwnListCard>,
+            localCatalog: List<OwnListCard>
+        ): SharedListView {
+            fun totals(cards: List<OwnListCard>) = cards
+                .groupBy { TradeMatcher.normalizeName(it.name) }
+                .mapValues { (_, list) -> list.sumOf { it.quantity } }
+
+            val want = totals(myWantList)
+            val trade = totals(myTradeList)
+            val owned = totals(myCollection)
+            val ownedIds = myCollection.filter { it.quantity > 0 }.map { it.cardId }.toSet()
+            val catalogByName = localCatalog.groupBy { TradeMatcher.normalizeName(it.name) }
+
+            val entries = shared.lines.map { line ->
+                val key = TradeMatcher.normalizeName(line.name)
+                val candidates = catalogByName[key].orEmpty()
+                val local = candidates.firstOrNull { card ->
+                    line.setCode != null && line.collectorNumber != null &&
+                        card.setCode.equals(line.setCode, ignoreCase = true) &&
+                        card.collectorNumber.equals(line.collectorNumber, ignoreCase = true)
+                } ?: candidates.firstOrNull { it.cardId in ownedIds } ?: candidates.firstOrNull()
+                SharedListEntry(
+                    line = line,
+                    myWantQuantity = want[key] ?: 0,
+                    myTradeQuantity = trade[key] ?: 0,
+                    myOwnedQuantity = owned[key] ?: 0,
+                    localCardId = local?.cardId
+                )
+            }.sortedWith(
+                compareByDescending<SharedListEntry> { it.isMatch(theirListType) }
+                    .thenByDescending { theirListType == CardListType.WANT && it.myOwnedQuantity > 0 }
+                    .thenBy { it.line.name.lowercase() }
+            )
+            return SharedListView(theirListType, shared.listType, game, entries)
+        }
+    }
+}
+
+/**
+ * Packs a shared list into a `tcgvault://list?d=…` link, so tapping it (where the chat app
+ * makes it tappable) opens the Shared list screen. The list travels inside the link itself,
+ * compressed, so no server is involved.
+ */
+object SharedListLink {
+    const val SCHEME = "tcgvault"
+    const val HOST = "list"
+    private const val PREFIX = "$SCHEME://$HOST?d="
+    private val linkPattern = Regex("""tcgvault://list\?d=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
+
+    // A decoded list is at most this large; guards against a hostile link inflating to gigabytes.
+    private const val MAX_DECODED_BYTES = 512 * 1024
+
+    fun encode(listText: String): String = PREFIX + Base64Url.encode(deflate(listText.toByteArray(Charsets.UTF_8)))
+
+    /** The list text inside the first tcgvault link found in [text], or null when there is none or it is damaged. */
+    fun decodeFirstIn(text: String): String? {
+        val payload = linkPattern.find(text)?.groupValues?.get(1) ?: return null
+        return decodePayload(payload)
+    }
+
+    fun decodePayload(payload: String): String? {
+        val bytes = Base64Url.decode(payload) ?: return null
+        return inflate(bytes)?.toString(Charsets.UTF_8)
+    }
+
+    private fun deflate(input: ByteArray): ByteArray {
+        val deflater = Deflater(Deflater.BEST_COMPRESSION, true)
+        try {
+            deflater.setInput(input)
+            deflater.finish()
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(4096)
+            while (!deflater.finished()) {
+                out.write(buffer, 0, deflater.deflate(buffer))
+            }
+            return out.toByteArray()
+        } finally {
+            deflater.end()
+        }
+    }
+
+    private fun inflate(input: ByteArray): ByteArray? {
+        val inflater = Inflater(true)
+        try {
+            inflater.setInput(input)
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(4096)
+            while (!inflater.finished()) {
+                val n = inflater.inflate(buffer)
+                if (n == 0 && (inflater.needsInput() || inflater.needsDictionary())) break
+                out.write(buffer, 0, n)
+                if (out.size() > MAX_DECODED_BYTES) return null
+            }
+            return if (inflater.finished()) out.toByteArray() else null
+        } catch (e: DataFormatException) {
+            return null
+        } finally {
+            inflater.end()
+        }
+    }
+}
+
+/** URL-safe Base64 without padding; java.util.Base64 needs Android 8 and the app supports Android 7. */
+internal object Base64Url {
+    private const val ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+    fun encode(bytes: ByteArray): String {
+        val out = StringBuilder((bytes.size * 4 + 2) / 3)
+        var i = 0
+        while (i < bytes.size) {
+            val b0 = bytes[i].toInt() and 0xFF
+            val b1 = if (i + 1 < bytes.size) bytes[i + 1].toInt() and 0xFF else 0
+            val b2 = if (i + 2 < bytes.size) bytes[i + 2].toInt() and 0xFF else 0
+            val chunk = (b0 shl 16) or (b1 shl 8) or b2
+            val chars = when (bytes.size - i) { 1 -> 2; 2 -> 3; else -> 4 }
+            for (k in 0 until chars) out.append(ALPHABET[(chunk shr (18 - 6 * k)) and 0x3F])
+            i += 3
+        }
+        return out.toString()
+    }
+
+    fun decode(text: String): ByteArray? {
+        if (text.length % 4 == 1) return null
+        val out = ByteArrayOutputStream(text.length * 3 / 4)
+        var buffer = 0
+        var bits = 0
+        for (ch in text) {
+            val value = ALPHABET.indexOf(ch)
+            if (value < 0) return null
+            buffer = (buffer shl 6) or value
+            bits += 6
+            if (bits >= 8) {
+                bits -= 8
+                out.write((buffer shr bits) and 0xFF)
+            }
+        }
+        return out.toByteArray()
     }
 }

@@ -292,6 +292,24 @@ interface TcgDao {
     )
     fun observeListItems(listType: CardListType, game: TcgGame?): Flow<List<CardListItem>>
 
+    /** Catalog cards with any of the given lower-cased names, for showing a friend's shared list. */
+    @Query(
+        """
+        SELECT c.*,
+               COALESCE(ce.quantity, 0) AS ownedQuantity,
+               COALESCE(ce.foilQuantity, 0) AS foilQuantity,
+               s.name AS setName,
+               s.code AS setCode,
+               1 AS variantCount
+        FROM tcg_cards c
+        INNER JOIN tcg_sets s ON s.id = c.setId
+        LEFT JOIN collection_entries ce ON ce.cardId = c.id
+        WHERE (:game IS NULL OR c.game = :game)
+          AND LOWER(c.name) IN (:lowerNames)
+        """
+    )
+    fun observeCardsByNames(game: TcgGame?, lowerNames: List<String>): Flow<List<CardWithCollection>>
+
     // --- Precons ---
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertPreconsIgnore(precons: List<PreconDeckEntity>)

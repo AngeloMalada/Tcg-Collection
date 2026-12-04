@@ -84,8 +84,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.tcgvault.app.ui.components.TopLeftGameSelector
 import com.tcgvault.app.ui.screens.CollectionScreen
-import com.tcgvault.app.ui.screens.CompareListsSheet
 import com.tcgvault.app.ui.screens.ListsScreen
+import com.tcgvault.app.ui.screens.OpenSharedListSheet
+import com.tcgvault.app.ui.screens.SharedListScreen
 import com.tcgvault.app.ui.screens.SetDetailScreen
 import com.tcgvault.app.ui.screens.SetsScreen
 import com.tcgvault.app.ui.screens.SettingsScreen
@@ -101,11 +102,12 @@ import com.tcgvault.app.ui.theme.VaultEmerald
 import com.tcgvault.app.ui.theme.VaultSurface
 import com.tcgvault.app.ui.theme.VaultSurfaceElevated
 import com.tcgvault.app.ui.viewmodel.TcgViewModel
+import com.tcgvault.app.data.model.SharedListLink
 import java.net.URLDecoder
 import java.net.URLEncoder
 
 class MainActivity : ComponentActivity() {
-    /** Text another app shared into TCG Vault (a friend's want or trade list), waiting to be compared. */
+    /** A friend's list that arrived as a tcgvault:// link or shared text, waiting to be opened. */
     private val sharedListText: MutableState<String?> = mutableStateOf(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -145,10 +147,18 @@ class MainActivity : ComponentActivity() {
         intent.sharedText()?.let { sharedListText.value = it }
     }
 
+    /** A tcgvault://list link that was tapped, or text shared into the app from another one. */
     private fun Intent?.sharedText(): String? {
         val intent = this ?: return null
-        if (intent.action != Intent.ACTION_SEND || intent.type?.startsWith("text/") != true) return null
-        return intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
+        return when (intent.action) {
+            Intent.ACTION_VIEW -> intent.dataString?.takeIf { intent.data?.scheme == SharedListLink.SCHEME }
+            Intent.ACTION_SEND -> if (intent.type?.startsWith("text/") == true) {
+                intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            else -> null
+        }
     }
 
     /** Status/navigation bar icons must be dark on the light theme and light on the dark one. */
@@ -161,6 +171,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
     }
 }
+
+private const val SHARED_LIST_ROUTE = "shared-list"
 
 private enum class TopLevelTab(val route: String, val label: String, val icon: ImageVector) {
     SETS("sets", "Catalog", Icons.Default.Layers),
@@ -209,9 +221,8 @@ private fun TcgVaultRoot(
     val listType by viewModel.selectedListType.collectAsState()
     val listItems by viewModel.listItems.collectAsState()
     val listQuantities by viewModel.listQuantities.collectAsState()
-    val isCompareOpen by viewModel.isCompareOpen.collectAsState()
-    val compareText by viewModel.compareText.collectAsState()
-    val tradeComparison by viewModel.tradeComparison.collectAsState()
+    val isOpenSharedListSheetVisible by viewModel.isOpenSharedListSheetVisible.collectAsState()
+    val sharedList by viewModel.sharedList.collectAsState()
 
     val statusBanner by viewModel.statusBanner.collectAsState()
     val availableUpdate by viewModel.availableUpdate.collectAsState()
@@ -224,17 +235,26 @@ private fun TcgVaultRoot(
         }
     }
 
-    // A list shared in from another app opens straight into the comparison.
+    fun openSharedList(raw: String) {
+        if (viewModel.openSharedList(raw)) {
+            navController.navigate(SHARED_LIST_ROUTE) { launchSingleTop = true }
+        }
+    }
+
+    // A tapped tcgvault:// link, or a list shared in from another app, opens the Shared list screen.
     LaunchedEffect(sharedListText) {
         val text = sharedListText ?: return@LaunchedEffect
-        viewModel.openCompare(text)
-        if (currentRoute != TopLevelTab.LISTS.route) {
-            navController.navigate(TopLevelTab.LISTS.route) {
-                popUpTo(TopLevelTab.SETS.route) { saveState = true }
-                launchSingleTop = true
-            }
-        }
+        openSharedList(text)
         onSharedListTextHandled()
+    }
+
+    fun shareText(subject: String, text: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(Intent.createChooser(send, "Share ${listType.label.lowercase()}"))
     }
 
     val showChrome = TopLevelTab.entries.any { it.route == currentRoute }
@@ -402,18 +422,31 @@ private fun TcgVaultRoot(
                         onAdjustList = viewModel::adjustListQuantity,
                         onAdjustQuantity = viewModel::adjustCardQuantity,
                         onToggleCardFavorite = viewModel::toggleCardFavorite,
-                        onShare = {
-                            viewModel.shareTextForCurrentList()?.let { text ->
-                                val send = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, "My ${listType.label.lowercase()} (${selectedGame.displayName})")
-                                    putExtra(Intent.EXTRA_TEXT, text)
-                                }
-                                context.startActivity(Intent.createChooser(send, "Share ${listType.label.lowercase()}"))
+                        onShareLink = {
+                            viewModel.linkMessageForCurrentList()?.let { text ->
+                                shareText("My ${listType.label.lowercase()} (${selectedGame.displayName})", text)
                             }
                         },
-                        onOpenCompare = { viewModel.openCompare() },
+                        onShareText = {
+                            viewModel.listTextForCurrentList()?.let { text ->
+                                shareText("My ${listType.label.lowercase()} (${selectedGame.displayName})", text)
+                            }
+                        },
+                        onOpenFriendList = viewModel::showOpenSharedListSheet,
                         bottomContentPadding = floatingBarClearance
+                    )
+                }
+
+                composable(SHARED_LIST_ROUTE) {
+                    SharedListScreen(
+                        state = sharedList,
+                        fallbackGame = selectedGame,
+                        listQuantities = listQuantities,
+                        onBack = { navController.popBackStack() },
+                        onTheirListTypeChange = viewModel::setSharedListType,
+                        onAdjustQuantity = viewModel::adjustCardQuantity,
+                        onToggleCardFavorite = viewModel::toggleCardFavorite,
+                        onAdjustList = viewModel::adjustListQuantity
                     )
                 }
 
@@ -476,13 +509,10 @@ private fun TcgVaultRoot(
         }
     }
 
-    if (isCompareOpen) {
-        CompareListsSheet(
-            text = compareText,
-            comparison = tradeComparison,
-            onTextChange = viewModel::updateCompareText,
-            onTheirListTypeChange = viewModel::setCompareListType,
-            onDismiss = viewModel::closeCompare
+    if (isOpenSharedListSheetVisible) {
+        OpenSharedListSheet(
+            onOpen = { text -> openSharedList(text) },
+            onDismiss = viewModel::hideOpenSharedListSheet
         )
     }
 
