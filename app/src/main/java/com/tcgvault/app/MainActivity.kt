@@ -151,7 +151,9 @@ class MainActivity : ComponentActivity() {
     private fun Intent?.sharedText(): String? {
         val intent = this ?: return null
         return when (intent.action) {
-            Intent.ACTION_VIEW -> intent.dataString?.takeIf { intent.data?.scheme == SharedListLink.SCHEME }
+            Intent.ACTION_VIEW -> intent.dataString?.takeIf {
+                intent.data?.scheme == SharedListLink.SCHEME || intent.data?.host == SharedListLink.WEB_HOST
+            }
             Intent.ACTION_SEND -> if (intent.type?.startsWith("text/") == true) {
                 intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
             } else {

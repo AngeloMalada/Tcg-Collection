@@ -149,10 +149,20 @@ class CardListsTest {
         )
         val link = SharedListLink.encode(listText)
 
-        assertTrue(link.startsWith("tcgvault://list?d="))
-        assertTrue(link.substringAfter("?d=").all { it.isLetterOrDigit() || it == '-' || it == '_' })
+        assertTrue(link.startsWith("https://angelomalada.github.io/Tcg-Collection/list/#d="))
+        assertTrue(link.substringAfter("#d=").all { it.isLetterOrDigit() || it == '-' || it == '_' })
         assertTrue("compressed link should be shorter than the text", link.length < listText.length)
         assertEquals(listText, SharedListLink.decodeFirstIn("Here's my list: $link — have a look!"))
+    }
+
+    @Test
+    fun sharedListLink_stillReadsAppLinksFromOlderMessages() {
+        val listText = "TCG Vault · Want list · Yu-Gi-Oh!\n1x Pot of Greed"
+        val payload = SharedListLink.encodePayload(listText)
+
+        assertEquals(listText, SharedListLink.decodeFirstIn("tcgvault://list?d=$payload"))
+        assertEquals(listText, SharedListLink.decodeFirstIn("https://tcgvault://list?d=$payload"))
+        assertEquals(listText, SharedListLink.decodeFirstIn("angelomalada.github.io/Tcg-Collection/list#d=$payload"))
     }
 
     @Test
@@ -161,7 +171,7 @@ class CardListsTest {
         assertNull(SharedListLink.decodeFirstIn("tcgvault://list?d=AAAA"))
         assertNull(SharedListLink.decodePayload("not base64!"))
         val valid = SharedListLink.encode("TCG Vault · Want list · Yu-Gi-Oh!\n1x Pot of Greed")
-        assertNull(SharedListLink.decodePayload(valid.substringAfter("?d=").dropLast(3)))
+        assertNull(SharedListLink.decodePayload(valid.substringAfter("#d=").dropLast(3)))
     }
 
     @Test
