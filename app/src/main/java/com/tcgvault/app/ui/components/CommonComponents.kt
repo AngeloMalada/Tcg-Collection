@@ -138,6 +138,32 @@ fun GameBadge(game: TcgGame, modifier: Modifier = Modifier) {
     }
 }
 
+/** Small "HOLO" (Yu-Gi-Oh!) or "FOIL" (Magic) tag for list entries that want the shiny version. */
+@Composable
+fun FoilBadge(game: TcgGame, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        color = Color(0x1FA78BFA),
+        shape = RoundedCornerShape(4.dp),
+        border = BorderStroke(1.dp, Color(0x66A78BFA))
+    ) {
+        Text(
+            text = foilLabel(game).uppercase(),
+            color = Color(0xFFC4B5FD),
+            fontFamily = MonoFont,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+        )
+    }
+}
+
+/** What the shiny version is called in each game. */
+fun foilLabel(game: TcgGame): String = when (game) {
+    TcgGame.YUGIOH -> "Holo"
+    TcgGame.MTG -> "Foil"
+}
+
 @Composable
 fun GameLogo(game: TcgGame, sizeDp: Int = 18, modifier: Modifier = Modifier) {
     val resId = when (game) {

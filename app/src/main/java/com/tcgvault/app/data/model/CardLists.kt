@@ -11,13 +11,21 @@ enum class CardListType(val label: String, val shortLabel: String) {
     TRADE("Trade list", "Trade")
 }
 
-/** One card as written in a shared list: a quantity, a name and, when known, its printing. */
+/**
+ * One card as written in a shared list: a quantity, a name and, when known, its printing.
+ * No printing means any version will do. [name] can be blank in a compact link until the
+ * receiving app looks the printing up.
+ */
 data class SharedListLine(
     val quantity: Int,
     val name: String,
     val setCode: String? = null,
-    val collectorNumber: String? = null
-)
+    val collectorNumber: String? = null,
+    /** Holo (Yu-Gi-Oh!) or foil (Magic) copies wanted or offered. */
+    val foil: Boolean = false
+) {
+    val hasPrinting: Boolean get() = !setCode.isNullOrBlank() && !collectorNumber.isNullOrBlank()
+}
 
 /** A list someone shared as plain text, with the list type and game read from its header when present. */
 data class SharedCardList(
@@ -54,6 +62,7 @@ object SharedCardListText {
                 val number = line.collectorNumber?.trim().orEmpty()
                 if (set.isNotEmpty() && number.isNotEmpty()) append(" [$set #$number]")
                 else if (set.isNotEmpty()) append(" [$set]")
+                if (line.foil) append(if (game == TcgGame.YUGIOH) " *Holo*" else " *Foil*")
             }
     }
 
@@ -66,8 +75,9 @@ object SharedCardListText {
     // A leading quantity: "2x ", "2 x ", "2X ", "2 ".
     private val leadingQuantity = Regex("""^(\d{1,3})\s*[xX]?\s+(.+)$""")
 
-    // Foil / condition markers some exporters append, e.g. "*F*", "*Foil*".
+    // Foil / condition markers some exporters append, e.g. "*F*", "*Foil*", "*Holo*".
     private val trailingMarkers = Regex("""(\s+\*[^*]+\*)+\s*$""")
+    private val foilMarker = Regex("""\*\s*(f|foil|holo|holofoil|etched)\s*\*""", RegexOption.IGNORE_CASE)
 
     fun parse(text: String): SharedCardList {
         var listType: CardListType? = null
@@ -134,6 +144,8 @@ object SharedCardListText {
         }
         if (quantity <= 0) return null
 
+        val markers = trailingMarkers.find(line)
+        val foil = markers != null && foilMarker.containsMatchIn(markers.value)
         line = trailingMarkers.replace(line, "").trim()
 
         var setCode: String? = null
@@ -152,7 +164,7 @@ object SharedCardListText {
         }
 
         if (line.isEmpty()) return null
-        return SharedListLine(quantity = quantity, name = line, setCode = setCode, collectorNumber = number)
+        return SharedListLine(quantity = quantity, name = line, setCode = setCode, collectorNumber = number, foil = foil)
     }
 }
 
@@ -273,24 +285,29 @@ data class SharedListView(
 }
 
 /**
- * Packs a shared list into a link. The list travels inside the link itself, compressed, so no
- * server is involved.
+ * Packs a shared list into a link. The list travels inside the link itself, so no server is
+ * involved.
  *
- * Shared links are `https://…/list/#d=…`, because chat apps such as WhatsApp only make http(s)
- * links tappable. That static page (docs/list/index.html, served by GitHub Pages) hands the list
- * to the app through `tcgvault://list?d=…`, or shows it in the browser when the app is missing.
- * The data sits after `#`, which browsers never send to the server.
+ * Shared links are `https://…/list/#r=…` or `#z=…`, because chat apps such as WhatsApp only make
+ * http(s) links tappable. That static page (docs/list/index.html, served by GitHub Pages) hands
+ * the list to the app through `tcgvault://list?r=…`, or shows it in the browser when the app is
+ * missing. The data sits after `#`, which browsers never send to the server.
+ *
+ * To keep links short, cards are written by set code and collector number rather than by name
+ * (see [CompactListCodec]); the receiving app looks the names up. Links from app 1.1.x carry the
+ * full list text instead (`d=`) and are still read.
  */
 object SharedListLink {
     const val SCHEME = "tcgvault"
     const val HOST = "list"
     const val WEB_HOST = "angelomalada.github.io"
     const val WEB_PATH = "/Tcg-Collection/list/"
-    private const val WEB_PREFIX = "https://$WEB_HOST$WEB_PATH#d="
+    private const val WEB_BASE = "https://$WEB_HOST$WEB_PATH#"
 
-    // Matches both the https share link and the tcgvault:// app link (including older messages).
+    // The https share link or the tcgvault:// app link, with d= (full text), z= (compact,
+    // compressed) or r= (compact, as is).
     private val linkPattern = Regex(
-        """(?:tcgvault://list/?\?d=|angelomalada\.github\.io/Tcg-Collection/list/?#d=)([A-Za-z0-9_-]+)""",
+        """(?:tcgvault://list/?\?|angelomalada\.github\.io/Tcg-Collection/list/?#)([dzr])=([A-Za-z0-9_.~=-]+)""",
         RegexOption.IGNORE_CASE
     )
 
@@ -298,22 +315,36 @@ object SharedListLink {
     private const val MAX_DECODED_BYTES = 512 * 1024
 
     /** The tappable https link to send to friends. */
-    fun encode(listText: String): String = WEB_PREFIX + encodePayload(listText)
+    fun encode(listType: CardListType, game: TcgGame, lines: List<SharedListLine>): String =
+        WEB_BASE + CompactListCodec.encodeParam(listType, game, lines)
 
-    fun encodePayload(listText: String): String = Base64Url.encode(deflate(listText.toByteArray(Charsets.UTF_8)))
+    /** A list from a share link found in [raw], or [raw] read as a plain card list. */
+    fun readList(raw: String): SharedCardList = decodeFirstIn(raw) ?: SharedCardListText.parse(raw)
 
-    /** The list text inside the first share link found in [text], or null when there is none or it is damaged. */
-    fun decodeFirstIn(text: String): String? {
-        val payload = linkPattern.find(text)?.groupValues?.get(1) ?: return null
-        return decodePayload(payload)
+    /** The list inside the first share link found in [text], or null when there is none or it is damaged. */
+    fun decodeFirstIn(text: String): SharedCardList? {
+        val match = linkPattern.find(text) ?: return null
+        val value = match.groupValues[2]
+        return when (match.groupValues[1].lowercase()) {
+            "d" -> decodePayload(value.takeWhile { it.isLetterOrDigit() || it == '_' || it == '-' })
+                ?.let(SharedCardListText::parse)
+            "z" -> Base64Url.decode(value.takeWhile { it.isLetterOrDigit() || it == '_' || it == '-' })
+                ?.let(::inflate)
+                ?.toString(Charsets.UTF_8)
+                ?.let(CompactListCodec::decodeText)
+            else -> CompactListCodec.decodeText(CompactListCodec.fromUrlSafe(value))
+        }?.takeIf { it.lines.isNotEmpty() }
     }
+
+    /** The full-text payload used by app 1.1.x links (`d=`). */
+    fun encodePayload(listText: String): String = Base64Url.encode(deflate(listText.toByteArray(Charsets.UTF_8)))
 
     fun decodePayload(payload: String): String? {
         val bytes = Base64Url.decode(payload) ?: return null
         return inflate(bytes)?.toString(Charsets.UTF_8)
     }
 
-    private fun deflate(input: ByteArray): ByteArray {
+    internal fun deflate(input: ByteArray): ByteArray {
         val deflater = Deflater(Deflater.BEST_COMPRESSION, true)
         try {
             deflater.setInput(input)
@@ -329,7 +360,7 @@ object SharedListLink {
         }
     }
 
-    private fun inflate(input: ByteArray): ByteArray? {
+    internal fun inflate(input: ByteArray): ByteArray? {
         val inflater = Inflater(true)
         try {
             inflater.setInput(input)
@@ -386,4 +417,91 @@ internal object Base64Url {
         }
         return out.toByteArray()
     }
+}
+
+/**
+ * The short form used inside share links. One line per card, after a two-letter header with the
+ * list type (W/T) and game (Y/M):
+ *
+ * ```
+ * WY
+ * 2 RA01-EN008      two of a specific printing (Yu-Gi-Oh! numbers already carry the set)
+ * 1* M10 146        a holo / foil copy of Magic 2010 #146
+ * 3 =Pot of Greed   any version of a card
+ * ```
+ *
+ * When the text only uses letters, digits, spaces, `-`, `=` and `*`, it goes into the link as is
+ * (spaces as `.`, line breaks as `_`, `*` as `~`); otherwise it is compressed.
+ */
+object CompactListCodec {
+    private val plainChars = Regex("""[A-Za-z0-9 \n*=-]+""")
+
+    fun encodeText(listType: CardListType, game: TcgGame, lines: List<SharedListLine>): String = buildString {
+        append(if (listType == CardListType.WANT) 'W' else 'T')
+        append(if (game == TcgGame.YUGIOH) 'Y' else 'M')
+        for (line in lines) {
+            if (line.quantity <= 0) continue
+            val set = line.setCode?.trim().orEmpty()
+            val number = line.collectorNumber?.trim().orEmpty()
+            val card = when {
+                set.isNotEmpty() && number.isNotEmpty() && !set.contains(' ') && !number.contains(' ') ->
+                    if (game == TcgGame.YUGIOH && number.startsWith("$set-", ignoreCase = true)) number else "$set $number"
+                line.name.isNotBlank() -> "=" + line.name.trim().replace(Regex("""\s+"""), " ")
+                else -> continue
+            }
+            append('\n').append(line.quantity)
+            if (line.foil) append('*')
+            append(' ').append(card)
+        }
+    }
+
+    fun decodeText(text: String): SharedCardList? {
+        val rows = text.split('\n')
+        val header = rows.firstOrNull()?.trim().orEmpty()
+        if (header.length != 2) return null
+        val listType = when (header[0].uppercaseChar()) {
+            'W' -> CardListType.WANT
+            'T' -> CardListType.TRADE
+            else -> return null
+        }
+        val game = when (header[1].uppercaseChar()) {
+            'Y' -> TcgGame.YUGIOH
+            'M' -> TcgGame.MTG
+            else -> return null
+        }
+        val lines = rows.drop(1).mapNotNull { row ->
+            val trimmed = row.trim()
+            if (trimmed.isEmpty()) return@mapNotNull null
+            val qtyToken = trimmed.substringBefore(' ')
+            val rest = trimmed.substringAfter(' ', "").trim()
+            val foil = qtyToken.endsWith('*')
+            val quantity = qtyToken.removeSuffix("*").toIntOrNull()?.takeIf { it in 1..999 } ?: return@mapNotNull null
+            when {
+                rest.startsWith("=") -> rest.drop(1).trim().takeIf { it.isNotEmpty() }
+                    ?.let { SharedListLine(quantity, it, foil = foil) }
+                else -> {
+                    val parts = rest.split(' ').filter { it.isNotEmpty() }
+                    when {
+                        parts.size >= 2 -> SharedListLine(quantity, "", parts[0], parts[1], foil)
+                        parts.size == 1 && parts[0].contains('-') ->
+                            SharedListLine(quantity, "", parts[0].substringBefore('-'), parts[0], foil)
+                        else -> null
+                    }
+                }
+            }
+        }
+        return SharedCardList(listType, game, lines)
+    }
+
+    /** `r=…` when the list fits in a link as is, else `z=…`, whichever is shorter. */
+    fun encodeParam(listType: CardListType, game: TcgGame, lines: List<SharedListLine>): String {
+        val text = encodeText(listType, game, lines)
+        val compressed = "z=" + Base64Url.encode(SharedListLink.deflate(text.toByteArray(Charsets.UTF_8)))
+        val plain = if (plainChars.matches(text)) "r=" + toUrlSafe(text) else null
+        return if (plain != null && plain.length <= compressed.length) plain else compressed
+    }
+
+    private fun toUrlSafe(text: String): String = text.replace(' ', '.').replace('\n', '_').replace('*', '~')
+
+    fun fromUrlSafe(value: String): String = value.replace('_', '\n').replace('.', ' ').replace('~', '*')
 }

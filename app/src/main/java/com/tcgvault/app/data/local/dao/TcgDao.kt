@@ -137,7 +137,7 @@ interface TcgDao {
         WHERE game = 'MTG'
           AND LENGTH(id) < 20
           AND id NOT IN (SELECT cardId FROM collection_entries WHERE quantity > 0)
-          AND id NOT IN (SELECT cardId FROM card_list_entries)
+          AND id NOT IN (SELECT cardId FROM card_list_entries WHERE cardId IS NOT NULL)
           AND setId IN (SELECT DISTINCT setId FROM tcg_cards WHERE game = 'MTG' AND LENGTH(id) >= 20)
         """
     )
@@ -243,28 +243,25 @@ interface TcgDao {
     fun observeCollectionStats(): Flow<CollectionStats>
 
     // --- Want / trade lists ---
-    @Query("SELECT * FROM card_list_entries WHERE cardId = :cardId AND listType = :listType")
-    suspend fun getListEntry(cardId: String, listType: CardListType): CardListEntryEntity?
+    @Query("SELECT * FROM card_list_entries WHERE entryKey = :entryKey AND listType = :listType AND foil = :foil")
+    suspend fun getListEntry(entryKey: String, listType: CardListType, foil: Boolean): CardListEntryEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertListEntry(entry: CardListEntryEntity)
 
-    @Query("DELETE FROM card_list_entries WHERE cardId = :cardId AND listType = :listType")
-    suspend fun deleteListEntry(cardId: String, listType: CardListType)
+    @Query("DELETE FROM card_list_entries WHERE entryKey = :entryKey AND listType = :listType AND foil = :foil")
+    suspend fun deleteListEntry(entryKey: String, listType: CardListType, foil: Boolean)
 
+    /** Adds [delta] copies to a list entry, creating it from [template] or removing it at zero. */
     @Transaction
-    suspend fun adjustListQuantity(cardId: String, listType: CardListType, delta: Int) {
-        val newQty = (getListEntry(cardId, listType)?.quantity ?: 0) + delta
+    suspend fun adjustListEntry(template: CardListEntryEntity, delta: Int) {
+        val existing = getListEntry(template.entryKey, template.listType, template.foil)
+        val newQty = (existing?.quantity ?: 0) + delta
         if (newQty <= 0) {
-            deleteListEntry(cardId, listType)
+            deleteListEntry(template.entryKey, template.listType, template.foil)
         } else {
             upsertListEntry(
-                CardListEntryEntity(
-                    cardId = cardId,
-                    listType = listType,
-                    quantity = newQty,
-                    updatedAt = System.currentTimeMillis()
-                )
+                (existing ?: template).copy(quantity = newQty, updatedAt = System.currentTimeMillis())
             )
         }
     }
@@ -272,25 +269,90 @@ interface TcgDao {
     @Query("SELECT * FROM card_list_entries")
     fun observeAllListEntries(): Flow<List<CardListEntryEntity>>
 
+    @Query("SELECT * FROM tcg_cards WHERE id = :cardId")
+    suspend fun getCardById(cardId: String): TcgCardEntity?
+
+    /**
+     * List entries with the printing they name (if any). "Any version" entries borrow an image
+     * from a printing of the same card and count every owned printing of it.
+     */
     @Query(
         """
-        SELECT c.*,
+        SELECT le.entryKey AS entryKey,
                le.listType AS listType,
+               le.foil AS foil,
                le.quantity AS listQuantity,
-               COALESCE(ce.quantity, 0) AS ownedQuantity,
-               COALESCE(ce.foilQuantity, 0) AS foilQuantity,
+               le.cardName AS cardName,
+               le.game AS game,
+               c.id AS card_id, c.setId AS card_setId, c.game AS card_game, c.name AS card_name,
+               c.collectorNumber AS card_collectorNumber, c.rarity AS card_rarity,
+               c.cardType AS card_cardType, c.manaOrStats AS card_manaOrStats,
+               c.description AS card_description, c.imageUrl AS card_imageUrl,
+               c.isFavorite AS card_isFavorite,
+               COALESCE(s.code, UPPER(SUBSTR(c.setId, INSTR(c.setId, ':') + 1))) AS setCode,
                s.name AS setName,
-               s.code AS setCode
+               COALESCE(
+                   c.imageUrl,
+                   (SELECT c2.imageUrl FROM tcg_cards c2
+                    WHERE c2.game = le.game AND LOWER(c2.name) = LOWER(le.cardName) AND c2.imageUrl IS NOT NULL
+                    LIMIT 1)
+               ) AS imageUrl,
+               CASE WHEN le.cardId IS NOT NULL THEN COALESCE(ce.quantity, 0)
+                    ELSE COALESCE((SELECT SUM(ce2.quantity) FROM collection_entries ce2
+                                   INNER JOIN tcg_cards c3 ON c3.id = ce2.cardId
+                                   WHERE c3.game = le.game AND LOWER(c3.name) = LOWER(le.cardName)), 0)
+               END AS ownedQuantity,
+               COALESCE(ce.foilQuantity, 0) AS foilQuantity
         FROM card_list_entries le
-        INNER JOIN tcg_cards c ON c.id = le.cardId
-        INNER JOIN tcg_sets s ON s.id = c.setId
+        LEFT JOIN tcg_cards c ON c.id = le.cardId
+        LEFT JOIN tcg_sets s ON s.id = c.setId
         LEFT JOIN collection_entries ce ON ce.cardId = le.cardId
         WHERE le.listType = :listType
-          AND (:game IS NULL OR c.game = :game)
-        ORDER BY c.name COLLATE NOCASE ASC, s.code ASC, c.collectorNumber ASC
+          AND (:game IS NULL OR le.game = :game)
+        ORDER BY le.cardName COLLATE NOCASE ASC, le.cardId IS NOT NULL, setCode ASC, le.foil ASC
         """
     )
     fun observeListItems(listType: CardListType, game: TcgGame?): Flow<List<CardListItem>>
+
+    @Query("SELECT DISTINCT name FROM tcg_cards WHERE game = :game")
+    suspend fun getCardNames(game: TcgGame): List<String>
+
+    @Query(
+        """
+        SELECT c.*,
+               COALESCE(ce.quantity, 0) AS ownedQuantity,
+               COALESCE(ce.foilQuantity, 0) AS foilQuantity,
+               s.name AS setName,
+               s.code AS setCode,
+               1 AS variantCount
+        FROM tcg_cards c
+        INNER JOIN tcg_sets s ON s.id = c.setId
+        LEFT JOIN collection_entries ce ON ce.cardId = c.id
+        WHERE c.game = :game AND LOWER(c.name) = LOWER(:name)
+        ORDER BY s.releaseDate DESC
+        """
+    )
+    suspend fun getPrintingsByName(game: TcgGame, name: String): List<CardWithCollection>
+
+    @Query(
+        """
+        SELECT c.* FROM tcg_cards c
+        INNER JOIN tcg_sets s ON s.id = c.setId
+        WHERE c.game = :game AND UPPER(s.code) = UPPER(:setCode)
+          AND (UPPER(c.collectorNumber) = UPPER(:collectorNumber) OR UPPER(c.collectorNumber) = UPPER(:paddedNumber))
+        LIMIT 1
+        """
+    )
+    suspend fun findPrinting(game: TcgGame, setCode: String, collectorNumber: String, paddedNumber: String): TcgCardEntity?
+
+    @Query("SELECT * FROM tcg_sets WHERE game = :game AND UPPER(code) = UPPER(:setCode) LIMIT 1")
+    suspend fun findSetByCode(game: TcgGame, setCode: String): TcgSetEntity?
+
+    @Query("SELECT * FROM tcg_sets WHERE game = :game AND (UPPER(name) = UPPER(:setName) OR UPPER(code) = UPPER(:setCode)) LIMIT 1")
+    suspend fun findSetByNameOrCode(game: TcgGame, setName: String, setCode: String): TcgSetEntity?
+
+    @Query("SELECT * FROM tcg_sets WHERE id IN (:setIds)")
+    suspend fun getSetsByIds(setIds: List<String>): List<TcgSetEntity>
 
     /** Catalog cards with any of the given lower-cased names, for showing a friend's shared list. */
     @Query(

@@ -59,11 +59,12 @@ import coil.compose.AsyncImage
 import com.tcgvault.app.data.local.model.CardListItem
 import com.tcgvault.app.data.local.model.CardListQuantities
 import com.tcgvault.app.data.model.CardListType
-import com.tcgvault.app.data.model.SharedCardListText
+import com.tcgvault.app.data.model.FuzzySearch
 import com.tcgvault.app.data.model.SharedListLink
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.ui.components.AnimatedCounterText
 import com.tcgvault.app.ui.components.CardDetailBottomSheet
+import com.tcgvault.app.ui.components.FoilBadge
 import com.tcgvault.app.ui.components.GameBadge
 import com.tcgvault.app.ui.components.QuantityStepButton
 import com.tcgvault.app.ui.components.VaultSearchBar
@@ -93,8 +94,10 @@ fun ListsScreen(
     listQuantities: Map<String, CardListQuantities>,
     onSelectListType: (CardListType) -> Unit,
     onAdjustList: (String, CardListType, Int) -> Unit,
+    onAdjustItem: (CardListItem, Int) -> Unit,
     onAdjustQuantity: (String, Int) -> Unit,
     onToggleCardFavorite: (String) -> Unit,
+    onAddCard: () -> Unit,
     onShareLink: () -> Unit,
     onShareText: () -> Unit,
     onOpenFriendList: () -> Unit,
@@ -102,16 +105,12 @@ fun ListsScreen(
 ) {
     var query by remember { mutableStateOf("") }
     var selectedCardId by remember { mutableStateOf<String?>(null) }
-    val activeDetail = items.firstOrNull { it.card.id == selectedCardId }
+    val activeDetail = items.firstNotNullOfOrNull { item ->
+        item.asCardWithCollection()?.takeIf { it.card.id == selectedCardId }
+    }
 
     val visible = remember(items, query) {
-        val q = query.trim()
-        if (q.isEmpty()) items
-        else items.filter {
-            it.card.name.contains(q, ignoreCase = true) ||
-                it.setCode.contains(q, ignoreCase = true) ||
-                it.setName.contains(q, ignoreCase = true)
-        }
+        FuzzySearch.filter(items, query) { listOf(it.cardName, it.setCode.orEmpty(), it.setName.orEmpty()) }
     }
 
     Column(
@@ -141,11 +140,19 @@ fun ListsScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            ListActionButton(
+                icon = Icons.Default.Add,
+                label = "Add card",
+                enabled = true,
+                onClick = onAddCard,
+                modifier = Modifier.weight(1.15f),
+                primary = true
+            )
             Box(modifier = Modifier.weight(1f)) {
                 var shareMenuOpen by remember { mutableStateOf(false) }
                 ListActionButton(
                     icon = Icons.Default.Share,
-                    label = "Share list",
+                    label = "Share",
                     enabled = items.isNotEmpty(),
                     onClick = { shareMenuOpen = true },
                     modifier = Modifier.fillMaxWidth()
@@ -173,7 +180,7 @@ fun ListsScreen(
             }
             ListActionButton(
                 icon = Icons.Default.SwapHoriz,
-                label = "Friend's list",
+                label = "Friend's",
                 enabled = true,
                 onClick = onOpenFriendList,
                 modifier = Modifier.weight(1f)
@@ -193,8 +200,8 @@ fun ListsScreen(
                 title = if (items.isEmpty()) "Your ${listType.label.lowercase()} is empty" else "No matching cards",
                 body = if (items.isEmpty()) {
                     when (listType) {
-                        CardListType.WANT -> "Open any card in the Catalog and tap + next to WANT to track cards you're looking for."
-                        CardListType.TRADE -> "Open any card in your Collection and tap + next to TRADE to offer it to friends."
+                        CardListType.WANT -> "Tap Add card to search for any card you're looking for, in any version or a specific printing."
+                        CardListType.TRADE -> "Tap Add card, or open a card in your Collection and tap + next to TRADE, to offer it to friends."
                     } + " Lists are kept on this device for ${game.displayName}."
                 } else {
                     "Nothing on this list matches \"${query.trim()}\"."
@@ -205,11 +212,11 @@ fun ListsScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = bottomContentPadding)
             ) {
-                items(visible, key = { it.card.id }) { item ->
+                items(visible, key = { "${it.entryKey}|${it.foil}" }) { item ->
                     ListCardRow(
                         item = item,
-                        onClick = { selectedCardId = item.card.id },
-                        onAdjust = { delta -> onAdjustList(item.card.id, item.listType, delta) },
+                        onClick = item.card?.let { card -> { selectedCardId = card.id } },
+                        onAdjust = { delta -> onAdjustItem(item, delta) },
                         modifier = Modifier.animateItemPlacement()
                     )
                 }
@@ -219,7 +226,7 @@ fun ListsScreen(
 
     if (activeDetail != null) {
         CardDetailBottomSheet(
-            item = activeDetail.asCardWithCollection(),
+            item = activeDetail,
             onDismiss = { selectedCardId = null },
             onAdjustQuantity = { delta -> onAdjustQuantity(activeDetail.card.id, delta) },
             onToggleFavorite = { onToggleCardFavorite(activeDetail.card.id) },
@@ -276,22 +283,27 @@ private fun ListActionButton(
     label: String,
     enabled: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    primary: Boolean = false
 ) {
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .clickable(enabled = enabled, onClick = onClick),
-        color = VaultSurface,
+        color = if (primary) VaultAccentWhite else VaultSurface,
         shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, SubtleBorder)
+        border = if (primary) null else BorderStroke(1.dp, SubtleBorder)
     ) {
         Row(
             modifier = Modifier.padding(vertical = 9.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val tint = if (enabled) TextPrimary else TextMuted.copy(alpha = 0.5f)
+            val tint = when {
+                primary -> VaultBackground
+                enabled -> TextPrimary
+                else -> TextMuted.copy(alpha = 0.5f)
+            }
             Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text(text = label, style = MaterialTheme.typography.labelLarge, color = tint)
@@ -323,7 +335,7 @@ private fun EmptyListMessage(title: String, body: String) {
 @Composable
 private fun ListCardRow(
     item: CardListItem,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     onAdjust: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -332,7 +344,7 @@ private fun ListCardRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it },
         color = VaultSurface,
         shape = RoundedCornerShape(8.dp),
         border = BorderStroke(1.dp, SubtleBorder)
@@ -352,21 +364,21 @@ private fun ListCardRow(
                     .background(VaultSurfaceElevated),
                 contentAlignment = Alignment.Center
             ) {
-                if (!card.imageUrl.isNullOrBlank()) {
+                if (!item.imageUrl.isNullOrBlank()) {
                     AsyncImage(
-                        model = card.imageUrl,
-                        contentDescription = card.name,
+                        model = item.imageUrl,
+                        contentDescription = item.cardName,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.matchParentSize()
                     )
                 } else {
-                    GameBadge(game = card.game)
+                    GameBadge(game = item.game)
                 }
             }
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = card.name,
+                    text = item.cardName,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                     color = TextPrimary,
@@ -374,17 +386,25 @@ private fun ListCardRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "${item.setCode} · #${card.collectorNumber}",
-                    fontFamily = MonoFont,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (card == null) "Any version" else "${item.setCode.orEmpty()} · #${card.collectorNumber}",
+                        fontFamily = MonoFont,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (item.foil) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        FoilBadge(game = item.game)
+                    }
+                }
                 val (ownedText, ownedColor) = when {
                     item.listType == CardListType.TRADE && item.listQuantity > item.ownedQuantity ->
                         "Own ${item.ownedQuantity} · listing more than you own" to VaultGold
+                    item.ownedQuantity > 0 && card == null -> "Own ${item.ownedQuantity} (all versions)" to VaultEmerald
                     item.ownedQuantity > 0 -> "Own ${item.ownedQuantity}" to VaultEmerald
                     else -> "Not owned" to TextMuted
                 }
@@ -438,9 +458,7 @@ fun OpenSharedListSheet(
     val clipboard = LocalClipboardManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var text by remember { mutableStateOf("") }
-    val cardCount = remember(text) {
-        SharedCardListText.parse(SharedListLink.decodeFirstIn(text) ?: text).lines.size
-    }
+    val cardCount = remember(text) { SharedListLink.readList(text).lines.size }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,

@@ -85,6 +85,7 @@ import androidx.navigation.navArgument
 import com.tcgvault.app.ui.components.TopLeftGameSelector
 import com.tcgvault.app.ui.screens.CollectionScreen
 import com.tcgvault.app.ui.screens.ListsScreen
+import com.tcgvault.app.ui.screens.AddCardSheet
 import com.tcgvault.app.ui.screens.OpenSharedListSheet
 import com.tcgvault.app.ui.screens.SharedListScreen
 import com.tcgvault.app.ui.screens.SetDetailScreen
@@ -225,6 +226,8 @@ private fun TcgVaultRoot(
     val listQuantities by viewModel.listQuantities.collectAsState()
     val isOpenSharedListSheetVisible by viewModel.isOpenSharedListSheetVisible.collectAsState()
     val sharedList by viewModel.sharedList.collectAsState()
+    val isResolvingSharedList by viewModel.isResolvingSharedList.collectAsState()
+    val addCard by viewModel.addCard.collectAsState()
 
     val statusBanner by viewModel.statusBanner.collectAsState()
     val availableUpdate by viewModel.availableUpdate.collectAsState()
@@ -422,8 +425,10 @@ private fun TcgVaultRoot(
                         listQuantities = listQuantities,
                         onSelectListType = viewModel::selectListType,
                         onAdjustList = viewModel::adjustListQuantity,
+                        onAdjustItem = viewModel::adjustListItem,
                         onAdjustQuantity = viewModel::adjustCardQuantity,
                         onToggleCardFavorite = viewModel::toggleCardFavorite,
+                        onAddCard = viewModel::openAddCard,
                         onShareLink = {
                             viewModel.linkMessageForCurrentList()?.let { text ->
                                 shareText("My ${listType.label.lowercase()} (${selectedGame.displayName})", text)
@@ -443,6 +448,7 @@ private fun TcgVaultRoot(
                     SharedListScreen(
                         state = sharedList,
                         fallbackGame = selectedGame,
+                        isResolving = isResolvingSharedList,
                         listQuantities = listQuantities,
                         onBack = { navController.popBackStack() },
                         onTheirListTypeChange = viewModel::setSharedListType,
@@ -509,6 +515,19 @@ private fun TcgVaultRoot(
                 }
             }
         }
+    }
+
+    addCard?.let { state ->
+        AddCardSheet(
+            state = state,
+            game = selectedGame,
+            listType = listType,
+            onQueryChange = viewModel::updateAddCardQuery,
+            onSelectName = viewModel::selectAddCardName,
+            onBack = viewModel::backToAddCardResults,
+            onAdd = viewModel::addCardToList,
+            onDismiss = viewModel::closeAddCard
+        )
     }
 
     if (isOpenSharedListSheetVisible) {

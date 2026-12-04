@@ -22,6 +22,8 @@
   .printing { font-family: ui-monospace, Menlo, monospace; color: var(--muted); font-size: 13px; }
   .note { color: var(--muted); font-size: 13px; margin-top: 18px; }
   .error { color: #f87171; }
+  .holo { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: #c4b5fd; border: 1px solid rgba(167,139,250,.4); border-radius: 4px; padding: 0 4px; margin-left: 6px; }
+  .pending { color: var(--muted); }
 </style>
 </head>
 <body>
@@ -37,32 +39,39 @@
 (function () {
   "use strict";
   var params = new URLSearchParams(location.hash.slice(1));
-  var payload = params.get("d") || "";
+  // r= plain compact list, z= compressed compact list, d= older links (compressed full text).
+  var kind = params.has("r") ? "r" : params.has("z") ? "z" : params.has("d") ? "d" : "";
+  var payload = kind ? params.get(kind) : "";
   var openButton = document.getElementById("open");
+  var title = document.getElementById("title");
+  var subtitle = document.getElementById("subtitle");
 
-  if (!/^[A-Za-z0-9_-]+$/.test(payload)) {
-    document.getElementById("title").textContent = "This link is incomplete";
-    document.getElementById("subtitle").textContent = "Ask your friend to share their list again.";
-    document.getElementById("subtitle").className = "sub error";
+  if (!kind || !/^[A-Za-z0-9_.~=-]+$/.test(payload)) {
+    title.textContent = "This link is incomplete";
+    subtitle.textContent = "Ask your friend to share their list again.";
+    subtitle.className = "sub error";
     openButton.hidden = true;
     return;
   }
 
-  // Hand the list to the app. Chrome turns intent:// into the tcgvault://list?d=… link the app
+  // Hand the list to the app. Chrome turns intent:// into the tcgvault://list?… link the app
   // listens for; without the app it comes back here with web=1 and the list stays on the page.
-  var fallback = location.href.split("#")[0] + "#d=" + payload + "&web=1";
-  var appLink = "intent://list?d=" + payload +
+  var query = kind + "=" + payload;
+  var fallback = location.href.split("#")[0] + "#" + query + "&web=1";
+  var appLink = "intent://list?" + query +
     "#Intent;scheme=tcgvault;package=com.tcgvault.app;S.browser_fallback_url=" +
     encodeURIComponent(fallback) + ";end";
-  if (!/Android/i.test(navigator.userAgent)) appLink = "tcgvault://list?d=" + payload;
+  if (!/Android/i.test(navigator.userAgent)) appLink = "tcgvault://list?" + query;
   openButton.href = appLink;
 
   if (params.get("web") !== "1" && /Android/i.test(navigator.userAgent)) {
     location.replace(appLink);
   }
 
-  showList(payload).catch(function () {
-    document.getElementById("subtitle").textContent = "Open this link on an Android phone with the app installed to see the list.";
+  readText().then(function (text) {
+    if (kind === "d") showFullText(text); else showCompact(text);
+  }).catch(function () {
+    subtitle.textContent = "Open this link on an Android phone with the app installed to see the list.";
   });
 
   function base64UrlToBytes(text) {
@@ -74,41 +83,146 @@
     return bytes;
   }
 
-  async function showList(data) {
+  async function readText() {
+    if (kind === "r") {
+      return payload.replace(/_/g, "\n").replace(/\./g, " ").replace(/~/g, "*");
+    }
     if (typeof DecompressionStream === "undefined") throw new Error("unsupported");
-    var stream = new Blob([base64UrlToBytes(data)]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-    var text = await new Response(stream).text();
+    var stream = new Blob([base64UrlToBytes(payload)]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return await new Response(stream).text();
+  }
+
+  function setTitle(text) {
+    title.textContent = text;
+    document.title = text + " · TCG Collection Tracker";
+  }
+
+  function addRow(quantity, nameText, printingText, holoLabel) {
+    var li = document.createElement("li");
+    var qty = document.createElement("span");
+    qty.className = "qty";
+    qty.textContent = quantity ? quantity + "x" : "";
+    var name = document.createElement("span");
+    name.className = "name";
+    name.textContent = nameText;
+    li.appendChild(qty);
+    li.appendChild(name);
+    if (holoLabel) {
+      var holo = document.createElement("span");
+      holo.className = "holo";
+      holo.textContent = holoLabel;
+      name.appendChild(holo);
+    }
+    if (printingText) {
+      var printing = document.createElement("span");
+      printing.className = "printing";
+      printing.textContent = printingText;
+      li.appendChild(printing);
+    }
+    document.getElementById("cards").appendChild(li);
+    return name;
+  }
+
+  // Older links: the full "TCG Vault · Want list · Game" text.
+  function showFullText(text) {
     var lines = text.split("\n").map(function (l) { return l.trim(); }).filter(Boolean);
     if (!lines.length) throw new Error("empty");
-
     if (/^TCG Vault/i.test(lines[0])) {
       var parts = lines.shift().split("·").map(function (p) { return p.trim(); });
-      document.getElementById("title").textContent = "Friend's " + (parts[1] || "card list").toLowerCase();
-      document.title = document.getElementById("title").textContent + " · TCG Collection Tracker";
-      if (parts[2]) document.getElementById("subtitle").textContent = parts[2];
+      setTitle("Friend's " + (parts[1] || "card list").toLowerCase());
+      if (parts[2]) subtitle.textContent = parts[2];
     }
-
-    var list = document.getElementById("cards");
     lines.forEach(function (line) {
-      var m = /^(\d+)x\s+(.+?)(?:\s+\[([^\]]+)\])?$/.exec(line);
-      var li = document.createElement("li");
-      var qty = document.createElement("span");
-      qty.className = "qty";
-      qty.textContent = m ? m[1] + "x" : "";
-      var name = document.createElement("span");
-      name.className = "name";
-      name.textContent = m ? m[2] : line;
-      li.appendChild(qty);
-      li.appendChild(name);
-      if (m && m[3]) {
-        var printing = document.createElement("span");
-        printing.className = "printing";
-        printing.textContent = m[3];
-        li.appendChild(printing);
-      }
-      list.appendChild(li);
+      var m = /^(\d+)x\s+(.+?)(?:\s+\[([^\]]+)\])?((?:\s+\*[^*]+\*)*)$/.exec(line);
+      if (!m) { addRow("", line, "", ""); return; }
+      var holo = /\*(holo|foil|f|etched|holofoil)\*/i.exec(m[4] || "");
+      addRow(m[1], m[2], m[3] || "", holo ? holo[1].toUpperCase() : "");
     });
-    list.hidden = false;
+    document.getElementById("cards").hidden = false;
+  }
+
+  // Compact links: "WY" header, then "qty[*] SET NUM", "qty[*] SET-NUM" or "qty[*] =Name".
+  function showCompact(text) {
+    var rows = text.split("\n");
+    var header = (rows.shift() || "").trim().toUpperCase();
+    if (!/^[WT][YM]$/.test(header)) throw new Error("bad header");
+    var isYgo = header[1] === "Y";
+    var holoLabel = isYgo ? "HOLO" : "FOIL";
+    setTitle("Friend's " + (header[0] === "W" ? "want list" : "trade list"));
+    subtitle.textContent = isYgo ? "Yu-Gi-Oh!" : "Magic: The Gathering";
+
+    var lookups = [];
+    rows.forEach(function (row) {
+      row = row.trim();
+      if (!row) return;
+      var space = row.indexOf(" ");
+      if (space < 0) return;
+      var qtyToken = row.slice(0, space);
+      var rest = row.slice(space + 1).trim();
+      var foil = /\*$/.test(qtyToken);
+      var qty = parseInt(qtyToken, 10);
+      if (!(qty > 0)) return;
+      if (rest.charAt(0) === "=") {
+        addRow(qty, rest.slice(1).trim(), "Any version", foil ? holoLabel : "");
+        return;
+      }
+      var parts = rest.split(/\s+/);
+      var set = parts.length >= 2 ? parts[0] : parts[0].split("-")[0];
+      var number = parts.length >= 2 ? parts[1] : parts[0];
+      var label = isYgo && parts.length < 2 ? number : set + " #" + number;
+      var nameEl = addRow(qty, label, "", foil ? holoLabel : "");
+      nameEl.classList.add("pending");
+      lookups.push({ el: nameEl, set: set, number: number, label: label });
+    });
+    if (!document.getElementById("cards").children.length) throw new Error("empty");
+    document.getElementById("cards").hidden = false;
+    lookupNames(lookups, isYgo);
+  }
+
+  // Best effort: fill in card names from the public catalogs, a few at a time.
+  function lookupNames(lookups, isYgo) {
+    var next = 0;
+    function worker() {
+      if (next >= lookups.length || next >= 150) return Promise.resolve();
+      var item = lookups[next++];
+      return fetchName(item, isYgo).then(function (name) {
+        if (name) {
+          var holo = item.el.querySelector(".holo");
+          item.el.textContent = name;
+          if (holo) item.el.appendChild(holo);
+          var printing = document.createElement("span");
+          printing.className = "printing";
+          printing.textContent = item.label;
+          item.el.parentNode.appendChild(printing);
+        }
+        item.el.classList.remove("pending");
+      }).catch(function () {
+        item.el.classList.remove("pending");
+      }).then(function () {
+        return new Promise(function (resolve) { setTimeout(resolve, 120); });
+      }).then(worker);
+    }
+    for (var i = 0; i < 3; i++) worker();
+  }
+
+  function fetchJson(url) {
+    return fetch(url).then(function (r) { return r.ok ? r.json() : null; });
+  }
+
+  function fetchName(item, isYgo) {
+    if (isYgo) {
+      var code = item.number.indexOf("-") >= 0 ? item.number : item.set + "-" + item.number;
+      return fetchJson("https://db.ygoprodeck.com/api/v7/cardsetsinfo.php?setcode=" + encodeURIComponent(code))
+        .then(function (data) { return data && typeof data.name === "string" ? data.name : null; });
+    }
+    var base = "https://api.scryfall.com/cards/" + encodeURIComponent(item.set.toLowerCase()) + "/";
+    return fetchJson(base + encodeURIComponent(item.number.toLowerCase())).then(function (data) {
+      if (data && typeof data.name === "string") return data.name;
+      var trimmed = item.number.replace(/^0+(?=\d)/, "");
+      if (trimmed === item.number) return null;
+      return fetchJson(base + encodeURIComponent(trimmed.toLowerCase()))
+        .then(function (d) { return d && typeof d.name === "string" ? d.name : null; });
+    });
   }
 })();
 </script>
