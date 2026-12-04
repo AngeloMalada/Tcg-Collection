@@ -4,14 +4,22 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.tcgvault.app.BuildConfig
+import com.tcgvault.app.data.local.model.CardListItem
+import com.tcgvault.app.data.local.model.CardListQuantities
 import com.tcgvault.app.data.local.model.CardWithCollection
 import com.tcgvault.app.data.local.model.CollectionStats
 import com.tcgvault.app.data.local.model.PreconCardDetail
 import com.tcgvault.app.data.local.model.PreconWithSummary
 import com.tcgvault.app.data.local.model.SetWithProgress
+import com.tcgvault.app.data.model.CardListType
+import com.tcgvault.app.data.model.OwnListCard
 import com.tcgvault.app.data.model.ReleaseDateFilter
 import com.tcgvault.app.data.model.SetCategoryClassifier
+import com.tcgvault.app.data.model.SharedCardListText
+import com.tcgvault.app.data.model.SharedListLine
 import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.model.TradeComparison
+import com.tcgvault.app.data.model.TradeMatcher
 import com.tcgvault.app.data.remote.AppUpdateInfo
 import com.tcgvault.app.data.remote.GitHubUpdateChecker
 import com.tcgvault.app.data.repository.TcgRepository
@@ -107,6 +115,19 @@ class TcgViewModel(
 
     private val _isLoadingPreconCards = MutableStateFlow(false)
     val isLoadingPreconCards: StateFlow<Boolean> = _isLoadingPreconCards.asStateFlow()
+
+    // Want / trade lists
+    private val _selectedListType = MutableStateFlow(CardListType.WANT)
+    val selectedListType: StateFlow<CardListType> = _selectedListType.asStateFlow()
+
+    // Comparing a friend's shared list with the user's own lists
+    private val _compareText = MutableStateFlow("")
+    val compareText: StateFlow<String> = _compareText.asStateFlow()
+
+    private val _compareListTypeOverride = MutableStateFlow<CardListType?>(null)
+
+    private val _isCompareOpen = MutableStateFlow(false)
+    val isCompareOpen: StateFlow<Boolean> = _isCompareOpen.asStateFlow()
 
     private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
     val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdate.asStateFlow()
@@ -221,6 +242,96 @@ class TcgViewModel(
             if (preconId == null) flowOf(emptyList()) else repository.observePreconCards(preconId)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val listItems: StateFlow<List<CardListItem>> = combine(_selectedGame, _selectedListType) { game, type ->
+        game to type
+    }.flatMapLatest { (game, type) ->
+        repository.observeListItems(type, game)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Want / trade quantities for every listed card, keyed by card id, for the card detail sheet. */
+    val listQuantities: StateFlow<Map<String, CardListQuantities>> = repository.observeListQuantities()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    val tradeComparison: StateFlow<TradeComparison?> = combine(
+        _compareText,
+        _compareListTypeOverride,
+        _selectedGame
+    ) { text, typeOverride, game ->
+        Triple(text, typeOverride, game)
+    }.flatMapLatest { (text, typeOverride, selected) ->
+        val shared = SharedCardListText.parse(text)
+        if (shared.lines.isEmpty()) {
+            flowOf<TradeComparison?>(null)
+        } else {
+            // A list with no type in its header is most often someone's trade binder.
+            val theirType = typeOverride ?: shared.listType ?: CardListType.TRADE
+            val game = shared.game ?: selected
+            combine(
+                repository.observeListItems(CardListType.WANT, game),
+                repository.observeListItems(CardListType.TRADE, game),
+                repository.observeOwnedCards(game, "")
+            ) { want, trade, owned ->
+                TradeMatcher.compare(
+                    shared = shared,
+                    theirListType = theirType,
+                    myWantList = want.map { it.toOwnListCard() },
+                    myTradeList = trade.map { it.toOwnListCard() },
+                    myCollection = owned.map {
+                        OwnListCard(it.card.id, it.card.name, it.ownedQuantity, it.setCode, it.card.collectorNumber)
+                    }
+                ).copy(game = game)
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun selectListType(type: CardListType) {
+        _selectedListType.value = type
+    }
+
+    fun adjustListQuantity(cardId: String, listType: CardListType, delta: Int) {
+        viewModelScope.launch {
+            repository.adjustListQuantity(cardId, listType, delta)
+        }
+    }
+
+    /** The open list (for the selected game) as plain text, ready for the share sheet. */
+    fun shareTextForCurrentList(): String? {
+        val items = listItems.value
+        if (items.isEmpty()) return null
+        return SharedCardListText.format(
+            listType = _selectedListType.value,
+            game = _selectedGame.value,
+            lines = items.map {
+                SharedListLine(it.listQuantity, it.card.name, it.setCode, it.card.collectorNumber)
+            }
+        )
+    }
+
+    fun openCompare(prefilledText: String? = null) {
+        if (prefilledText != null) {
+            _compareText.value = prefilledText
+            _compareListTypeOverride.value = null
+        }
+        _isCompareOpen.value = true
+    }
+
+    fun closeCompare() {
+        _isCompareOpen.value = false
+    }
+
+    fun updateCompareText(text: String) {
+        _compareText.value = text
+        // Keep a manual "their list is a…" choice while editing; a fresh list starts from its header.
+        if (text.isBlank()) _compareListTypeOverride.value = null
+    }
+
+    fun setCompareListType(type: CardListType) {
+        _compareListTypeOverride.value = type
+    }
+
+    private fun CardListItem.toOwnListCard() =
+        OwnListCard(card.id, card.name, listQuantity, setCode, card.collectorNumber)
 
     fun selectGame(game: TcgGame) {
         if (_selectedGame.value != game) {

@@ -5,16 +5,19 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import com.tcgvault.app.data.local.entity.CardListEntryEntity
 import com.tcgvault.app.data.local.entity.CollectionEntryEntity
 import com.tcgvault.app.data.local.entity.PreconCardEntity
 import com.tcgvault.app.data.local.entity.PreconDeckEntity
 import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.data.local.entity.TcgSetEntity
+import com.tcgvault.app.data.local.model.CardListItem
 import com.tcgvault.app.data.local.model.CardWithCollection
 import com.tcgvault.app.data.local.model.CollectionStats
 import com.tcgvault.app.data.local.model.PreconCardDetail
 import com.tcgvault.app.data.local.model.PreconWithSummary
 import com.tcgvault.app.data.local.model.SetWithProgress
+import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.TcgGame
 import kotlinx.coroutines.flow.Flow
 
@@ -134,6 +137,7 @@ interface TcgDao {
         WHERE game = 'MTG'
           AND LENGTH(id) < 20
           AND id NOT IN (SELECT cardId FROM collection_entries WHERE quantity > 0)
+          AND id NOT IN (SELECT cardId FROM card_list_entries)
           AND setId IN (SELECT DISTINCT setId FROM tcg_cards WHERE game = 'MTG' AND LENGTH(id) >= 20)
         """
     )
@@ -237,6 +241,56 @@ interface TcgDao {
         """
     )
     fun observeCollectionStats(): Flow<CollectionStats>
+
+    // --- Want / trade lists ---
+    @Query("SELECT * FROM card_list_entries WHERE cardId = :cardId AND listType = :listType")
+    suspend fun getListEntry(cardId: String, listType: CardListType): CardListEntryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertListEntry(entry: CardListEntryEntity)
+
+    @Query("DELETE FROM card_list_entries WHERE cardId = :cardId AND listType = :listType")
+    suspend fun deleteListEntry(cardId: String, listType: CardListType)
+
+    @Transaction
+    suspend fun adjustListQuantity(cardId: String, listType: CardListType, delta: Int) {
+        val newQty = (getListEntry(cardId, listType)?.quantity ?: 0) + delta
+        if (newQty <= 0) {
+            deleteListEntry(cardId, listType)
+        } else {
+            upsertListEntry(
+                CardListEntryEntity(
+                    cardId = cardId,
+                    listType = listType,
+                    quantity = newQty,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    @Query("SELECT * FROM card_list_entries")
+    fun observeAllListEntries(): Flow<List<CardListEntryEntity>>
+
+    @Query(
+        """
+        SELECT c.*,
+               le.listType AS listType,
+               le.quantity AS listQuantity,
+               COALESCE(ce.quantity, 0) AS ownedQuantity,
+               COALESCE(ce.foilQuantity, 0) AS foilQuantity,
+               s.name AS setName,
+               s.code AS setCode
+        FROM card_list_entries le
+        INNER JOIN tcg_cards c ON c.id = le.cardId
+        INNER JOIN tcg_sets s ON s.id = c.setId
+        LEFT JOIN collection_entries ce ON ce.cardId = le.cardId
+        WHERE le.listType = :listType
+          AND (:game IS NULL OR c.game = :game)
+        ORDER BY c.name COLLATE NOCASE ASC, s.code ASC, c.collectorNumber ASC
+        """
+    )
+    fun observeListItems(listType: CardListType, game: TcgGame?): Flow<List<CardListItem>>
 
     // --- Precons ---
     @Insert(onConflict = OnConflictStrategy.IGNORE)

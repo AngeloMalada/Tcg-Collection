@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,6 +64,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -82,6 +84,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.tcgvault.app.ui.components.TopLeftGameSelector
 import com.tcgvault.app.ui.screens.CollectionScreen
+import com.tcgvault.app.ui.screens.CompareListsSheet
+import com.tcgvault.app.ui.screens.ListsScreen
 import com.tcgvault.app.ui.screens.SetDetailScreen
 import com.tcgvault.app.ui.screens.SetsScreen
 import com.tcgvault.app.ui.screens.SettingsScreen
@@ -101,8 +105,12 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 
 class MainActivity : ComponentActivity() {
+    /** Text another app shared into TCG Vault (a friend's want or trade list), waiting to be compared. */
+    private val sharedListText: MutableState<String?> = mutableStateOf(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) sharedListText.value = intent.sharedText()
         val app = application as TcgVaultApp
         applySystemBars(app.isLightMode())
         setContent {
@@ -120,6 +128,8 @@ class MainActivity : ComponentActivity() {
                 )
                 TcgVaultRoot(
                     viewModel = vm,
+                    sharedListText = sharedListText.value,
+                    onSharedListTextHandled = { sharedListText.value = null },
                     lightMode = lightMode,
                     onToggleLightMode = {
                         lightMode = !lightMode
@@ -128,6 +138,17 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.sharedText()?.let { sharedListText.value = it }
+    }
+
+    private fun Intent?.sharedText(): String? {
+        val intent = this ?: return null
+        if (intent.action != Intent.ACTION_SEND || intent.type?.startsWith("text/") != true) return null
+        return intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
     }
 
     /** Status/navigation bar icons must be dark on the light theme and light on the dark one. */
@@ -144,12 +165,15 @@ class MainActivity : ComponentActivity() {
 private enum class TopLevelTab(val route: String, val label: String, val icon: ImageVector) {
     SETS("sets", "Catalog", Icons.Default.Layers),
     COLLECTION("collection", "Collection", Icons.Default.CollectionsBookmark),
+    LISTS("lists", "Lists", Icons.Default.SwapHoriz),
     SETTINGS("settings", "Settings", Icons.Default.Settings)
 }
 
 @Composable
 private fun TcgVaultRoot(
     viewModel: TcgViewModel,
+    sharedListText: String?,
+    onSharedListTextHandled: () -> Unit,
     lightMode: Boolean,
     onToggleLightMode: () -> Unit
 ) {
@@ -182,6 +206,13 @@ private fun TcgVaultRoot(
     val isLoadingSetCards by viewModel.isLoadingSetCards.collectAsState()
     val setLoadError by viewModel.setLoadError.collectAsState()
 
+    val listType by viewModel.selectedListType.collectAsState()
+    val listItems by viewModel.listItems.collectAsState()
+    val listQuantities by viewModel.listQuantities.collectAsState()
+    val isCompareOpen by viewModel.isCompareOpen.collectAsState()
+    val compareText by viewModel.compareText.collectAsState()
+    val tradeComparison by viewModel.tradeComparison.collectAsState()
+
     val statusBanner by viewModel.statusBanner.collectAsState()
     val availableUpdate by viewModel.availableUpdate.collectAsState()
     val context = LocalContext.current
@@ -191,6 +222,19 @@ private fun TcgVaultRoot(
             snackbarHostState.showSnackbar(msg)
             viewModel.dismissBanner()
         }
+    }
+
+    // A list shared in from another app opens straight into the comparison.
+    LaunchedEffect(sharedListText) {
+        val text = sharedListText ?: return@LaunchedEffect
+        viewModel.openCompare(text)
+        if (currentRoute != TopLevelTab.LISTS.route) {
+            navController.navigate(TopLevelTab.LISTS.route) {
+                popUpTo(TopLevelTab.SETS.route) { saveState = true }
+                launchSingleTop = true
+            }
+        }
+        onSharedListTextHandled()
     }
 
     val showChrome = TopLevelTab.entries.any { it.route == currentRoute }
@@ -328,7 +372,9 @@ private fun TcgVaultRoot(
                         onSortChange = viewModel::updateSetCardSort,
                         onCardQuickAdd = viewModel::onCardQuickAdd,
                         onAdjustQuantity = viewModel::adjustCardQuantity,
-                        onToggleCardFavorite = viewModel::toggleCardFavorite
+                        onToggleCardFavorite = viewModel::toggleCardFavorite,
+                        listQuantities = listQuantities,
+                        onAdjustList = viewModel::adjustListQuantity
                     )
                 }
 
@@ -340,6 +386,33 @@ private fun TcgVaultRoot(
                         onQueryChange = viewModel::updateCollectionQuery,
                         onAdjustQuantity = viewModel::adjustCardQuantity,
                         onToggleCardFavorite = viewModel::toggleCardFavorite,
+                        listQuantities = listQuantities,
+                        onAdjustList = viewModel::adjustListQuantity,
+                        bottomContentPadding = floatingBarClearance
+                    )
+                }
+
+                composable(TopLevelTab.LISTS.route) {
+                    ListsScreen(
+                        game = selectedGame,
+                        listType = listType,
+                        items = listItems,
+                        listQuantities = listQuantities,
+                        onSelectListType = viewModel::selectListType,
+                        onAdjustList = viewModel::adjustListQuantity,
+                        onAdjustQuantity = viewModel::adjustCardQuantity,
+                        onToggleCardFavorite = viewModel::toggleCardFavorite,
+                        onShare = {
+                            viewModel.shareTextForCurrentList()?.let { text ->
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "My ${listType.label.lowercase()} (${selectedGame.displayName})")
+                                    putExtra(Intent.EXTRA_TEXT, text)
+                                }
+                                context.startActivity(Intent.createChooser(send, "Share ${listType.label.lowercase()}"))
+                            }
+                        },
+                        onOpenCompare = { viewModel.openCompare() },
                         bottomContentPadding = floatingBarClearance
                     )
                 }
@@ -401,6 +474,16 @@ private fun TcgVaultRoot(
                 }
             }
         }
+    }
+
+    if (isCompareOpen) {
+        CompareListsSheet(
+            text = compareText,
+            comparison = tradeComparison,
+            onTextChange = viewModel::updateCompareText,
+            onTheirListTypeChange = viewModel::setCompareListType,
+            onDismiss = viewModel::closeCompare
+        )
     }
 
     availableUpdate?.let { update ->
