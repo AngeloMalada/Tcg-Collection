@@ -66,7 +66,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.tcgvault.app.R
+import com.tcgvault.app.data.local.model.CardListQuantities
 import com.tcgvault.app.data.local.model.CardWithCollection
+import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.ui.theme.MonoFont
 import com.tcgvault.app.ui.theme.MtgAccent
@@ -435,7 +437,9 @@ fun CardDetailBottomSheet(
     item: CardWithCollection,
     onDismiss: () -> Unit,
     onAdjustQuantity: (Int) -> Unit,
-    onToggleFavorite: () -> Unit
+    onToggleFavorite: () -> Unit,
+    listQuantities: CardListQuantities = CardListQuantities(),
+    onAdjustList: ((CardListType, Int) -> Unit)? = null
 ) {
     val card = item.card
 
@@ -622,6 +626,86 @@ fun CardDetailBottomSheet(
                     }
                 }
             }
+
+            if (onAdjustList != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CardListType.entries.forEach { type ->
+                        CardListCounter(
+                            type = type,
+                            quantity = listQuantities.of(type),
+                            onAdjust = { delta -> onAdjustList(type, delta) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
         }
     }
+}
+
+/** Compact "Want" / "Trade" stepper shown in the card detail sheet. */
+@Composable
+private fun CardListCounter(
+    type: CardListType,
+    quantity: Int,
+    onAdjust: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = cardListAccent(type)
+    Surface(
+        color = VaultSurfaceElevated,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, if (quantity > 0) accent.copy(alpha = 0.55f) else SubtleBorder),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = type.shortLabel.uppercase(),
+                fontFamily = MonoFont,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (quantity > 0) accent else TextMuted
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuantityStepButton(
+                    icon = Icons.Default.Remove,
+                    contentDescription = "Remove one from ${type.label.lowercase()}",
+                    onClick = { onAdjust(-1) },
+                    enabled = quantity > 0,
+                    sizeDp = 28
+                )
+                AnimatedCounterText(
+                    count = quantity,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (quantity > 0) TextPrimary else TextMuted
+                )
+                QuantityStepButton(
+                    icon = Icons.Default.Add,
+                    contentDescription = "Add one to ${type.label.lowercase()}",
+                    onClick = { onAdjust(1) },
+                    sizeDp = 28
+                )
+            }
+        }
+    }
+}
+
+/** Want reads gold (something to hunt for), trade reads emerald (something on offer). */
+@Composable
+@ReadOnlyComposable
+fun cardListAccent(type: CardListType): Color = when (type) {
+    CardListType.WANT -> VaultGold
+    CardListType.TRADE -> VaultEmerald
 }

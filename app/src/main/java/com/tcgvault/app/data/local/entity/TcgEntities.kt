@@ -3,6 +3,7 @@ package com.tcgvault.app.data.local.entity
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.TcgGame
 
 @Entity(
@@ -76,4 +77,20 @@ data class PreconCardEntity(
     val cardId: String,
     val cardName: String,
     val quantityInDeck: Int
+)
+
+/**
+ * A card on the user's want or trade list. Kept apart from [CollectionEntryEntity] so a
+ * card can be wanted without being owned, or listed for trade while still counted as owned.
+ */
+@Entity(
+    tableName = "card_list_entries",
+    primaryKeys = ["cardId", "listType"],
+    indices = [Index(value = ["listType"])]
+)
+data class CardListEntryEntity(
+    val cardId: String,
+    val listType: CardListType,
+    val quantity: Int,
+    val updatedAt: Long = System.currentTimeMillis()
 )

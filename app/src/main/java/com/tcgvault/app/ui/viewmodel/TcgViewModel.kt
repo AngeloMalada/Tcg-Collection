@@ -4,13 +4,21 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.tcgvault.app.BuildConfig
+import com.tcgvault.app.data.local.model.CardListItem
+import com.tcgvault.app.data.local.model.CardListQuantities
 import com.tcgvault.app.data.local.model.CardWithCollection
 import com.tcgvault.app.data.local.model.CollectionStats
 import com.tcgvault.app.data.local.model.PreconCardDetail
 import com.tcgvault.app.data.local.model.PreconWithSummary
 import com.tcgvault.app.data.local.model.SetWithProgress
+import com.tcgvault.app.data.model.CardListType
+import com.tcgvault.app.data.model.OwnListCard
 import com.tcgvault.app.data.model.ReleaseDateFilter
 import com.tcgvault.app.data.model.SetCategoryClassifier
+import com.tcgvault.app.data.model.SharedCardListText
+import com.tcgvault.app.data.model.SharedListLine
+import com.tcgvault.app.data.model.SharedListLink
+import com.tcgvault.app.data.model.SharedListView
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.AppUpdateInfo
 import com.tcgvault.app.data.remote.GitHubUpdateChecker
@@ -26,6 +34,12 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/** A friend's list as shown on the Shared list screen, with the local catalog cards it mentions. */
+data class SharedListState(
+    val view: SharedListView,
+    val cardsById: Map<String, CardWithCollection>
+)
 
 enum class CardOwnershipFilter(val label: String) {
     ALL("All"),
@@ -46,6 +60,8 @@ class TcgViewModel(
     private val repository: TcgRepository,
     initialGame: TcgGame = TcgGame.YUGIOH,
     private val onGamePersisted: (TcgGame) -> Unit = {},
+    initialUniqueCardsOnly: Boolean = false,
+    private val onUniqueCardsOnlyPersisted: (Boolean) -> Unit = {},
     private val updateChecker: GitHubUpdateChecker = GitHubUpdateChecker()
 ) : ViewModel() {
 
@@ -63,6 +79,17 @@ class TcgViewModel(
 
     private val _collectionQuery = MutableStateFlow("")
     val collectionQuery: StateFlow<String> = _collectionQuery.asStateFlow()
+
+    private val _uniqueCardsOnly = MutableStateFlow(initialUniqueCardsOnly)
+    /** Global setting: condense every printing of a card into a single entry. */
+    val uniqueCardsOnly: StateFlow<Boolean> = _uniqueCardsOnly.asStateFlow()
+
+    // Printings behind each condensed entry, used to route "-1" to a printing that is owned.
+    @Volatile
+    private var setVariantMembers: Map<String, List<CardWithCollection>> = emptyMap()
+
+    @Volatile
+    private var ownedVariantMembers: Map<String, List<CardWithCollection>> = emptyMap()
 
     private val _isSyncingCatalog = MutableStateFlow(false)
     val isSyncingCatalog: StateFlow<Boolean> = _isSyncingCatalog.asStateFlow()
@@ -95,6 +122,17 @@ class TcgViewModel(
     private val _isLoadingPreconCards = MutableStateFlow(false)
     val isLoadingPreconCards: StateFlow<Boolean> = _isLoadingPreconCards.asStateFlow()
 
+    // Want / trade lists
+    private val _selectedListType = MutableStateFlow(CardListType.WANT)
+    val selectedListType: StateFlow<CardListType> = _selectedListType.asStateFlow()
+
+    // A friend's shared list (from a tcgvault:// link, the share menu or a paste)
+    private val _sharedListText = MutableStateFlow<String?>(null)
+    private val _sharedListTypeOverride = MutableStateFlow<CardListType?>(null)
+
+    private val _isOpenSharedListSheetVisible = MutableStateFlow(false)
+    val isOpenSharedListSheetVisible: StateFlow<Boolean> = _isOpenSharedListSheetVisible.asStateFlow()
+
     private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
     val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdate.asStateFlow()
 
@@ -122,12 +160,13 @@ class TcgViewModel(
         _isSyncingCatalog.value = false
     }
 
-    val sets: StateFlow<List<SetWithProgress>> = combine(_selectedGame, _setsQuery) { game, query ->
-        game to query
-    }.flatMapLatest { (game, query) ->
+    val sets: StateFlow<List<SetWithProgress>> = combine(_selectedGame, _setsQuery, _uniqueCardsOnly) { game, query, unique ->
+        Triple(game, query, unique)
+    }.flatMapLatest { (game, query, unique) ->
         repository.observeSets(game, query).map { list ->
             val today = ReleaseDateFilter.todayIso()
             list.filter { ReleaseDateFilter.isReleased(it.set.releaseDate, today) }
+                .let { released -> if (unique) released.map(UniqueCards::setProgress) else released }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -137,18 +176,37 @@ class TcgViewModel(
         repository.observePrecons(game, query)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val ownedCards: StateFlow<List<CardWithCollection>> = combine(_selectedGame, _collectionQuery) { game, query ->
-        game to query
-    }.flatMapLatest { (game, query) ->
-        repository.observeOwnedCards(game, query)
+    val ownedCards: StateFlow<List<CardWithCollection>> = combine(_selectedGame, _collectionQuery, _uniqueCardsOnly) { game, query, unique ->
+        Triple(game, query, unique)
+    }.flatMapLatest { (game, query, unique) ->
+        repository.observeOwnedCards(game, query).map { cards ->
+            if (unique) {
+                val condensed = UniqueCards.condense(cards)
+                ownedVariantMembers = condensed.membersByRepresentativeId
+                condensed.cards
+            } else {
+                ownedVariantMembers = emptyMap()
+                cards
+            }
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val stats: StateFlow<CollectionStats> = repository.observeCollectionStats()
+    val stats: StateFlow<CollectionStats> = combine(repository.observeCollectionStats(), _uniqueCardsOnly) { stats, unique ->
+        if (unique) UniqueCards.stats(stats) else stats
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CollectionStats())
 
-    val activeSet: StateFlow<SetWithProgress?> = _activeSetId
-        .flatMapLatest { setId ->
-            if (setId == null) flowOf(null) else repository.observeSet(setId)
+    val activeSet: StateFlow<SetWithProgress?> = combine(_activeSetId, _uniqueCardsOnly) { setId, unique ->
+        setId to unique
+    }
+        .flatMapLatest { (setId, unique) ->
+            if (setId == null) {
+                flowOf(null)
+            } else {
+                repository.observeSet(setId).map { progress ->
+                    if (unique && progress != null) UniqueCards.setProgress(progress) else progress
+                }
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -156,14 +214,23 @@ class TcgViewModel(
         _activeSetId,
         _setCardQuery,
         _setCardFilter,
-        _setCardSort
-    ) { setId, query, ownershipFilter, sortOrder ->
-        Quadruple(setId, query, ownershipFilter, sortOrder)
-    }.flatMapLatest { (setId, query, ownershipFilter, sortOrder) ->
+        _setCardSort,
+        _uniqueCardsOnly
+    ) { setId, query, ownershipFilter, sortOrder, unique ->
+        SetCardsParams(setId, query, ownershipFilter, sortOrder, unique)
+    }.flatMapLatest { (setId, query, ownershipFilter, sortOrder, unique) ->
         if (setId == null) {
             flowOf(emptyList())
         } else {
-            repository.observeCardsInSet(setId, query).map { cards ->
+            repository.observeCardsInSet(setId, query).map { allCards ->
+                val cards = if (unique) {
+                    val condensed = UniqueCards.condense(allCards)
+                    setVariantMembers = condensed.membersByRepresentativeId
+                    condensed.cards
+                } else {
+                    setVariantMembers = emptyMap()
+                    allCards
+                }
                 val filtered = when (ownershipFilter) {
                     CardOwnershipFilter.ALL -> cards
                     CardOwnershipFilter.COLLECTED -> cards.filter { it.isCollected }
@@ -179,6 +246,117 @@ class TcgViewModel(
             if (preconId == null) flowOf(emptyList()) else repository.observePreconCards(preconId)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val listItems: StateFlow<List<CardListItem>> = combine(_selectedGame, _selectedListType) { game, type ->
+        game to type
+    }.flatMapLatest { (game, type) ->
+        repository.observeListItems(type, game)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Want / trade quantities for every listed card, keyed by card id, for the card detail sheet. */
+    val listQuantities: StateFlow<Map<String, CardListQuantities>> = repository.observeListQuantities()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** The friend's list currently open on the Shared list screen, or null when none is open or it could not be read. */
+    val sharedList: StateFlow<SharedListState?> = combine(
+        _sharedListText,
+        _sharedListTypeOverride,
+        _selectedGame
+    ) { text, typeOverride, game ->
+        Triple(text, typeOverride, game)
+    }.flatMapLatest { (text, typeOverride, selected) ->
+        val shared = text?.let(SharedCardListText::parse)
+        if (shared == null || shared.lines.isEmpty()) {
+            flowOf<SharedListState?>(null)
+        } else {
+            // A list with no type in its header is most often someone's trade binder.
+            val theirType = typeOverride ?: shared.listType ?: CardListType.TRADE
+            val game = shared.game ?: selected
+            combine(
+                repository.observeListItems(CardListType.WANT, game),
+                repository.observeListItems(CardListType.TRADE, game),
+                repository.observeOwnedCards(game, ""),
+                repository.observeCardsByNames(game, shared.lines.map { it.name })
+            ) { want, trade, owned, catalog ->
+                val view = SharedListView.build(
+                    shared = shared,
+                    theirListType = theirType,
+                    game = game,
+                    myWantList = want.map { it.toOwnListCard() },
+                    myTradeList = trade.map { it.toOwnListCard() },
+                    myCollection = owned.map { it.toOwnListCard(it.ownedQuantity) },
+                    localCatalog = catalog.map { it.toOwnListCard(it.ownedQuantity) }
+                )
+                SharedListState(view, catalog.associateBy { it.card.id })
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun selectListType(type: CardListType) {
+        _selectedListType.value = type
+    }
+
+    fun adjustListQuantity(cardId: String, listType: CardListType, delta: Int) {
+        viewModelScope.launch {
+            repository.adjustListQuantity(cardId, listType, delta)
+        }
+    }
+
+    /** The open list (for the selected game) as plain text, one card per line. */
+    fun listTextForCurrentList(): String? {
+        val items = listItems.value
+        if (items.isEmpty()) return null
+        return SharedCardListText.format(
+            listType = _selectedListType.value,
+            game = _selectedGame.value,
+            lines = items.map {
+                SharedListLine(it.listQuantity, it.card.name, it.setCode, it.card.collectorNumber)
+            }
+        )
+    }
+
+    /** A short message carrying a tcgvault:// link that opens the open list in a friend's app. */
+    fun linkMessageForCurrentList(): String? {
+        val text = listTextForCurrentList() ?: return null
+        val type = _selectedListType.value
+        val count = listItems.value.sumOf { it.listQuantity }
+        return "My ${type.label.lowercase()} for ${_selectedGame.value.displayName} ($count card${if (count == 1) "" else "s"}). " +
+            "Open it in TCG Collection Tracker:\n${SharedListLink.encode(text)}"
+    }
+
+    /**
+     * Opens a friend's list from a tcgvault:// link, a message containing one, or plain list text.
+     * Returns false when nothing in [raw] could be read as a list.
+     */
+    fun openSharedList(raw: String): Boolean {
+        val text = SharedListLink.decodeFirstIn(raw) ?: raw
+        if (SharedCardListText.parse(text).lines.isEmpty()) {
+            _statusBanner.value = "Couldn't read a card list from that."
+            return false
+        }
+        _sharedListText.value = text
+        _sharedListTypeOverride.value = null
+        _isOpenSharedListSheetVisible.value = false
+        return true
+    }
+
+    fun setSharedListType(type: CardListType) {
+        _sharedListTypeOverride.value = type
+    }
+
+    fun showOpenSharedListSheet() {
+        _isOpenSharedListSheetVisible.value = true
+    }
+
+    fun hideOpenSharedListSheet() {
+        _isOpenSharedListSheetVisible.value = false
+    }
+
+    private fun CardWithCollection.toOwnListCard(quantity: Int) =
+        OwnListCard(card.id, card.name, quantity, setCode, card.collectorNumber)
+
+    private fun CardListItem.toOwnListCard() =
+        OwnListCard(card.id, card.name, listQuantity, setCode, card.collectorNumber)
 
     fun selectGame(game: TcgGame) {
         if (_selectedGame.value != game) {
@@ -214,6 +392,13 @@ class TcgViewModel(
 
     fun updateSetCardSort(sortOrder: CardSortOrder) {
         _setCardSort.value = sortOrder
+    }
+
+    fun setUniqueCardsOnly(enabled: Boolean) {
+        if (_uniqueCardsOnly.value != enabled) {
+            _uniqueCardsOnly.value = enabled
+            onUniqueCardsOnlyPersisted(enabled)
+        }
     }
 
     fun dismissBanner() {
@@ -257,8 +442,16 @@ class TcgViewModel(
     }
 
     fun adjustCardQuantity(cardId: String, delta: Int) {
+        // A condensed entry adds to its base printing, but removing must take a copy that
+        // is actually owned, which may be one of the variant printings.
+        val targetId = if (delta < 0 && _uniqueCardsOnly.value) {
+            val members = setVariantMembers[cardId] ?: ownedVariantMembers[cardId]
+            members?.let { UniqueCards.cardIdToDecrement(cardId, it) } ?: cardId
+        } else {
+            cardId
+        }
         viewModelScope.launch {
-            repository.adjustCardQuantity(cardId, delta)
+            repository.adjustCardQuantity(targetId, delta)
         }
     }
 
@@ -343,7 +536,13 @@ class TcgViewModel(
         }
     }
 
-    private data class Quadruple<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+    private data class SetCardsParams(
+        val setId: String?,
+        val query: String,
+        val ownershipFilter: CardOwnershipFilter,
+        val sortOrder: CardSortOrder,
+        val uniqueOnly: Boolean
+    )
 
     private fun sortSetCards(
         cards: List<CardWithCollection>,
@@ -394,11 +593,19 @@ class TcgViewModel(
     class Factory(
         private val repository: TcgRepository,
         private val initialGame: TcgGame = TcgGame.YUGIOH,
-        private val onGamePersisted: (TcgGame) -> Unit = {}
+        private val onGamePersisted: (TcgGame) -> Unit = {},
+        private val initialUniqueCardsOnly: Boolean = false,
+        private val onUniqueCardsOnlyPersisted: (Boolean) -> Unit = {}
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return TcgViewModel(repository, initialGame, onGamePersisted) as T
+            return TcgViewModel(
+                repository,
+                initialGame,
+                onGamePersisted,
+                initialUniqueCardsOnly,
+                onUniqueCardsOnlyPersisted
+            ) as T
         }
     }
 }

@@ -5,16 +5,19 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import com.tcgvault.app.data.local.entity.CardListEntryEntity
 import com.tcgvault.app.data.local.entity.CollectionEntryEntity
 import com.tcgvault.app.data.local.entity.PreconCardEntity
 import com.tcgvault.app.data.local.entity.PreconDeckEntity
 import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.data.local.entity.TcgSetEntity
+import com.tcgvault.app.data.local.model.CardListItem
 import com.tcgvault.app.data.local.model.CardWithCollection
 import com.tcgvault.app.data.local.model.CollectionStats
 import com.tcgvault.app.data.local.model.PreconCardDetail
 import com.tcgvault.app.data.local.model.PreconWithSummary
 import com.tcgvault.app.data.local.model.SetWithProgress
+import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.TcgGame
 import kotlinx.coroutines.flow.Flow
 
@@ -74,7 +77,9 @@ interface TcgDao {
         """
         SELECT s.*,
                COUNT(DISTINCT CASE WHEN ce.quantity > 0 THEN c.id END) AS collectedUniqueCount,
-               COALESCE(SUM(CASE WHEN ce.quantity > 0 THEN ce.quantity ELSE 0 END), 0) AS totalOwnedCopies
+               COALESCE(SUM(CASE WHEN ce.quantity > 0 THEN ce.quantity ELSE 0 END), 0) AS totalOwnedCopies,
+               COUNT(DISTINCT c.name) AS distinctNameCount,
+               COUNT(DISTINCT CASE WHEN ce.quantity > 0 THEN c.name END) AS collectedDistinctNameCount
         FROM tcg_sets s
         LEFT JOIN tcg_cards c ON c.setId = s.id
         LEFT JOIN collection_entries ce ON ce.cardId = c.id
@@ -90,7 +95,9 @@ interface TcgDao {
         """
         SELECT s.*,
                COUNT(DISTINCT CASE WHEN ce.quantity > 0 THEN c.id END) AS collectedUniqueCount,
-               COALESCE(SUM(CASE WHEN ce.quantity > 0 THEN ce.quantity ELSE 0 END), 0) AS totalOwnedCopies
+               COALESCE(SUM(CASE WHEN ce.quantity > 0 THEN ce.quantity ELSE 0 END), 0) AS totalOwnedCopies,
+               COUNT(DISTINCT c.name) AS distinctNameCount,
+               COUNT(DISTINCT CASE WHEN ce.quantity > 0 THEN c.name END) AS collectedDistinctNameCount
         FROM tcg_sets s
         LEFT JOIN tcg_cards c ON c.setId = s.id
         LEFT JOIN collection_entries ce ON ce.cardId = c.id
@@ -130,6 +137,7 @@ interface TcgDao {
         WHERE game = 'MTG'
           AND LENGTH(id) < 20
           AND id NOT IN (SELECT cardId FROM collection_entries WHERE quantity > 0)
+          AND id NOT IN (SELECT cardId FROM card_list_entries)
           AND setId IN (SELECT DISTINCT setId FROM tcg_cards WHERE game = 'MTG' AND LENGTH(id) >= 20)
         """
     )
@@ -144,7 +152,8 @@ interface TcgDao {
                COALESCE(ce.quantity, 0) AS ownedQuantity,
                COALESCE(ce.foilQuantity, 0) AS foilQuantity,
                s.name AS setName,
-               s.code AS setCode
+               s.code AS setCode,
+               1 AS variantCount
         FROM tcg_cards c
         INNER JOIN tcg_sets s ON s.id = c.setId
         LEFT JOIN collection_entries ce ON ce.cardId = c.id
@@ -206,7 +215,8 @@ interface TcgDao {
                ce.quantity AS ownedQuantity,
                ce.foilQuantity AS foilQuantity,
                s.name AS setName,
-               s.code AS setCode
+               s.code AS setCode,
+               1 AS variantCount
         FROM collection_entries ce
         INNER JOIN tcg_cards c ON c.id = ce.cardId
         INNER JOIN tcg_sets s ON s.id = c.setId
@@ -223,6 +233,7 @@ interface TcgDao {
         SELECT
             COALESCE((SELECT SUM(quantity) FROM collection_entries WHERE quantity > 0), 0) AS totalCopies,
             COALESCE((SELECT COUNT(*) FROM collection_entries WHERE quantity > 0), 0) AS uniqueCards,
+            COALESCE((SELECT COUNT(*) FROM (SELECT DISTINCT c.setId, c.name FROM collection_entries ce INNER JOIN tcg_cards c ON c.id = ce.cardId WHERE ce.quantity > 0)), 0) AS uniqueNameCards,
             COALESCE((SELECT SUM(ce.quantity) FROM collection_entries ce INNER JOIN tcg_cards c ON c.id = ce.cardId WHERE ce.quantity > 0 AND c.game = 'YUGIOH'), 0) AS yugiohCopies,
             COALESCE((SELECT SUM(ce.quantity) FROM collection_entries ce INNER JOIN tcg_cards c ON c.id = ce.cardId WHERE ce.quantity > 0 AND c.game = 'MTG'), 0) AS mtgCopies,
             COALESCE((SELECT SUM(ownedCount) FROM precon_decks WHERE ownedCount > 0), 0) AS ownedPrecons,
@@ -230,6 +241,74 @@ interface TcgDao {
         """
     )
     fun observeCollectionStats(): Flow<CollectionStats>
+
+    // --- Want / trade lists ---
+    @Query("SELECT * FROM card_list_entries WHERE cardId = :cardId AND listType = :listType")
+    suspend fun getListEntry(cardId: String, listType: CardListType): CardListEntryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertListEntry(entry: CardListEntryEntity)
+
+    @Query("DELETE FROM card_list_entries WHERE cardId = :cardId AND listType = :listType")
+    suspend fun deleteListEntry(cardId: String, listType: CardListType)
+
+    @Transaction
+    suspend fun adjustListQuantity(cardId: String, listType: CardListType, delta: Int) {
+        val newQty = (getListEntry(cardId, listType)?.quantity ?: 0) + delta
+        if (newQty <= 0) {
+            deleteListEntry(cardId, listType)
+        } else {
+            upsertListEntry(
+                CardListEntryEntity(
+                    cardId = cardId,
+                    listType = listType,
+                    quantity = newQty,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    @Query("SELECT * FROM card_list_entries")
+    fun observeAllListEntries(): Flow<List<CardListEntryEntity>>
+
+    @Query(
+        """
+        SELECT c.*,
+               le.listType AS listType,
+               le.quantity AS listQuantity,
+               COALESCE(ce.quantity, 0) AS ownedQuantity,
+               COALESCE(ce.foilQuantity, 0) AS foilQuantity,
+               s.name AS setName,
+               s.code AS setCode
+        FROM card_list_entries le
+        INNER JOIN tcg_cards c ON c.id = le.cardId
+        INNER JOIN tcg_sets s ON s.id = c.setId
+        LEFT JOIN collection_entries ce ON ce.cardId = le.cardId
+        WHERE le.listType = :listType
+          AND (:game IS NULL OR c.game = :game)
+        ORDER BY c.name COLLATE NOCASE ASC, s.code ASC, c.collectorNumber ASC
+        """
+    )
+    fun observeListItems(listType: CardListType, game: TcgGame?): Flow<List<CardListItem>>
+
+    /** Catalog cards with any of the given lower-cased names, for showing a friend's shared list. */
+    @Query(
+        """
+        SELECT c.*,
+               COALESCE(ce.quantity, 0) AS ownedQuantity,
+               COALESCE(ce.foilQuantity, 0) AS foilQuantity,
+               s.name AS setName,
+               s.code AS setCode,
+               1 AS variantCount
+        FROM tcg_cards c
+        INNER JOIN tcg_sets s ON s.id = c.setId
+        LEFT JOIN collection_entries ce ON ce.cardId = c.id
+        WHERE (:game IS NULL OR c.game = :game)
+          AND LOWER(c.name) IN (:lowerNames)
+        """
+    )
+    fun observeCardsByNames(game: TcgGame?, lowerNames: List<String>): Flow<List<CardWithCollection>>
 
     // --- Precons ---
     @Insert(onConflict = OnConflictStrategy.IGNORE)

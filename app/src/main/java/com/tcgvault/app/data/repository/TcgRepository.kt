@@ -5,15 +5,19 @@ import com.tcgvault.app.data.local.entity.PreconCardEntity
 import com.tcgvault.app.data.local.entity.PreconDeckEntity
 import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.data.local.entity.TcgSetEntity
+import com.tcgvault.app.data.local.model.CardListItem
+import com.tcgvault.app.data.local.model.CardListQuantities
 import com.tcgvault.app.data.local.model.CardWithCollection
 import com.tcgvault.app.data.local.model.CollectionStats
 import com.tcgvault.app.data.local.model.PreconCardDetail
 import com.tcgvault.app.data.local.model.PreconWithSummary
 import com.tcgvault.app.data.local.model.SetWithProgress
 import com.tcgvault.app.data.local.seed.OfflineSeedCatalog
+import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.PublicCatalogClient
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.util.UUID
 
 class TcgRepository(
@@ -91,6 +95,27 @@ class TcgRepository(
 
     suspend fun setCardQuantity(cardId: String, quantity: Int) {
         dao.setCardQuantity(cardId, quantity)
+    }
+
+    fun observeListItems(listType: CardListType, game: TcgGame?): Flow<List<CardListItem>> =
+        dao.observeListItems(listType, game)
+
+    fun observeListQuantities(): Flow<Map<String, CardListQuantities>> =
+        dao.observeAllListEntries().map { entries ->
+            entries.groupBy { it.cardId }.mapValues { (_, forCard) ->
+                CardListQuantities(
+                    want = forCard.filter { it.listType == CardListType.WANT }.sumOf { it.quantity },
+                    trade = forCard.filter { it.listType == CardListType.TRADE }.sumOf { it.quantity }
+                )
+            }
+        }
+
+    /** Local catalog cards named in a shared list; names beyond SQLite's parameter limit are skipped. */
+    fun observeCardsByNames(game: TcgGame?, names: Collection<String>): Flow<List<CardWithCollection>> =
+        dao.observeCardsByNames(game, names.map { it.trim().lowercase() }.distinct().take(900))
+
+    suspend fun adjustListQuantity(cardId: String, listType: CardListType, delta: Int) {
+        dao.adjustListQuantity(cardId, listType, delta)
     }
 
     suspend fun toggleSetFavorite(setId: String) {

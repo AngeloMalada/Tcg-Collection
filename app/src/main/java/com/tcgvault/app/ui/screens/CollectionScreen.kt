@@ -42,7 +42,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.tcgvault.app.data.local.model.CardListQuantities
 import com.tcgvault.app.data.local.model.CardWithCollection
+import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.local.model.CollectionStats
 import com.tcgvault.app.ui.components.AnimatedCounterText
 import com.tcgvault.app.ui.components.CardDetailBottomSheet
@@ -70,6 +72,8 @@ fun CollectionScreen(
     onQueryChange: (String) -> Unit,
     onAdjustQuantity: (String, Int) -> Unit,
     onToggleCardFavorite: (String) -> Unit,
+    listQuantities: Map<String, CardListQuantities> = emptyMap(),
+    onAdjustList: (String, CardListType, Int) -> Unit = { _, _, _ -> },
     bottomContentPadding: Dp = 24.dp
 ) {
     var selectedCardId by remember { mutableStateOf<String?>(null) }
@@ -176,7 +180,9 @@ fun CollectionScreen(
             item = activeDetail,
             onDismiss = { selectedCardId = null },
             onAdjustQuantity = { delta -> onAdjustQuantity(activeDetail.card.id, delta) },
-            onToggleFavorite = { onToggleCardFavorite(activeDetail.card.id) }
+            onToggleFavorite = { onToggleCardFavorite(activeDetail.card.id) },
+            listQuantities = listQuantities[activeDetail.card.id] ?: CardListQuantities(),
+            onAdjustList = { type, delta -> onAdjustList(activeDetail.card.id, type, delta) }
         )
     }
 }
@@ -270,7 +276,10 @@ private fun OwnedCardRow(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${item.setCode} · #${card.collectorNumber}",
+                    text = buildString {
+                        append("${item.setCode} · #${card.collectorNumber}")
+                        if (item.variantCount > 1) append(" · ${item.variantCount} versions")
+                    },
                     fontFamily = MonoFont,
                     style = MaterialTheme.typography.labelMedium,
                     color = TextMuted,

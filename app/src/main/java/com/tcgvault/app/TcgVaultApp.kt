@@ -30,6 +30,12 @@ class TcgVaultApp : Application(), ImageLoaderFactory {
         prefs.edit().putBoolean("light_mode", enabled).apply()
     }
 
+    fun isUniqueCardsOnly(): Boolean = prefs.getBoolean("unique_cards_only", false)
+
+    fun saveUniqueCardsOnly(enabled: Boolean) {
+        prefs.edit().putBoolean("unique_cards_only", enabled).apply()
+    }
+
     override fun newImageLoader(): ImageLoader {
         val okHttpClient = OkHttpClient.Builder()
             .followRedirects(true)

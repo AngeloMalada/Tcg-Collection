@@ -62,7 +62,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.tcgvault.app.data.local.model.CardListQuantities
 import com.tcgvault.app.data.local.model.CardWithCollection
+import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.local.model.SetWithProgress
 import com.tcgvault.app.ui.components.AnimatedCounterText
 import com.tcgvault.app.ui.components.CardDetailBottomSheet
@@ -101,7 +103,9 @@ fun SetDetailScreen(
     onSortChange: (CardSortOrder) -> Unit,
     onCardQuickAdd: (String) -> Unit,
     onAdjustQuantity: (String, Int) -> Unit,
-    onToggleCardFavorite: (String) -> Unit
+    onToggleCardFavorite: (String) -> Unit,
+    listQuantities: Map<String, CardListQuantities> = emptyMap(),
+    onAdjustList: (String, CardListType, Int) -> Unit = { _, _, _ -> }
 ) {
     var detailCardId by remember { mutableStateOf<String?>(null) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
@@ -328,7 +332,9 @@ fun SetDetailScreen(
             item = activeDetailCard,
             onDismiss = { detailCardId = null },
             onAdjustQuantity = { delta -> onAdjustQuantity(activeDetailCard.card.id, delta) },
-            onToggleFavorite = { onToggleCardFavorite(activeDetailCard.card.id) }
+            onToggleFavorite = { onToggleCardFavorite(activeDetailCard.card.id) },
+            listQuantities = listQuantities[activeDetailCard.card.id] ?: CardListQuantities(),
+            onAdjustList = { type, delta -> onAdjustList(activeDetailCard.card.id, type, delta) }
         )
     }
 }
@@ -462,7 +468,11 @@ private fun SetCardTile(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = card.collectorNumber,
+                            text = if (item.variantCount > 1) {
+                                "${card.collectorNumber} +${item.variantCount - 1}"
+                            } else {
+                                card.collectorNumber
+                            },
                             fontFamily = MonoFont,
                             style = MaterialTheme.typography.labelMedium,
                             color = TextMuted,
