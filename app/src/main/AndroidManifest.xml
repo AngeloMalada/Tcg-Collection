@@ -28,6 +28,17 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="tcgvault" android:host="list" />
             </intent-filter>
+            <!-- The https share link. Without App Links verification Android 12+ opens it in the
+                 browser, whose page then hands off to tcgvault://; older Android offers the app. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="angelomalada.github.io"
+                    android:pathPrefix="/Tcg-Collection/list" />
+            </intent-filter>
             <!-- Receive a friend's want / trade list shared as text from a chat or notes app -->
             <intent-filter android:label="@string/compare_shared_list">
                 <action android:name="android.intent.action.SEND" />

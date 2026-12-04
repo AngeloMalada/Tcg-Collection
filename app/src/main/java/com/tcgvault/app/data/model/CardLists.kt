@@ -273,22 +273,36 @@ data class SharedListView(
 }
 
 /**
- * Packs a shared list into a `tcgvault://list?d=…` link, so tapping it (where the chat app
- * makes it tappable) opens the Shared list screen. The list travels inside the link itself,
- * compressed, so no server is involved.
+ * Packs a shared list into a link. The list travels inside the link itself, compressed, so no
+ * server is involved.
+ *
+ * Shared links are `https://…/list/#d=…`, because chat apps such as WhatsApp only make http(s)
+ * links tappable. That static page (docs/list/index.html, served by GitHub Pages) hands the list
+ * to the app through `tcgvault://list?d=…`, or shows it in the browser when the app is missing.
+ * The data sits after `#`, which browsers never send to the server.
  */
 object SharedListLink {
     const val SCHEME = "tcgvault"
     const val HOST = "list"
-    private const val PREFIX = "$SCHEME://$HOST?d="
-    private val linkPattern = Regex("""tcgvault://list\?d=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
+    const val WEB_HOST = "angelomalada.github.io"
+    const val WEB_PATH = "/Tcg-Collection/list/"
+    private const val WEB_PREFIX = "https://$WEB_HOST$WEB_PATH#d="
+
+    // Matches both the https share link and the tcgvault:// app link (including older messages).
+    private val linkPattern = Regex(
+        """(?:tcgvault://list/?\?d=|angelomalada\.github\.io/Tcg-Collection/list/?#d=)([A-Za-z0-9_-]+)""",
+        RegexOption.IGNORE_CASE
+    )
 
     // A decoded list is at most this large; guards against a hostile link inflating to gigabytes.
     private const val MAX_DECODED_BYTES = 512 * 1024
 
-    fun encode(listText: String): String = PREFIX + Base64Url.encode(deflate(listText.toByteArray(Charsets.UTF_8)))
+    /** The tappable https link to send to friends. */
+    fun encode(listText: String): String = WEB_PREFIX + encodePayload(listText)
 
-    /** The list text inside the first tcgvault link found in [text], or null when there is none or it is damaged. */
+    fun encodePayload(listText: String): String = Base64Url.encode(deflate(listText.toByteArray(Charsets.UTF_8)))
+
+    /** The list text inside the first share link found in [text], or null when there is none or it is damaged. */
     fun decodeFirstIn(text: String): String? {
         val payload = linkPattern.find(text)?.groupValues?.get(1) ?: return null
         return decodePayload(payload)
