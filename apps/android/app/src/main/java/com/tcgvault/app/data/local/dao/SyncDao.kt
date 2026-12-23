@@ -5,8 +5,9 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
-import com.tcgvault.app.data.local.entity.CardListEntryEntity
+import com.tcgvault.app.data.local.entity.CardListEntity
 import com.tcgvault.app.data.local.entity.CollectionEntryEntity
+import com.tcgvault.app.data.local.entity.ListCardEntity
 import com.tcgvault.app.data.local.entity.PreconDeckEntity
 import com.tcgvault.app.data.local.entity.SyncItemEntity
 import com.tcgvault.app.data.local.entity.SyncStateEntity
@@ -34,8 +35,11 @@ interface SyncDao {
     @Query("SELECT * FROM collection_entries WHERE quantity > 0")
     suspend fun getCollection(): List<CollectionEntryEntity>
 
-    @Query("SELECT * FROM card_list_entries WHERE quantity > 0")
-    suspend fun getListEntries(): List<CardListEntryEntity>
+    @Query("SELECT * FROM card_lists")
+    suspend fun getLists(): List<CardListEntity>
+
+    @Query("SELECT * FROM card_list_cards WHERE quantity > 0")
+    suspend fun getListCards(): List<ListCardEntity>
 
     @Query("SELECT id FROM tcg_sets WHERE isFavorite = 1")
     suspend fun getFavoriteSets(): List<String>
@@ -78,7 +82,7 @@ interface SyncDao {
     @Query(
         """
         SELECT cardId FROM collection_entries WHERE cardId NOT IN (SELECT id FROM tcg_cards)
-        UNION SELECT cardId FROM card_list_entries
+        UNION SELECT cardId FROM card_list_cards
               WHERE cardId IS NOT NULL AND cardId NOT IN (SELECT id FROM tcg_cards)
         UNION SELECT `key` FROM sync_items
               WHERE kind = 'fav_card' AND `key` NOT IN (SELECT id FROM tcg_cards)
@@ -91,8 +95,11 @@ interface SyncDao {
     @Query("DELETE FROM collection_entries")
     suspend fun clearCollection()
 
-    @Query("DELETE FROM card_list_entries")
+    @Query("DELETE FROM card_lists")
     suspend fun clearLists()
+
+    @Query("DELETE FROM card_list_cards")
+    suspend fun clearListCards()
 
     @Query("UPDATE tcg_sets SET isFavorite = 0 WHERE isFavorite = 1")
     suspend fun clearSetFavorites()

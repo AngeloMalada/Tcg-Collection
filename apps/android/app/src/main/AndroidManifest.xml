@@ -23,14 +23,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Open a friend's want / trade list from a tapped tcgvault://list?d=... link -->
+            <!-- "Open in the Android app" on the web page of a list: tcgvault://lists/<id> -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="tcgvault" android:host="list" />
+                <data android:scheme="tcgvault" android:host="lists" />
             </intent-filter>
-            <!-- The https share link. The web app's .well-known/assetlinks.json lists this app's
+            <!-- The https link of a list. The web app's .well-known/assetlinks.json lists this app's
                  signing certificate, so Android opens these links here without asking. Keep this
                  the only https host: Android 11 and older verify all of them or none. -->
             <intent-filter android:autoVerify="true">
@@ -40,13 +40,7 @@
                 <data
                     android:scheme="https"
                     android:host="tcg-collection-web.vercel.app"
-                    android:path="/list" />
-            </intent-filter>
-            <!-- Receive a friend's want / trade list shared as text from a chat or notes app -->
-            <intent-filter android:label="@string/compare_shared_list">
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
+                    android:pathPrefix="/lists/" />
             </intent-filter>
         </activity>
     </application>

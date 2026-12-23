@@ -4,36 +4,21 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.tcgvault.app.BuildConfig
-import com.tcgvault.app.data.local.model.CardListItem
-import com.tcgvault.app.data.local.model.CardListQuantities
 import com.tcgvault.app.data.local.model.CardWithCollection
 import com.tcgvault.app.data.local.model.CollectionStats
 import com.tcgvault.app.data.local.model.PreconCardDetail
 import com.tcgvault.app.data.local.model.PreconWithSummary
 import com.tcgvault.app.data.local.model.SetWithProgress
-import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.FuzzySearch
-import com.tcgvault.app.data.model.OwnListCard
 import com.tcgvault.app.data.model.ReleaseDateFilter
 import com.tcgvault.app.data.model.SetCategoryClassifier
-import com.tcgvault.app.data.model.SharedCardList
-import com.tcgvault.app.data.model.SharedCardListText
-import com.tcgvault.app.data.model.SharedListLine
-import com.tcgvault.app.data.model.SharedListLink
-import com.tcgvault.app.data.model.SharedListView
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.AppUpdateInfo
 import com.tcgvault.app.data.remote.GitHubUpdateChecker
-import com.tcgvault.app.data.repository.CardPrintingOption
 import com.tcgvault.app.data.repository.TcgRepository
 import com.tcgvault.app.data.sync.AccountState
 import com.tcgvault.app.data.sync.SyncManager
 import com.tcgvault.app.data.sync.SyncStatus
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,24 +30,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-/** The "Add card" sheet: search results, then the printings of the chosen card. */
-data class AddCardUiState(
-    val query: String = "",
-    val isSearching: Boolean = false,
-    val names: List<String> = emptyList(),
-    /** The online search failed, so only cards already in the local catalog are shown. */
-    val offline: Boolean = false,
-    val selectedName: String? = null,
-    val isLoadingPrintings: Boolean = false,
-    val printings: List<CardPrintingOption> = emptyList()
-)
-
-/** A friend's list as shown on the Shared list screen, with the local catalog cards it mentions. */
-data class SharedListState(
-    val view: SharedListView,
-    val cardsById: Map<String, CardWithCollection>
-)
 
 data class AccountFormState(val isBusy: Boolean = false, val error: String? = null)
 
@@ -147,21 +114,6 @@ class TcgViewModel(
 
     private val _isLoadingPreconCards = MutableStateFlow(false)
     val isLoadingPreconCards: StateFlow<Boolean> = _isLoadingPreconCards.asStateFlow()
-
-    // Want / trade lists
-    private val _selectedListType = MutableStateFlow(CardListType.WANT)
-    val selectedListType: StateFlow<CardListType> = _selectedListType.asStateFlow()
-
-    // A friend's shared list (from a tcgvault:// link, the share menu or a paste)
-    private val _sharedList = MutableStateFlow<SharedCardList?>(null)
-
-    private val _isResolvingSharedList = MutableStateFlow(false)
-    /** True while a compact link's printings are being looked up (possibly loading their sets). */
-    val isResolvingSharedList: StateFlow<Boolean> = _isResolvingSharedList.asStateFlow()
-    private val _sharedListTypeOverride = MutableStateFlow<CardListType?>(null)
-
-    private val _isOpenSharedListSheetVisible = MutableStateFlow(false)
-    val isOpenSharedListSheetVisible: StateFlow<Boolean> = _isOpenSharedListSheetVisible.asStateFlow()
 
     private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
     val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdate.asStateFlow()
@@ -335,208 +287,6 @@ class TcgViewModel(
             if (preconId == null) flowOf(emptyList()) else repository.observePreconCards(preconId)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    val listItems: StateFlow<List<CardListItem>> = combine(_selectedGame, _selectedListType) { game, type ->
-        game to type
-    }.flatMapLatest { (game, type) ->
-        repository.observeListItems(type, game)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** Want / trade quantities for every listed card, keyed by card id, for the card detail sheet. */
-    val listQuantities: StateFlow<Map<String, CardListQuantities>> = repository.observeListQuantities()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-
-    /** The friend's list currently open on the Shared list screen, or null when none is open or it could not be read. */
-    val sharedList: StateFlow<SharedListState?> = combine(
-        _sharedList,
-        _sharedListTypeOverride,
-        _selectedGame
-    ) { list, typeOverride, game ->
-        Triple(list, typeOverride, game)
-    }.flatMapLatest { (list, typeOverride, selected) ->
-        if (list == null || list.lines.isEmpty()) {
-            flowOf<SharedListState?>(null)
-        } else flow<SharedListState?> {
-            _isResolvingSharedList.value = true
-            val shared = try {
-                repository.resolveSharedList(list, selected)
-            } finally {
-                _isResolvingSharedList.value = false
-            }
-            emitAll(sharedListStateFlow(shared, typeOverride, selected))
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    private fun sharedListStateFlow(
-        shared: SharedCardList,
-        typeOverride: CardListType?,
-        selected: TcgGame
-    ): Flow<SharedListState?> {
-        return run {
-            // A list with no type in its header is most often someone's trade binder.
-            val theirType = typeOverride ?: shared.listType ?: CardListType.TRADE
-            val game = shared.game ?: selected
-            combine(
-                repository.observeListItems(CardListType.WANT, game),
-                repository.observeListItems(CardListType.TRADE, game),
-                repository.observeOwnedCards(game, ""),
-                repository.observeCardsByNames(game, shared.lines.map { it.name })
-            ) { want, trade, owned, catalog ->
-                val view = SharedListView.build(
-                    shared = shared,
-                    theirListType = theirType,
-                    game = game,
-                    myWantList = want.map { it.toOwnListCard() },
-                    myTradeList = trade.map { it.toOwnListCard() },
-                    myCollection = owned.map { it.toOwnListCard(it.ownedQuantity) },
-                    localCatalog = catalog.map { it.toOwnListCard(it.ownedQuantity) }
-                )
-                SharedListState(view, catalog.associateBy { it.card.id })
-            }
-        }
-    }
-
-    // --- Adding a card to a list from search ---
-
-    private val _addCard = MutableStateFlow<AddCardUiState?>(null)
-    /** The "Add card" sheet's state, or null while it is closed. */
-    val addCard: StateFlow<AddCardUiState?> = _addCard.asStateFlow()
-
-    private var addCardJob: Job? = null
-
-    fun openAddCard() {
-        _addCard.value = AddCardUiState()
-    }
-
-    fun closeAddCard() {
-        addCardJob?.cancel()
-        _addCard.value = null
-    }
-
-    fun updateAddCardQuery(query: String) {
-        val current = _addCard.value ?: return
-        _addCard.value = current.copy(query = query, selectedName = null, printings = emptyList())
-        addCardJob?.cancel()
-        if (query.trim().length < 2) {
-            _addCard.value = _addCard.value?.copy(names = emptyList(), isSearching = false)
-            return
-        }
-        val game = _selectedGame.value
-        addCardJob = viewModelScope.launch {
-            delay(300) // wait for typing to pause before searching online
-            _addCard.value = _addCard.value?.copy(isSearching = true)
-            val result = repository.searchCardNames(game, query)
-            _addCard.value = _addCard.value?.copy(isSearching = false, names = result.names, offline = !result.online)
-        }
-    }
-
-    fun selectAddCardName(name: String) {
-        val current = _addCard.value ?: return
-        _addCard.value = current.copy(selectedName = name, isLoadingPrintings = true, printings = emptyList())
-        addCardJob?.cancel()
-        val game = _selectedGame.value
-        addCardJob = viewModelScope.launch {
-            val printings = repository.findPrintings(game, name)
-            _addCard.value = _addCard.value?.copy(isLoadingPrintings = false, printings = printings)
-        }
-    }
-
-    fun backToAddCardResults() {
-        addCardJob?.cancel()
-        _addCard.value = _addCard.value?.copy(selectedName = null, printings = emptyList(), isLoadingPrintings = false)
-    }
-
-    /** Adds the selected card: [printing] null means any version. */
-    fun addCardToList(printing: CardPrintingOption?, foil: Boolean, quantity: Int) {
-        val name = _addCard.value?.selectedName ?: return
-        val listType = _selectedListType.value
-        val game = _selectedGame.value
-        viewModelScope.launch {
-            repository.addToList(listType, game, name, printing?.card, foil, quantity)
-            val version = printing?.let { " (${it.setCode} #${it.card.collectorNumber})" } ?: ""
-            _statusBanner.value = "Added $quantity× $name$version to your ${listType.label.lowercase()}."
-        }
-        closeAddCard()
-    }
-
-    fun adjustListItem(item: CardListItem, delta: Int) {
-        viewModelScope.launch {
-            repository.adjustListItem(item, delta)
-        }
-    }
-
-    fun selectListType(type: CardListType) {
-        _selectedListType.value = type
-    }
-
-    fun adjustListQuantity(cardId: String, listType: CardListType, delta: Int) {
-        viewModelScope.launch {
-            repository.adjustListQuantity(cardId, listType, delta)
-        }
-    }
-
-    /** The open list (for the selected game) as plain text, one card per line. */
-    fun listTextForCurrentList(): String? {
-        val items = listItems.value
-        if (items.isEmpty()) return null
-        return SharedCardListText.format(
-            listType = _selectedListType.value,
-            game = _selectedGame.value,
-            lines = items.map { it.toSharedLine() }
-        )
-    }
-
-    /** A short message carrying a link that opens the open list in a friend's app. */
-    fun linkMessageForCurrentList(): String? {
-        val items = listItems.value
-        if (items.isEmpty()) return null
-        val type = _selectedListType.value
-        val count = items.sumOf { it.listQuantity }
-        val link = SharedListLink.encode(type, _selectedGame.value, items.map { it.toSharedLine() })
-        return "My ${type.label.lowercase()} for ${_selectedGame.value.displayName} ($count card${if (count == 1) "" else "s"}):\n$link"
-    }
-
-    /**
-     * Opens a friend's list from a tcgvault:// link, a message containing one, or plain list text.
-     * Returns false when nothing in [raw] could be read as a list.
-     */
-    fun openSharedList(raw: String): Boolean {
-        val list = SharedListLink.readList(raw)
-        if (list.lines.isEmpty()) {
-            _statusBanner.value = "Couldn't read a card list from that."
-            return false
-        }
-        _sharedList.value = list
-        _sharedListTypeOverride.value = null
-        _isOpenSharedListSheetVisible.value = false
-        return true
-    }
-
-    fun setSharedListType(type: CardListType) {
-        _sharedListTypeOverride.value = type
-    }
-
-    fun showOpenSharedListSheet() {
-        _isOpenSharedListSheetVisible.value = true
-    }
-
-    fun hideOpenSharedListSheet() {
-        _isOpenSharedListSheetVisible.value = false
-    }
-
-    private fun CardWithCollection.toOwnListCard(quantity: Int) =
-        OwnListCard(card.id, card.name, quantity, setCode, card.collectorNumber)
-
-    private fun CardListItem.toOwnListCard() =
-        OwnListCard(card?.id ?: entryKey, cardName, listQuantity, setCode.orEmpty(), card?.collectorNumber.orEmpty())
-
-    private fun CardListItem.toSharedLine() = SharedListLine(
-        quantity = listQuantity,
-        name = cardName,
-        setCode = if (card != null) setCode else null,
-        collectorNumber = card?.collectorNumber,
-        foil = foil
-    )
 
     fun selectGame(game: TcgGame) {
         if (_selectedGame.value != game) {

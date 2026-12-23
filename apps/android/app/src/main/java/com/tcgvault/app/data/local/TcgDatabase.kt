@@ -10,8 +10,9 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.tcgvault.app.data.local.dao.SyncDao
 import com.tcgvault.app.data.local.dao.TcgDao
-import com.tcgvault.app.data.local.entity.CardListEntryEntity
+import com.tcgvault.app.data.local.entity.CardListEntity
 import com.tcgvault.app.data.local.entity.CollectionEntryEntity
+import com.tcgvault.app.data.local.entity.ListCardEntity
 import com.tcgvault.app.data.local.entity.PreconCardEntity
 import com.tcgvault.app.data.local.entity.PreconDeckEntity
 import com.tcgvault.app.data.local.entity.SyncItemEntity
@@ -42,11 +43,12 @@ class TcgConverters {
         CollectionEntryEntity::class,
         PreconDeckEntity::class,
         PreconCardEntity::class,
-        CardListEntryEntity::class,
+        CardListEntity::class,
+        ListCardEntity::class,
         SyncItemEntity::class,
         SyncStateEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 @TypeConverters(TcgConverters::class)
@@ -123,6 +125,10 @@ abstract class TcgDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATIONS = arrayOf(
+            MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, NamedListsMigration
+        )
+
         fun getInstance(context: Context): TcgDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -130,7 +136,7 @@ abstract class TcgDatabase : RoomDatabase() {
                     TcgDatabase::class.java,
                     "tcg_vault_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(*MIGRATIONS)
                     // Never wipe user data on upgrade: a schema change without a migration
                     // should fail loudly in testing rather than silently erase collections.
                     .fallbackToDestructiveMigrationOnDowngrade()

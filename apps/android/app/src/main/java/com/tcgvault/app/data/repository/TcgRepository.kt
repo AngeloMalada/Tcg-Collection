@@ -1,13 +1,16 @@
 package com.tcgvault.app.data.repository
 
 import com.tcgvault.app.data.local.dao.TcgDao
-import com.tcgvault.app.data.local.entity.CardListEntryEntity
+import com.tcgvault.app.data.local.entity.CardListEntity
+import com.tcgvault.app.data.local.entity.ListCardEntity
 import com.tcgvault.app.data.local.entity.PreconCardEntity
 import com.tcgvault.app.data.local.entity.PreconDeckEntity
 import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.data.local.entity.TcgSetEntity
 import com.tcgvault.app.data.local.model.CardListItem
-import com.tcgvault.app.data.local.model.CardListQuantities
+import com.tcgvault.app.data.local.model.CardListWithCount
+import com.tcgvault.app.data.local.model.CardOnList
+import com.tcgvault.app.data.local.model.NameCount
 import com.tcgvault.app.data.local.model.CardWithCollection
 import com.tcgvault.app.data.local.model.CollectionStats
 import com.tcgvault.app.data.local.model.PreconCardDetail
@@ -17,7 +20,7 @@ import com.tcgvault.app.data.local.seed.OfflineSeedCatalog
 import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.CustomPrecon
 import com.tcgvault.app.data.model.FuzzySearch
-import com.tcgvault.app.data.model.SharedCardList
+import com.tcgvault.app.data.model.MyCards
 import com.tcgvault.app.data.model.TradeMatcher
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.ApiClient
@@ -26,6 +29,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -107,85 +111,63 @@ class TcgRepository(
         dao.setCardQuantity(cardId, quantity)
     }
 
-    fun observeListItems(listType: CardListType, game: TcgGame?): Flow<List<CardListItem>> =
-        dao.observeListItems(listType, game)
+    // --- Lists ---
 
-    /** Want / trade copies of each specific printing (non-holo), keyed by card id, for the card detail sheet. */
-    fun observeListQuantities(): Flow<Map<String, CardListQuantities>> =
-        dao.observeAllListEntries().map { entries ->
-            entries.filter { it.cardId != null && !it.foil }.groupBy { it.cardId!! }.mapValues { (_, forCard) ->
-                CardListQuantities(
-                    want = forCard.filter { it.listType == CardListType.WANT }.sumOf { it.quantity },
-                    trade = forCard.filter { it.listType == CardListType.TRADE }.sumOf { it.quantity }
-                )
-            }
-        }
+    fun observeLists(game: TcgGame): Flow<List<CardListWithCount>> = dao.observeLists(game)
 
-    /** Local catalog cards named in a shared list; names beyond SQLite's parameter limit are skipped. */
-    fun observeCardsByNames(game: TcgGame?, names: Collection<String>): Flow<List<CardWithCollection>> =
-        dao.observeCardsByNames(game, names.map { it.trim().lowercase() }.distinct().take(900))
+    fun observeList(id: String): Flow<CardListEntity?> = dao.observeList(id)
+
+    fun observeListItems(listId: String): Flow<List<CardListItem>> = dao.observeListItems(listId)
+
+    fun observeListsOfCard(card: TcgCardEntity): Flow<List<CardOnList>> = dao.observeListsOfCard(card.id, card.game)
+
+    /** What the user owns, wants and trades, for comparing with someone else's list. */
+    fun observeMyCards(game: TcgGame): Flow<MyCards> = combine(
+        dao.observeOwnedNames(game),
+        dao.observeListedNames(game, CardListType.WANT),
+        dao.observeListedNames(game, CardListType.TRADE)
+    ) { owned, want, trade -> MyCards(owned.byName(), want.byName(), trade.byName()) }
+
+    private fun List<NameCount>.byName(): Map<String, Int> =
+        groupBy { TradeMatcher.normalizeName(it.name) }.mapValues { (_, same) -> same.sumOf { it.quantity } }
+
+    fun observeCard(cardId: String): Flow<CardWithCollection?> = dao.observeCard(cardId)
+
+    /** Makes a card found online part of the local catalog, so it can be collected and listed. */
+    suspend fun saveCard(card: TcgCardEntity) = dao.insertCardsIgnore(listOf(card))
+
+    /** Creates the list or replaces its settings. */
+    suspend fun saveList(list: CardListEntity) = dao.upsertList(list)
+
+    suspend fun deleteList(id: String) = dao.deleteList(id)
 
     /** Changes the non-holo count of one printing on a list (from the card detail sheet). */
-    suspend fun adjustListQuantity(cardId: String, listType: CardListType, delta: Int) {
-        val card = dao.getCardById(cardId) ?: return
-        dao.adjustListEntry(listEntryFor(card, listType, foil = false), delta)
-    }
+    suspend fun adjustCardOnList(card: TcgCardEntity, listId: String, delta: Int) =
+        dao.adjustListCard(ListCardEntity(listId, card.id, foil = false, card.id, card.name, quantity = 0), delta)
 
-    /** Changes the count of an entry shown on the Lists screen. */
-    suspend fun adjustListItem(item: CardListItem, delta: Int) {
-        dao.adjustListEntry(
-            CardListEntryEntity(
-                entryKey = item.entryKey,
-                listType = item.listType,
-                foil = item.foil,
-                cardId = item.card?.id,
-                cardName = item.cardName,
-                game = item.game,
-                quantity = 0
-            ),
-            delta
-        )
-    }
+    /** Changes the count of an entry shown on a list. */
+    suspend fun adjustListItem(listId: String, item: CardListItem, delta: Int) = dao.adjustListCard(
+        ListCardEntity(listId, item.entryKey, item.foil, item.card?.id, item.cardName, quantity = 0), delta
+    )
 
     /**
      * Adds [quantity] copies to a list: a specific [printing], or any version of [name] when
      * [printing] is null. A printing found online is saved to the local catalog first.
      */
     suspend fun addToList(
-        listType: CardListType,
-        game: TcgGame,
+        list: CardListEntity,
         name: String,
         printing: TcgCardEntity?,
         foil: Boolean,
         quantity: Int
     ) {
-        if (quantity <= 0) return
-        val template = if (printing != null) {
-            dao.insertCardsIgnore(listOf(printing))
-            listEntryFor(printing, listType, foil)
-        } else {
-            CardListEntryEntity(
-                entryKey = CardListEntryEntity.anyVersionKey(game, name),
-                listType = listType,
-                foil = foil,
-                cardId = null,
-                cardName = name.trim(),
-                game = game,
-                quantity = 0
-            )
-        }
-        dao.adjustListEntry(template, quantity)
+        if (printing != null) saveCard(printing)
+        val entryKey = printing?.id ?: ListCardEntity.anyVersionKey(list.game, name)
+        dao.adjustListCard(
+            ListCardEntity(list.id, entryKey, foil, printing?.id, printing?.name ?: name.trim(), quantity = 0),
+            quantity
+        )
     }
-
-    private fun listEntryFor(card: TcgCardEntity, listType: CardListType, foil: Boolean) = CardListEntryEntity(
-        entryKey = card.id,
-        listType = listType,
-        foil = foil,
-        cardId = card.id,
-        cardName = card.name,
-        game = card.game,
-        quantity = 0
-    )
 
     /**
      * Card names for the "Add card" search: names in the local catalog that fuzzy-match [query],
@@ -220,32 +202,6 @@ class TcgRepository(
             .map { CardPrintingOption(it.card.toEntity(), it.setName, it.setCode, ownedQuantity = 0, it.releaseDate) }
         return (localOptions + remoteOptions)
             .sortedWith(compareByDescending<CardPrintingOption> { it.releaseDate }.thenBy { it.setCode }.thenBy { it.card.collectorNumber })
-    }
-
-    /**
-     * Fills in the names of printings in a compact shared link, from the local catalog or by
-     * loading the printing's set (once per set). Unknown printings keep "SET #number" as name.
-     */
-    suspend fun resolveSharedList(shared: SharedCardList, fallbackGame: TcgGame): SharedCardList {
-        val game = shared.game ?: fallbackGame
-        val loadedSets = mutableSetOf<String>()
-        val lines = shared.lines.map { line ->
-            if (line.name.isNotBlank() || !line.hasPrinting) return@map line
-            val setCode = line.setCode!!
-            val number = line.collectorNumber!!
-            suspend fun lookup() = dao.findPrinting(game, setCode, number, number.padStart(3, '0'))
-            val card = lookup() ?: run {
-                val set = dao.findSetByCode(game, setCode)
-                if (set != null && loadedSets.add(set.id)) ensureSetCardsLoaded(set.id)
-                lookup()
-            }
-            line.copy(
-                name = card?.name ?: "$setCode #$number",
-                setCode = setCode,
-                collectorNumber = card?.collectorNumber ?: number
-            )
-        }
-        return shared.copy(game = game, lines = lines)
     }
 
     suspend fun toggleSetFavorite(setId: String) {

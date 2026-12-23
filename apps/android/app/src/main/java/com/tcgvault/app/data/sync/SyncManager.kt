@@ -86,7 +86,7 @@ class SyncManager(
         }
         scope.launch {
             database.invalidationTrackerFlow(
-                "collection_entries", "card_list_entries", "precon_decks", "tcg_sets", "tcg_cards"
+                "collection_entries", "card_lists", "card_list_cards", "precon_decks", "tcg_sets", "tcg_cards"
             )
                 .debounce(2_000) // wait for a burst of taps to finish
                 .collect { if (token != null && hasLocalChanges()) requestSync() }
@@ -139,6 +139,7 @@ class SyncManager(
                 }
                 dao.clearCollection()
                 dao.clearLists()
+                dao.clearListCards()
                 dao.clearSetFavorites()
                 dao.clearCardFavorites()
                 dao.clearPreconMarks()
@@ -149,6 +150,22 @@ class SyncManager(
         if (current != null) runCatching { api.logout(current) }
         _status.value = SyncStatus()
         refreshAccount()
+    }
+
+    /** Makes a request in the user's name. */
+    suspend fun <T> asUser(request: suspend (token: String) -> T): Result<T> = withToken {
+        request(it ?: throw SyncException("Sign in first."))
+    }
+
+    /** Makes a request that also works signed out. */
+    suspend fun <T> withToken(request: suspend (token: String?) -> T): Result<T> {
+        val current = token
+        val result = userResult { request(current) }
+        if (current != null && current == token && (result.exceptionOrNull() as? ApiException)?.status == 401) {
+            token = null
+            refreshAccount()
+        }
+        return result
     }
 
     /** Runs one full sync; does nothing when signed out. */
@@ -170,36 +187,65 @@ class SyncManager(
         val joinedRev = dao.getState()?.rev ?: return
         applyWaitingItems()
         // On joining an account, look at what it already has before uploading anything.
-        if (joinedRev == 0) exchangeOnce(token, emptyMap(), merge = true)
+        if (joinedRev == 0) takeSnapshot(token)
         var changes = localChanges()
         do {
             val batch = changes.entries.take(BATCH_SIZE).associate { it.key to it.value }
-            exchangeOnce(token, batch, merge = false)
+            exchangeOnce(token, batch)
             changes = changes - batch.keys
         } while (changes.isNotEmpty())
     }
 
-    private suspend fun exchangeOnce(token: String, changes: Map<SyncKey, String?>, merge: Boolean) {
+    /**
+     * Fetches all the account has. Usually this device is new to it; after an update that
+     * understands more of the account, it also knows what it had synced before.
+     */
+    private suspend fun takeSnapshot(token: String) {
+        val state = dao.getState() ?: return
+        val response = callSync(token, SyncRequest(0, emptyList()))
+        database.withTransaction {
+            val edited = localChanges()
+            val synced = syncedItems()
+            val local = readLocal()
+            val items = response.items.inApplyOrder()
+            for ((key, item) in items) {
+                val remote = SyncItems.canonical(key.kind, item)
+                val mine = local[key]
+                val applied = when {
+                    key !in edited || remote == null -> writeLocal(key, remote)
+                    key in synced || mine == null -> true // changed or removed here: the upload that follows says so
+                    else -> writeLocal(key, SyncItems.merge(key.kind, mine, remote))
+                }
+                remember(key, remote, applied)
+            }
+            // Removed elsewhere, unless it was changed here since.
+            for (key in synced.keys - items.map { it.first }.toSet()) {
+                if (local[key] == null || key !in edited) writeLocal(key, null)
+                remember(key, null, applied = true)
+            }
+            dao.setState(state.copy(rev = response.rev))
+        }
+    }
+
+    private suspend fun callSync(token: String, request: SyncRequest) = try {
+        api.sync(token, request)
+    } catch (e: ApiException) {
+        if (e.status == 401) this.token = null
+        throw e
+    }
+
+    private suspend fun exchangeOnce(token: String, changes: Map<SyncKey, String?>) {
         val state = dao.getState() ?: return
         val before = readLocal()
-        val response = try {
-            api.sync(token, SyncRequest(state.rev, changes.map { (key, data) -> SyncItems.toApi(key, data) }))
-        } catch (e: ApiException) {
-            if (e.status == 401) this.token = null
-            throw e
-        }
+        val response =
+            callSync(token, SyncRequest(state.rev, changes.map { (key, data) -> SyncItems.toApi(key, data) }))
         database.withTransaction {
             for ((key, data) in changes) remember(key, data, applied = true)
             val now = readLocal()
             for ((key, item) in response.items.inApplyOrder()) {
                 val remote = SyncItems.canonical(key.kind, item)
-                val local = now[key]
-                val applied = when {
-                    merge && local != null && remote != null -> writeLocal(key, SyncItems.merge(key.kind, local, remote))
-                    // Edited here while the request was under way: keep it, the next sync uploads it.
-                    local != before[key] -> true
-                    else -> writeLocal(key, remote)
-                }
+                // Edited here while the request was under way: keep it, the next sync uploads it.
+                val applied = now[key] != before[key] || writeLocal(key, remote)
                 remember(key, remote, applied)
             }
             dao.setState(state.copy(rev = response.rev))
@@ -246,8 +292,9 @@ class SyncManager(
     private suspend fun readLocal(): Map<SyncKey, String> = buildMap {
         fun add(kind: SyncKind, key: String, data: Any) = put(SyncKey(kind, key), SyncItems.encode(kind, data))
         for (e in dao.getCollection()) add(SyncKind.COLLECTION, e.cardId, e.toData())
-        for (e in dao.getListEntries()) {
-            add(SyncKind.LIST, SyncItems.listKey(e.listType, e.foil, e.entryKey), e.toData())
+        for (l in dao.getLists()) add(SyncKind.CARD_LIST, l.id, l.toData())
+        for (c in dao.getListCards()) {
+            add(SyncKind.LIST_CARD, SyncItems.listCardKey(c.listId, c.foil, c.entryKey), c.toData())
         }
         for (id in dao.getFavoriteSets()) add(SyncKind.FAVORITE_SET, id, FlagData())
         for (id in dao.getFavoritePrecons()) add(SyncKind.FAVORITE_PRECON, id, FlagData())
@@ -271,13 +318,18 @@ class SyncManager(
                 }
                 true
             }
-            SyncKind.LIST -> {
+            SyncKind.CARD_LIST -> {
+                // The cards on it are items of their own.
+                if (data == null) database.tcgDao().deleteListOnly(id)
+                else database.tcgDao().upsertList(SyncItems.decode<CardListData>(key.kind, data).toEntity(id))
+                true
+            }
+            SyncKind.LIST_CARD -> {
                 if (data == null) {
-                    dao.getListEntries()
-                        .find { SyncItems.listKey(it.listType, it.foil, it.entryKey) == id }
-                        ?.let { database.tcgDao().deleteListEntry(it.entryKey, it.listType, it.foil) }
+                    val (listId, foil, entryKey) = id.split('|', limit = 3)
+                    database.tcgDao().deleteListCard(listId, entryKey, foil.toBoolean())
                 } else {
-                    database.tcgDao().upsertListEntry(SyncItems.decode<ListData>(key.kind, data).toEntity())
+                    database.tcgDao().upsertListCard(SyncItems.decode<ListCardData>(key.kind, data).toEntity())
                 }
                 true
             }
@@ -301,7 +353,7 @@ class SyncManager(
 
     /** Whether the catalog row that carries this mark is here; other kinds have rows of their own. */
     private suspend fun targetExists(key: SyncKey): Boolean = when (key.kind) {
-        SyncKind.COLLECTION, SyncKind.LIST, SyncKind.CUSTOM_PRECON -> true
+        SyncKind.COLLECTION, SyncKind.CARD_LIST, SyncKind.LIST_CARD, SyncKind.CUSTOM_PRECON -> true
         SyncKind.FAVORITE_SET -> dao.hasSet(key.key)
         SyncKind.FAVORITE_CARD -> dao.hasCard(key.key)
         SyncKind.FAVORITE_PRECON, SyncKind.PRECON_OWNED -> dao.hasPrecon(key.key)

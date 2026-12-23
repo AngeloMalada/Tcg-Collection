@@ -49,7 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.repository.CardPrintingOption
 import com.tcgvault.app.ui.components.GameBadge
@@ -70,7 +69,7 @@ import com.tcgvault.app.ui.theme.VaultSurfaceElevated
 import com.tcgvault.app.ui.viewmodel.AddCardUiState
 
 /**
- * Adds a card to the want or trade list without going through the catalog: search any card by
+ * Adds a card to a list without going through the catalog: search any card by
  * name (fuzzy, online when possible), then pick any version or one specific printing, holo/foil
  * or not, and how many.
  */
@@ -78,8 +77,6 @@ import com.tcgvault.app.ui.viewmodel.AddCardUiState
 @Composable
 fun AddCardSheet(
     state: AddCardUiState,
-    game: TcgGame,
-    listType: CardListType,
     onQueryChange: (String) -> Unit,
     onSelectName: (String) -> Unit,
     onBack: () -> Unit,
@@ -100,13 +97,11 @@ fun AddCardSheet(
         ) {
             val selectedName = state.selectedName
             if (selectedName == null) {
-                SearchStep(state = state, game = game, listType = listType, onQueryChange = onQueryChange, onSelectName = onSelectName)
+                SearchStep(state = state, onQueryChange = onQueryChange, onSelectName = onSelectName)
             } else {
                 VersionStep(
                     name = selectedName,
                     state = state,
-                    game = game,
-                    listType = listType,
                     onBack = onBack,
                     onAdd = onAdd
                 )
@@ -118,20 +113,18 @@ fun AddCardSheet(
 @Composable
 private fun SearchStep(
     state: AddCardUiState,
-    game: TcgGame,
-    listType: CardListType,
     onQueryChange: (String) -> Unit,
     onSelectName: (String) -> Unit
 ) {
     Text(
-        text = "Add to ${listType.label.lowercase()}",
+        text = "Add to ${state.list.name}",
         style = MaterialTheme.typography.titleLarge,
         fontWeight = FontWeight.SemiBold,
         color = TextPrimary
     )
     Spacer(modifier = Modifier.height(4.dp))
     Text(
-        text = "Search any ${game.displayName} card. Typos and partial names are fine.",
+        text = "Search any ${state.list.game.displayName} card. Typos and partial names are fine.",
         style = MaterialTheme.typography.bodyMedium,
         color = TextMuted
     )
@@ -179,11 +172,10 @@ private fun SearchStep(
 private fun VersionStep(
     name: String,
     state: AddCardUiState,
-    game: TcgGame,
-    listType: CardListType,
     onBack: () -> Unit,
     onAdd: (CardPrintingOption?, Boolean, Int) -> Unit
 ) {
+    val game = state.list.game
     // null = any version
     var selectedId by remember(name) { mutableStateOf<String?>(null) }
     var foil by remember(name) { mutableStateOf(false) }
@@ -283,7 +275,7 @@ private fun VersionStep(
             text = quantity.toString(),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
-            color = cardListAccent(listType),
+            color = cardListAccent(state.list.type),
             modifier = Modifier.width(28.dp)
         )
         QuantityStepButton(
@@ -304,7 +296,7 @@ private fun VersionStep(
                 contentColor = VaultBackground
             )
         ) {
-            Text("Add to ${listType.shortLabel.lowercase()}", fontWeight = FontWeight.SemiBold)
+            Text("Add to list", fontWeight = FontWeight.SemiBold)
         }
     }
 }

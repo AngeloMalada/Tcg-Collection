@@ -1,13 +1,15 @@
 package com.tcgvault.app.data.sync
 
-import com.tcgvault.app.data.local.entity.CardListEntryEntity
+import com.tcgvault.app.data.local.entity.CardListEntity
 import com.tcgvault.app.data.local.entity.CollectionEntryEntity
+import com.tcgvault.app.data.local.entity.ListCardEntity
 import com.tcgvault.app.data.local.entity.SyncItemEntity
 import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.CustomPrecon
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.ApiItem
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -20,13 +22,21 @@ import kotlinx.serialization.json.Json
 data class CollectionData(val quantity: Int, val foilQuantity: Int, val updatedAt: Long)
 
 @Serializable
-data class ListData(
+data class CardListData(
+    val name: String,
+    val game: TcgGame,
+    val type: CardListType,
+    @SerialName("public") val isPublic: Boolean,
+    val createdAt: Long
+)
+
+@Serializable
+data class ListCardData(
+    val listId: String,
     val entryKey: String,
-    val listType: CardListType,
     val foil: Boolean,
     val cardId: String?,
     val cardName: String,
-    val game: TcgGame,
     val quantity: Int,
     val updatedAt: Long
 )
@@ -41,7 +51,8 @@ data class OwnedData(val count: Int)
 enum class SyncKind(val wireName: String, val serializer: KSerializer<*>) {
     CUSTOM_PRECON("custom_precon", CustomPrecon.serializer()),
     COLLECTION("collection", CollectionData.serializer()),
-    LIST("list", ListData.serializer()),
+    CARD_LIST("card_list", CardListData.serializer()),
+    LIST_CARD("list_card", ListCardData.serializer()),
     FAVORITE_SET("fav_set", FlagData.serializer()),
     FAVORITE_PRECON("fav_precon", FlagData.serializer()),
     FAVORITE_CARD("fav_card", FlagData.serializer()),
@@ -75,13 +86,15 @@ object SyncItems {
 
     fun CollectionEntryEntity.toData() = CollectionData(quantity, foilQuantity, updatedAt)
 
-    fun CardListEntryEntity.toData() =
-        ListData(entryKey, listType, foil, cardId, cardName, game, quantity, updatedAt)
+    fun CardListEntity.toData() = CardListData(name, game, type, isPublic, createdAt)
 
-    fun ListData.toEntity() =
-        CardListEntryEntity(entryKey, listType, foil, cardId, cardName, game, quantity, updatedAt)
+    fun CardListData.toEntity(id: String) = CardListEntity(id, name, game, type, isPublic, createdAt)
 
-    fun listKey(listType: CardListType, foil: Boolean, entryKey: String) = "${listType.name}|$foil|$entryKey"
+    fun ListCardEntity.toData() = ListCardData(listId, entryKey, foil, cardId, cardName, quantity, updatedAt)
+
+    fun ListCardData.toEntity() = ListCardEntity(listId, entryKey, foil, cardId, cardName, quantity, updatedAt)
+
+    fun listCardKey(listId: String, foil: Boolean, entryKey: String) = "$listId|$foil|$entryKey"
 
     /**
      * What changed on this device: [local] is its data now, [synced] the server's copy as last
@@ -113,9 +126,9 @@ object SyncItems {
                 )
             )
         }
-        SyncKind.LIST -> {
-            val a = decode<ListData>(kind, local)
-            val b = decode<ListData>(kind, remote)
+        SyncKind.LIST_CARD -> {
+            val a = decode<ListCardData>(kind, local)
+            val b = decode<ListCardData>(kind, remote)
             encode(kind, b.copy(quantity = maxOf(a.quantity, b.quantity), updatedAt = maxOf(a.updatedAt, b.updatedAt)))
         }
         SyncKind.PRECON_OWNED ->

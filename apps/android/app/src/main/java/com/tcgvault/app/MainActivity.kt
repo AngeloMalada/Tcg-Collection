@@ -82,6 +82,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.tcgvault.app.ui.components.CardListActions
 import com.tcgvault.app.ui.components.TopLeftGameSelector
 import com.tcgvault.app.data.sync.AccountState
 import com.tcgvault.app.ui.screens.AccountSettings
@@ -90,8 +91,8 @@ import com.tcgvault.app.ui.screens.CollectionScreen
 import com.tcgvault.app.ui.screens.SignOutAnywayDialog
 import com.tcgvault.app.ui.screens.ListsScreen
 import com.tcgvault.app.ui.screens.AddCardSheet
-import com.tcgvault.app.ui.screens.OpenSharedListSheet
-import com.tcgvault.app.ui.screens.SharedListScreen
+import com.tcgvault.app.ui.screens.ListDetailScreen
+import com.tcgvault.app.ui.screens.ListFormSheet
 import com.tcgvault.app.ui.screens.SetDetailScreen
 import com.tcgvault.app.ui.screens.SetsScreen
 import com.tcgvault.app.ui.screens.SettingsScreen
@@ -106,14 +107,17 @@ import com.tcgvault.app.ui.theme.VaultBackground
 import com.tcgvault.app.ui.theme.VaultEmerald
 import com.tcgvault.app.ui.theme.VaultSurface
 import com.tcgvault.app.ui.theme.VaultSurfaceElevated
+import com.tcgvault.app.ui.viewmodel.ListsViewModel
+import com.tcgvault.app.ui.viewmodel.OpenListState
 import com.tcgvault.app.ui.viewmodel.TcgViewModel
-import com.tcgvault.app.data.model.SharedListLink
+import com.tcgvault.app.data.model.ListLink
+import com.tcgvault.app.data.model.cardCount
 import java.net.URLDecoder
 import java.net.URLEncoder
 
 class MainActivity : ComponentActivity() {
-    /** A friend's list that arrived as a link or shared text, waiting to be opened. */
-    private val sharedListText: MutableState<String?> = mutableStateOf(null)
+    /** The list whose link was tapped, waiting to be opened. */
+    private val linkedListId: MutableState<String?> = mutableStateOf(null)
 
     override fun onStart() {
         super.onStart()
@@ -123,7 +127,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) sharedListText.value = intent.sharedText()
+        if (savedInstanceState == null) linkedListId.value = intent.linkedListId()
         val app = application as TcgVaultApp
         applySystemBars(app.isLightMode())
         setContent {
@@ -142,8 +146,11 @@ class MainActivity : ComponentActivity() {
                 )
                 TcgVaultRoot(
                     viewModel = vm,
-                    sharedListText = sharedListText.value,
-                    onSharedListTextHandled = { sharedListText.value = null },
+                    listsViewModel = viewModel(
+                        factory = ListsViewModel.Factory(app.repository, app.syncManager, app.api)
+                    ),
+                    linkedListId = linkedListId.value,
+                    onLinkedListOpened = { linkedListId.value = null },
                     lightMode = lightMode,
                     onToggleLightMode = {
                         lightMode = !lightMode
@@ -157,24 +164,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.sharedText()?.let { sharedListText.value = it }
+        intent.linkedListId()?.let { linkedListId.value = it }
     }
 
-    /** A shared list's link that was tapped, or text shared into the app from another one. */
-    private fun Intent?.sharedText(): String? {
-        val intent = this ?: return null
-        return when (intent.action) {
-            Intent.ACTION_VIEW -> intent.dataString?.takeIf {
-                intent.data?.scheme == SharedListLink.SCHEME || intent.data?.host == SharedListLink.WEB_HOST
-            }
-            Intent.ACTION_SEND -> if (intent.type?.startsWith("text/") == true) {
-                intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
-            } else {
-                null
-            }
-            else -> null
-        }
-    }
+    private fun Intent.linkedListId(): String? =
+        if (action == Intent.ACTION_VIEW) dataString?.let(ListLink::listIdIn) else null
 
     /** Status/navigation bar icons must be dark on the light theme and light on the dark one. */
     private fun applySystemBars(lightMode: Boolean) {
@@ -187,8 +181,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private const val SHARED_LIST_ROUTE = "shared-list"
-
 private enum class TopLevelTab(val route: String, val label: String, val icon: ImageVector) {
     SETS("sets", "Catalog", Icons.Default.Layers),
     COLLECTION("collection", "Collection", Icons.Default.CollectionsBookmark),
@@ -199,8 +191,9 @@ private enum class TopLevelTab(val route: String, val label: String, val icon: I
 @Composable
 private fun TcgVaultRoot(
     viewModel: TcgViewModel,
-    sharedListText: String?,
-    onSharedListTextHandled: () -> Unit,
+    listsViewModel: ListsViewModel,
+    linkedListId: String?,
+    onLinkedListOpened: () -> Unit,
     lightMode: Boolean,
     onToggleLightMode: () -> Unit,
     takeAccountInvitation: () -> Boolean
@@ -234,13 +227,14 @@ private fun TcgVaultRoot(
     val isLoadingSetCards by viewModel.isLoadingSetCards.collectAsState()
     val setLoadError by viewModel.setLoadError.collectAsState()
 
-    val listType by viewModel.selectedListType.collectAsState()
-    val listItems by viewModel.listItems.collectAsState()
-    val listQuantities by viewModel.listQuantities.collectAsState()
-    val isOpenSharedListSheetVisible by viewModel.isOpenSharedListSheetVisible.collectAsState()
-    val sharedList by viewModel.sharedList.collectAsState()
-    val isResolvingSharedList by viewModel.isResolvingSharedList.collectAsState()
-    val addCard by viewModel.addCard.collectAsState()
+    val ownLists by remember(selectedGame) { listsViewModel.ownLists(selectedGame) }.collectAsState(null)
+    val othersLists by listsViewModel.others.collectAsState()
+    val openList by listsViewModel.openList.collectAsState()
+    val listDetailCard by listsViewModel.detailCard.collectAsState()
+    val listForm by listsViewModel.form.collectAsState()
+    val addCard by listsViewModel.addCard.collectAsState()
+    val listsMessage by listsViewModel.message.collectAsState()
+    val cardLists = remember { CardListActions(listsViewModel::listsOf, listsViewModel::adjustCardOnList) }
 
     val account by viewModel.account.collectAsState()
     val syncStatus by viewModel.syncStatus.collectAsState()
@@ -259,17 +253,19 @@ private fun TcgVaultRoot(
         }
     }
 
-    fun openSharedList(raw: String) {
-        if (viewModel.openSharedList(raw)) {
-            navController.navigate(SHARED_LIST_ROUTE) { launchSingleTop = true }
+    LaunchedEffect(listsMessage) {
+        listsMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            listsViewModel.dismissMessage()
         }
     }
 
-    // A tapped tcgvault:// link, or a list shared in from another app, opens the Shared list screen.
-    LaunchedEffect(sharedListText) {
-        val text = sharedListText ?: return@LaunchedEffect
-        openSharedList(text)
-        onSharedListTextHandled()
+    fun openList(id: String) = navController.navigate("list/$id") { launchSingleTop = true }
+
+    LaunchedEffect(linkedListId) {
+        val id = linkedListId ?: return@LaunchedEffect
+        openList(id)
+        onLinkedListOpened()
     }
 
     fun shareText(subject: String, text: String) {
@@ -278,8 +274,11 @@ private fun TcgVaultRoot(
             putExtra(Intent.EXTRA_SUBJECT, subject)
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        context.startActivity(Intent.createChooser(send, "Share ${listType.label.lowercase()}"))
+        context.startActivity(Intent.createChooser(send, "Share list"))
     }
+
+    fun shareLink(name: String, cards: Int, id: String) =
+        shareText(name, "$name (${cardCount(cards)}): ${ListLink.to(id)}")
 
     val showChrome = TopLevelTab.entries.any { it.route == currentRoute }
     val navItems = remember {
@@ -417,8 +416,7 @@ private fun TcgVaultRoot(
                         onCardQuickAdd = viewModel::onCardQuickAdd,
                         onAdjustQuantity = viewModel::adjustCardQuantity,
                         onToggleCardFavorite = viewModel::toggleCardFavorite,
-                        listQuantities = listQuantities,
-                        onAdjustList = viewModel::adjustListQuantity
+                        cardLists = cardLists
                     )
                 }
 
@@ -430,50 +428,66 @@ private fun TcgVaultRoot(
                         onQueryChange = viewModel::updateCollectionQuery,
                         onAdjustQuantity = viewModel::adjustCardQuantity,
                         onToggleCardFavorite = viewModel::toggleCardFavorite,
-                        listQuantities = listQuantities,
-                        onAdjustList = viewModel::adjustListQuantity,
+                        cardLists = cardLists,
                         bottomContentPadding = floatingBarClearance
                     )
                 }
 
                 composable(TopLevelTab.LISTS.route) {
+                    LaunchedEffect(account) { listsViewModel.refreshOthers() }
                     ListsScreen(
                         game = selectedGame,
-                        listType = listType,
-                        items = listItems,
-                        listQuantities = listQuantities,
-                        onSelectListType = viewModel::selectListType,
-                        onAdjustList = viewModel::adjustListQuantity,
-                        onAdjustItem = viewModel::adjustListItem,
-                        onAdjustQuantity = viewModel::adjustCardQuantity,
-                        onToggleCardFavorite = viewModel::toggleCardFavorite,
-                        onAddCard = viewModel::openAddCard,
-                        onShareLink = {
-                            viewModel.linkMessageForCurrentList()?.let { text ->
-                                shareText("My ${listType.label.lowercase()} (${selectedGame.displayName})", text)
-                            }
-                        },
-                        onShareText = {
-                            viewModel.listTextForCurrentList()?.let { text ->
-                                shareText("My ${listType.label.lowercase()} (${selectedGame.displayName})", text)
-                            }
-                        },
-                        onOpenFriendList = viewModel::showOpenSharedListSheet,
+                        ownLists = ownLists,
+                        others = othersLists,
+                        isSignedIn = account is AccountState.SignedIn,
+                        onNewList = { listsViewModel.openForm(selectedGame) },
+                        onOpenList = ::openList,
+                        onSignIn = viewModel::showAccountSheet,
+                        onRetryOthers = listsViewModel::refreshOthers,
                         bottomContentPadding = floatingBarClearance
                     )
                 }
 
-                composable(SHARED_LIST_ROUTE) {
-                    SharedListScreen(
-                        state = sharedList,
-                        fallbackGame = selectedGame,
-                        isResolving = isResolvingSharedList,
-                        listQuantities = listQuantities,
+                composable(
+                    route = "list/{listId}",
+                    arguments = listOf(navArgument("listId") { type = NavType.StringType })
+                ) { entry ->
+                    val listId = entry.arguments?.getString("listId").orEmpty()
+                    LaunchedEffect(listId) { listsViewModel.open(listId) }
+                    // Until the list that was open before has made way for this one.
+                    val state = openList.takeIf { it.listId == null || it.listId == listId } ?: OpenListState.Loading
+                    ListDetailScreen(
+                        state = state,
+                        detailCard = listDetailCard,
                         onBack = { navController.popBackStack() },
-                        onTheirListTypeChange = viewModel::setSharedListType,
+                        onAddCard = { if (state is OpenListState.Own) listsViewModel.openAddCard(state.list) },
+                        onEdit = { if (state is OpenListState.Own) listsViewModel.openForm(state.list.game, state.list) },
+                        onAdjustItem = { item, delta -> listsViewModel.adjustListItem(listId, item, delta) },
+                        onShareLink = {
+                            when (state) {
+                                is OpenListState.Own -> if (account is AccountState.SignedIn) {
+                                    listsViewModel.prepareSharing(state.list)
+                                    shareLink(state.list.name, state.items.sumOf { it.listQuantity }, listId)
+                                } else {
+                                    viewModel.showAccountSheet()
+                                }
+                                is OpenListState.Theirs ->
+                                    shareLink(state.list.name, state.cards.sumOf { it.entry.quantity }, listId)
+                                else -> Unit
+                            }
+                        },
+                        onShareText = { state.asText()?.let { (name, text) -> shareText(name, text) } },
+                        onFollow = { list, following ->
+                            if (account is AccountState.SignedIn) listsViewModel.setFollowing(list, following)
+                            else viewModel.showAccountSheet()
+                        },
+                        onOpenCard = listsViewModel::showDetails,
+                        onCloseCard = listsViewModel::hideDetails,
+                        onSignIn = viewModel::showAccountSheet,
+                        onRetry = listsViewModel::retry,
                         onAdjustQuantity = viewModel::adjustCardQuantity,
                         onToggleCardFavorite = viewModel::toggleCardFavorite,
-                        onAdjustList = viewModel::adjustListQuantity
+                        cardLists = cardLists
                     )
                 }
 
@@ -548,20 +562,28 @@ private fun TcgVaultRoot(
     addCard?.let { state ->
         AddCardSheet(
             state = state,
-            game = selectedGame,
-            listType = listType,
-            onQueryChange = viewModel::updateAddCardQuery,
-            onSelectName = viewModel::selectAddCardName,
-            onBack = viewModel::backToAddCardResults,
-            onAdd = viewModel::addCardToList,
-            onDismiss = viewModel::closeAddCard
+            onQueryChange = listsViewModel::updateAddCardQuery,
+            onSelectName = listsViewModel::selectAddCardName,
+            onBack = listsViewModel::backToAddCardResults,
+            onAdd = listsViewModel::addCardToList,
+            onDismiss = listsViewModel::closeAddCard
         )
     }
 
-    if (isOpenSharedListSheetVisible) {
-        OpenSharedListSheet(
-            onOpen = { text -> openSharedList(text) },
-            onDismiss = viewModel::hideOpenSharedListSheet
+    listForm?.let { form ->
+        ListFormSheet(
+            form = form,
+            isSignedIn = account is AccountState.SignedIn,
+            onLoadPeople = listsViewModel::loadPeople,
+            onSearchPeople = listsViewModel::searchPeople,
+            onTogglePerson = listsViewModel::togglePerson,
+            onSignIn = viewModel::showAccountSheet,
+            onSave = { name, type, isPublic -> listsViewModel.saveList(name, type, isPublic, ::openList) },
+            onDelete = {
+                navController.popBackStack()
+                form.list?.let { listsViewModel.deleteList(it.id) }
+            },
+            onDismiss = listsViewModel::closeForm
         )
     }
 
