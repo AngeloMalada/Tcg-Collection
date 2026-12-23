@@ -1,0 +1,63 @@
+@import 'tailwindcss';
+
+/* The Android app's palette (ui/theme/TcgVaultTheme.kt). */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f4f5, #09090b);
+  --surface: light-dark(#ffffff, #111114);
+  --raised: light-dark(#e9e9ec, #1a1a1f);
+  --border: light-dark(#e4e4e7, #26262b);
+  --ink: light-dark(#18181b, #fafafa);
+  --dim: light-dark(#52525b, #a1a1aa);
+  --gold: light-dark(#d97706, #f59e0b);
+  --emerald: light-dark(#16a34a, #22c55e);
+  --danger: light-dark(#dc2626, #f87171);
+  --mtg: light-dark(#ea580c, #f97316);
+  --yugioh: light-dark(#ca8a04, #eab308);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-border: var(--border);
+  --color-ink: var(--ink);
+  --color-dim: var(--dim);
+  --color-gold: var(--gold);
+  --color-emerald: var(--emerald);
+  --color-danger: var(--danger);
+  --color-accent: var(--accent);
+}
+
+@layer base {
+  body {
+    @apply bg-bg text-ink antialiased;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+}
+
+@utility label {
+  @apply font-mono text-xs text-dim;
+}
+@utility field {
+  @apply h-10 w-full rounded-lg border border-border bg-surface px-3 text-base placeholder:text-dim;
+}
+@utility button {
+  @apply inline-flex h-10 items-center justify-center rounded-lg border border-border bg-surface px-4 text-sm font-medium disabled:opacity-50;
+}
+@utility button-primary {
+  @apply inline-flex h-10 items-center justify-center rounded-lg bg-ink px-4 text-sm font-semibold text-bg disabled:opacity-50;
+}
+@utility chip {
+  @apply shrink-0 rounded-full border border-border px-3 py-1.5 text-sm whitespace-nowrap text-dim aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-bg;
+}
+@utility card-grid {
+  @apply grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6;
+}

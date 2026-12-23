@@ -8,11 +8,14 @@ import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.tcgvault.app.data.local.dao.SyncDao
 import com.tcgvault.app.data.local.dao.TcgDao
 import com.tcgvault.app.data.local.entity.CardListEntryEntity
 import com.tcgvault.app.data.local.entity.CollectionEntryEntity
 import com.tcgvault.app.data.local.entity.PreconCardEntity
 import com.tcgvault.app.data.local.entity.PreconDeckEntity
+import com.tcgvault.app.data.local.entity.SyncItemEntity
+import com.tcgvault.app.data.local.entity.SyncStateEntity
 import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.data.local.entity.TcgSetEntity
 import com.tcgvault.app.data.model.CardListType
@@ -39,14 +42,17 @@ class TcgConverters {
         CollectionEntryEntity::class,
         PreconDeckEntity::class,
         PreconCardEntity::class,
-        CardListEntryEntity::class
+        CardListEntryEntity::class,
+        SyncItemEntity::class,
+        SyncStateEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(TcgConverters::class)
 abstract class TcgDatabase : RoomDatabase() {
     abstract fun tcgDao(): TcgDao
+    abstract fun syncDao(): SyncDao
 
     companion object {
         @Volatile
@@ -101,6 +107,22 @@ abstract class TcgDatabase : RoomDatabase() {
             }
         }
 
+        // Accounts: what the server knows, for working out what changed on this device.
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `sync_items` (" +
+                        "`kind` TEXT NOT NULL, `key` TEXT NOT NULL, `data` TEXT NOT NULL, " +
+                        "`applied` INTEGER NOT NULL, PRIMARY KEY(`kind`, `key`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `sync_state` (" +
+                        "`id` INTEGER NOT NULL, `userId` TEXT NOT NULL, `username` TEXT NOT NULL, " +
+                        "`rev` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+            }
+        }
+
         fun getInstance(context: Context): TcgDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -108,7 +130,7 @@ abstract class TcgDatabase : RoomDatabase() {
                     TcgDatabase::class.java,
                     "tcg_vault_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     // Never wipe user data on upgrade: a schema change without a migration
                     // should fail loudly in testing rather than silently erase collections.
                     .fallbackToDestructiveMigrationOnDowngrade()

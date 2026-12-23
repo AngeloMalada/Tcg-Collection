@@ -40,6 +40,7 @@ fun SettingsScreen(
     onUniqueCardsOnlyChange: (Boolean) -> Unit,
     lightMode: Boolean,
     onLightModeChange: (Boolean) -> Unit,
+    accountSettings: @Composable () -> Unit,
     bottomContentPadding: Dp = 24.dp
 ) {
     LazyColumn(
@@ -49,6 +50,9 @@ fun SettingsScreen(
         contentPadding = PaddingValues(top = 10.dp, bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item {
+            SettingsSection(title = "ACCOUNT", content = accountSettings)
+        }
         item {
             SettingsSection(title = "CARDS") {
                 SettingsToggleRow(

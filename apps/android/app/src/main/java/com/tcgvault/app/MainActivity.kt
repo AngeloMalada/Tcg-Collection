@@ -83,7 +83,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.tcgvault.app.ui.components.TopLeftGameSelector
+import com.tcgvault.app.data.sync.AccountState
+import com.tcgvault.app.ui.screens.AccountSettings
+import com.tcgvault.app.ui.screens.AccountSheet
 import com.tcgvault.app.ui.screens.CollectionScreen
+import com.tcgvault.app.ui.screens.SignOutAnywayDialog
 import com.tcgvault.app.ui.screens.ListsScreen
 import com.tcgvault.app.ui.screens.AddCardSheet
 import com.tcgvault.app.ui.screens.OpenSharedListSheet
@@ -111,6 +115,12 @@ class MainActivity : ComponentActivity() {
     /** A friend's list that arrived as a tcgvault:// link or shared text, waiting to be opened. */
     private val sharedListText: MutableState<String?> = mutableStateOf(null)
 
+    override fun onStart() {
+        super.onStart()
+        // Pick up what changed on other devices whenever the app comes to the front.
+        (application as TcgVaultApp).syncManager.requestSync()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) sharedListText.value = intent.sharedText()
@@ -123,6 +133,7 @@ class MainActivity : ComponentActivity() {
                 val vm: TcgViewModel = viewModel(
                     factory = TcgViewModel.Factory(
                         repository = app.repository,
+                        syncManager = app.syncManager,
                         initialGame = app.getLastSelectedGame(),
                         onGamePersisted = app::saveLastSelectedGame,
                         initialUniqueCardsOnly = app.isUniqueCardsOnly(),
@@ -137,7 +148,8 @@ class MainActivity : ComponentActivity() {
                     onToggleLightMode = {
                         lightMode = !lightMode
                         app.saveLightMode(lightMode)
-                    }
+                    },
+                    takeAccountInvitation = app::takeAccountInvitation
                 )
             }
         }
@@ -190,7 +202,8 @@ private fun TcgVaultRoot(
     sharedListText: String?,
     onSharedListTextHandled: () -> Unit,
     lightMode: Boolean,
-    onToggleLightMode: () -> Unit
+    onToggleLightMode: () -> Unit,
+    takeAccountInvitation: () -> Boolean
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -228,6 +241,12 @@ private fun TcgVaultRoot(
     val sharedList by viewModel.sharedList.collectAsState()
     val isResolvingSharedList by viewModel.isResolvingSharedList.collectAsState()
     val addCard by viewModel.addCard.collectAsState()
+
+    val account by viewModel.account.collectAsState()
+    val syncStatus by viewModel.syncStatus.collectAsState()
+    val accountForm by viewModel.accountForm.collectAsState()
+    val isAccountSheetVisible by viewModel.isAccountSheetVisible.collectAsState()
+    val signOutProblem by viewModel.signOutProblem.collectAsState()
 
     val statusBanner by viewModel.statusBanner.collectAsState()
     val availableUpdate by viewModel.availableUpdate.collectAsState()
@@ -464,6 +483,15 @@ private fun TcgVaultRoot(
                         onUniqueCardsOnlyChange = viewModel::setUniqueCardsOnly,
                         lightMode = lightMode,
                         onLightModeChange = { enabled -> if (enabled != lightMode) onToggleLightMode() },
+                        accountSettings = {
+                            AccountSettings(
+                                account = account,
+                                sync = syncStatus,
+                                onSignIn = viewModel::showAccountSheet,
+                                onSyncNow = viewModel::syncNow,
+                                onSignOut = { viewModel.signOut() }
+                            )
+                        },
                         bottomContentPadding = floatingBarClearance
                     )
                 }
@@ -534,6 +562,27 @@ private fun TcgVaultRoot(
         OpenSharedListSheet(
             onOpen = { text -> openSharedList(text) },
             onDismiss = viewModel::hideOpenSharedListSheet
+        )
+    }
+
+    LaunchedEffect(account) {
+        if (account == AccountState.SignedOut && takeAccountInvitation()) viewModel.showAccountSheet()
+    }
+
+    if (isAccountSheetVisible) {
+        AccountSheet(
+            form = accountForm,
+            knownUsername = (account as? AccountState.SignInAgain)?.username,
+            onSubmit = viewModel::submitAccount,
+            onDismiss = viewModel::hideAccountSheet
+        )
+    }
+
+    signOutProblem?.let { problem ->
+        SignOutAnywayDialog(
+            problem = problem,
+            onSignOut = { viewModel.signOut(discardUnsaved = true) },
+            onCancel = viewModel::cancelSignOut
         )
     }
 

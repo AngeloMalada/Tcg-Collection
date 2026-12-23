@@ -26,6 +26,9 @@ import com.tcgvault.app.data.remote.AppUpdateInfo
 import com.tcgvault.app.data.remote.GitHubUpdateChecker
 import com.tcgvault.app.data.repository.CardPrintingOption
 import com.tcgvault.app.data.repository.TcgRepository
+import com.tcgvault.app.data.sync.AccountState
+import com.tcgvault.app.data.sync.SyncManager
+import com.tcgvault.app.data.sync.SyncStatus
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -61,6 +64,8 @@ data class SharedListState(
     val cardsById: Map<String, CardWithCollection>
 )
 
+data class AccountFormState(val isBusy: Boolean = false, val error: String? = null)
+
 enum class CardOwnershipFilter(val label: String) {
     ALL("All"),
     COLLECTED("Collected"),
@@ -78,6 +83,7 @@ enum class CardSortOrder(val label: String, val shortLabel: String) {
 @OptIn(ExperimentalCoroutinesApi::class)
 class TcgViewModel(
     private val repository: TcgRepository,
+    private val syncManager: SyncManager,
     initialGame: TcgGame = TcgGame.YUGIOH,
     private val onGamePersisted: (TcgGame) -> Unit = {},
     initialUniqueCardsOnly: Boolean = false,
@@ -164,6 +170,8 @@ class TcgViewModel(
         viewModelScope.launch {
             repository.ensureSeeded()
             syncCatalogInBackground()
+            // After the catalog, so favourites and decks from the account have something to attach to.
+            syncManager.start()
         }
         viewModelScope.launch {
             val update = updateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
@@ -171,6 +179,56 @@ class TcgViewModel(
                 _availableUpdate.value = update
             }
         }
+    }
+
+    // --- Account ---
+
+    val account: StateFlow<AccountState> = syncManager.account
+    val syncStatus: StateFlow<SyncStatus> = syncManager.status
+
+    private val _isAccountSheetVisible = MutableStateFlow(false)
+    val isAccountSheetVisible: StateFlow<Boolean> = _isAccountSheetVisible.asStateFlow()
+
+    private val _accountForm = MutableStateFlow(AccountFormState())
+    val accountForm: StateFlow<AccountFormState> = _accountForm.asStateFlow()
+
+    fun showAccountSheet() {
+        _accountForm.value = AccountFormState()
+        _isAccountSheetVisible.value = true
+    }
+
+    fun hideAccountSheet() {
+        _isAccountSheetVisible.value = false
+    }
+
+    fun submitAccount(username: String, password: String, createAccount: Boolean) {
+        if (_accountForm.value.isBusy) return
+        viewModelScope.launch {
+            _accountForm.value = AccountFormState(isBusy = true)
+            val result =
+                if (createAccount) syncManager.register(username, password) else syncManager.signIn(username, password)
+            _accountForm.value = AccountFormState(error = result.exceptionOrNull()?.message)
+            if (result.isSuccess) hideAccountSheet()
+        }
+    }
+
+    fun syncNow() = syncManager.requestSync()
+
+    /** Why signing out failed, while the user decides whether to go ahead and lose unsaved changes. */
+    private val _signOutProblem = MutableStateFlow<String?>(null)
+    val signOutProblem: StateFlow<String?> = _signOutProblem.asStateFlow()
+
+    fun signOut(discardUnsaved: Boolean = false) {
+        _signOutProblem.value = null
+        viewModelScope.launch {
+            syncManager.signOut(discardUnsaved)
+                .onSuccess { _statusBanner.value = "Signed out. Your collection is safe in your account." }
+                .onFailure { _signOutProblem.value = it.message ?: "Your latest changes could not be saved." }
+        }
+    }
+
+    fun cancelSignOut() {
+        _signOutProblem.value = null
     }
 
     fun dismissUpdateDialog() {
@@ -534,7 +592,7 @@ class TcgViewModel(
             _statusBanner.value = null
             val result = repository.syncAllCatalogSets()
             result.onSuccess { count ->
-                _statusBanner.value = "Synced $count official MTG & Yu-Gi-Oh! sets locally."
+                _statusBanner.value = "Synced $count official MTG & Yu-Gi-Oh! sets."
             }.onFailure { err ->
                 _statusBanner.value = "Offline or sync failed: ${err.localizedMessage ?: "Check connection"}"
             }
@@ -551,7 +609,7 @@ class TcgViewModel(
             _isLoadingSetCards.value = true
             val result = repository.ensureSetCardsLoaded(setId)
             result.onFailure { err ->
-                _setLoadError.value = "Could not load cards from public catalog: ${err.localizedMessage ?: "Offline"}"
+                _setLoadError.value = "Could not load cards: ${err.localizedMessage ?: "Offline"}"
             }
             _isLoadingSetCards.value = false
         }
@@ -618,7 +676,7 @@ class TcgViewModel(
             _isAddingPreconId.value = preconId
             val result = repository.addPreconToCollection(preconId)
             result.onSuccess {
-                _statusBanner.value = "Added precon and its cards to your local collection!"
+                _statusBanner.value = "Added precon and its cards to your collection!"
             }.onFailure { err ->
                 _statusBanner.value = "Could not add precon: ${err.localizedMessage ?: "Error"}"
             }
@@ -653,7 +711,7 @@ class TcgViewModel(
             _statusBanner.value = if (addImmediately) {
                 "Created & added '$name' to your collection!"
             } else {
-                "Saved custom precon '$name' locally."
+                "Saved custom precon '$name'."
             }
         }
     }
@@ -714,6 +772,7 @@ class TcgViewModel(
 
     class Factory(
         private val repository: TcgRepository,
+        private val syncManager: SyncManager,
         private val initialGame: TcgGame = TcgGame.YUGIOH,
         private val onGamePersisted: (TcgGame) -> Unit = {},
         private val initialUniqueCardsOnly: Boolean = false,
@@ -723,6 +782,7 @@ class TcgViewModel(
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return TcgViewModel(
                 repository,
+                syncManager,
                 initialGame,
                 onGamePersisted,
                 initialUniqueCardsOnly,

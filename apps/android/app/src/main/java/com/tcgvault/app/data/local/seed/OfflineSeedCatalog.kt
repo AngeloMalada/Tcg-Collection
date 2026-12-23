@@ -8,9 +8,8 @@ import com.tcgvault.app.data.model.TcgGame
 import java.net.URLEncoder
 
 /**
- * Bundled offline starter catalog so the app works immediately with zero network
- * and no backend. Users can also sync the complete MTG (Scryfall) & Yu-Gi-Oh!
- * (YGOPRODeck) set catalogs directly into local Room storage anytime.
+ * Bundled starter catalog so the app has something to show before it first reaches the server,
+ * which then supplies the complete Magic and Yu-Gi-Oh! catalogs.
  */
 object OfflineSeedCatalog {
 

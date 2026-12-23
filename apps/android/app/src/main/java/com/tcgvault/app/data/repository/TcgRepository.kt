@@ -15,12 +15,16 @@ import com.tcgvault.app.data.local.model.PreconWithSummary
 import com.tcgvault.app.data.local.model.SetWithProgress
 import com.tcgvault.app.data.local.seed.OfflineSeedCatalog
 import com.tcgvault.app.data.model.CardListType
+import com.tcgvault.app.data.model.CustomPrecon
 import com.tcgvault.app.data.model.FuzzySearch
 import com.tcgvault.app.data.model.SharedCardList
 import com.tcgvault.app.data.model.TradeMatcher
 import com.tcgvault.app.data.model.TcgGame
-import com.tcgvault.app.data.remote.PublicCatalogClient
+import com.tcgvault.app.data.remote.ApiClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -28,7 +32,7 @@ import java.util.UUID
 
 class TcgRepository(
     private val dao: TcgDao,
-    private val catalogClient: PublicCatalogClient = PublicCatalogClient()
+    private val api: ApiClient = ApiClient()
 ) {
     suspend fun ensureSeeded() {
         if (dao.getSetCount() == 0) {
@@ -185,7 +189,7 @@ class TcgRepository(
 
     /**
      * Card names for the "Add card" search: names in the local catalog that fuzzy-match [query],
-     * merged with an online search (Scryfall / YGOPRODeck) when there is a connection.
+     * merged with an online search when there is a connection.
      */
     suspend fun searchCardNames(game: TcgGame, query: String): CardNameSearch {
         val trimmed = query.trim()
@@ -193,12 +197,7 @@ class TcgRepository(
         val local = withContext(Dispatchers.Default) {
             FuzzySearch.filter(dao.getCardNames(game), trimmed) { listOf(it) }.take(30)
         }
-        val remote = runCatching {
-            when (game) {
-                TcgGame.MTG -> catalogClient.searchMtgCardNames(trimmed)
-                TcgGame.YUGIOH -> catalogClient.searchYugiohCardNames(trimmed)
-            }
-        }
+        val remote = runCatching { api.searchCardNames(game, trimmed) }
         val merged = (local + remote.getOrDefault(emptyList()))
             .distinctBy { TradeMatcher.normalizeName(it) }
         // Rank everything together so typos still put the intended card first.
@@ -207,57 +206,20 @@ class TcgRepository(
         return CardNameSearch((ranked + unranked).take(40), online = remote.isSuccess)
     }
 
-    /**
-     * Every printing of [name] the app can find: the local catalog, plus Scryfall / YGOPRODeck
-     * when online. Newest sets first.
-     */
+    /** Every printing of [name]: the local catalog, plus the server's when online. Newest sets first. */
     suspend fun findPrintings(game: TcgGame, name: String): List<CardPrintingOption> {
-        val local = dao.getPrintingsByName(game, name).map {
-            CardPrintingOption(it.card, it.setName, it.setCode, it.ownedQuantity)
-        }
-        val remote: List<TcgCardEntity> = runCatching {
-            when (game) {
-                TcgGame.MTG -> catalogClient.fetchMtgPrintings(name)
-                TcgGame.YUGIOH -> catalogClient.fetchYugiohPrintings(name).mapNotNull { yugiohPrintingToCard(it) }
-            }
-        }.getOrDefault(emptyList())
-
+        val local = dao.getPrintingsByName(game, name)
         val localIds = local.map { it.card.id }.toSet()
-        val remoteOnly = remote.filter { it.id !in localIds }.distinctBy { it.id }
-        val sets = dao.getSetsByIds(remoteOnly.map { it.setId }.distinct().take(900)).associateBy { it.id }
-        val remoteOptions = remoteOnly.map { card ->
-            val set = sets[card.setId]
-            CardPrintingOption(
-                card = card,
-                setName = set?.name ?: card.setId.substringAfter(':').uppercase(),
-                setCode = set?.code ?: card.setId.substringAfter(':').uppercase(),
-                ownedQuantity = 0,
-                releaseDate = set?.releaseDate.orEmpty()
-            )
-        }
         val releaseBySet = dao.getSetsByIds(local.map { it.card.setId }.distinct().take(900))
             .associate { it.id to it.releaseDate }
-        return (local.map { it.copy(releaseDate = releaseBySet[it.card.setId].orEmpty()) } + remoteOptions)
+        val localOptions = local.map {
+            CardPrintingOption(it.card, it.setName, it.setCode, it.ownedQuantity, releaseBySet[it.card.setId].orEmpty())
+        }
+        val remoteOptions = runCatching { api.fetchPrintings(game, name) }.getOrDefault(emptyList())
+            .filter { it.card.id !in localIds }
+            .map { CardPrintingOption(it.card.toEntity(), it.setName, it.setCode, ownedQuantity = 0, it.releaseDate) }
+        return (localOptions + remoteOptions)
             .sortedWith(compareByDescending<CardPrintingOption> { it.releaseDate }.thenBy { it.setCode }.thenBy { it.card.collectorNumber })
-    }
-
-    /** Maps a YGOPRODeck printing onto the local set it belongs to, with the same id a set load would give it. */
-    private suspend fun yugiohPrintingToCard(p: PublicCatalogClient.YugiohPrinting): TcgCardEntity? {
-        val prefix = p.setNumber.substringBefore('-')
-        val set = dao.findSetByNameOrCode(TcgGame.YUGIOH, p.setName, prefix)
-        val setCode = set?.code ?: prefix
-        return TcgCardEntity(
-            id = "ygo:$setCode:${p.passcode}",
-            setId = set?.id ?: "ygo:$setCode",
-            game = TcgGame.YUGIOH,
-            name = p.name,
-            collectorNumber = p.setNumber,
-            rarity = p.rarity,
-            cardType = p.cardType,
-            manaOrStats = p.stats,
-            description = p.description,
-            imageUrl = p.imageUrl
-        )
     }
 
     /**
@@ -298,15 +260,11 @@ class TcgRepository(
         dao.toggleCardFavorite(cardId)
     }
 
-    /**
-     * Syncs all official Yu-Gi-Oh! (YGOPRODeck) and Magic: The Gathering (Scryfall + MTGJSON
-     * individual precon decks) directly into local Room storage.
-     */
+    /** Brings the local lists of sets and precons up to date with the server's catalog. */
     suspend fun syncAllCatalogSets(): Result<Int> = runCatching {
-        var totalInserted = 0
-        val mtgSets = catalogClient.fetchAllMtgSets()
-        dao.insertSetsIgnore(mtgSets)
-        for (set in mtgSets) {
+        val sets = api.fetchSets()
+        dao.insertSetsIgnore(sets)
+        for (set in sets) {
             dao.refreshSetMetadata(
                 setId = set.id,
                 name = set.name,
@@ -316,49 +274,22 @@ class TcgRepository(
                 iconUrl = set.iconUrl
             )
         }
-        totalInserted += mtgSets.size
-
-        // Replace legacy whole-set MTG precons with actual individual precon decks from MTGJSON
+        // Replace legacy whole-set MTG precons with the actual individual decks
         dao.deleteUnownedLegacyMtgSetPrecons()
-        val mtgPrecons = runCatching { catalogClient.fetchAllMtgPrecons() }.getOrDefault(emptyList())
-        if (mtgPrecons.isNotEmpty()) {
-            dao.insertPreconsIgnore(mtgPrecons)
-        }
-
-        val (ygoSets, ygoPrecons) = catalogClient.fetchAllYugiohSets()
-        dao.insertSetsIgnore(ygoSets)
-        for (set in ygoSets) {
-            dao.refreshSetMetadata(
-                setId = set.id,
-                name = set.name,
-                releaseDate = set.releaseDate,
-                officialCardCount = set.cardCount,
-                setType = set.setType,
-                iconUrl = set.iconUrl
-            )
-        }
-        dao.insertPreconsIgnore(ygoPrecons)
+        dao.insertPreconsIgnore(api.fetchPrecons())
         dao.pruneReplacedSeedPrecons()
         dao.pruneOrphanedPreconCards()
-        totalInserted += ygoSets.size
-
-        totalInserted
+        sets.size
     }
 
-    /**
-     * Ensures cards for a specific set are stored locally in Room.
-     * If not yet cached locally, downloads them once from Scryfall / YGOPRODeck.
-     */
+    /** Downloads a set's cards into Room unless they are already there. */
     suspend fun ensureSetCardsLoaded(setId: String): Result<Int> = runCatching {
         val set = dao.getSetById(setId) ?: return@runCatching 0
         val existingCount = dao.getCardCountForSet(setId)
         if (set.cardsLoaded && existingCount > 0) {
             return@runCatching existingCount
         }
-        val fetched = when (set.game) {
-            TcgGame.MTG -> catalogClient.fetchMtgCardsForSet(set)
-            TcgGame.YUGIOH -> catalogClient.fetchYugiohCardsForSet(set)
-        }
+        val fetched = api.fetchSetCards(setId)
         if (fetched.isNotEmpty()) {
             dao.upsertCards(fetched)
             dao.pruneReplacedMtgSeedStubs()
@@ -368,102 +299,45 @@ class TcgRepository(
     }
 
     /**
-     * Ensures a precon's decklist cards are fetched and cached locally in Room.
+     * Fetches cards the user owns on another device but that this one has never seen, by loading
+     * their sets. A failed set is simply tried again after the next sync.
      */
+    suspend fun loadMissingCards(cardIds: List<String>) = coroutineScope {
+        val missing = cardIds.toSet()
+        dao.insertCardsIgnore(OfflineSeedCatalog.initialCards.filter { it.id in missing })
+        missing.map { it.substringBeforeLast(':') }.distinct().chunked(4).forEach { setIds ->
+            setIds.map { async { ensureSetCardsLoaded(it) } }.awaitAll()
+        }
+    }
+
+    /** Downloads a precon's decklist into Room unless it is already there. */
     suspend fun ensurePreconCardsLoaded(preconId: String): Result<Unit> = runCatching {
         val precon = dao.getPreconById(preconId) ?: return@runCatching
-        val existingDeckCards = dao.getPreconCards(preconId)
-        if (existingDeckCards.isNotEmpty() || precon.isCustom) return@runCatching
+        if (precon.isCustom || dao.getPreconCards(preconId).isNotEmpty()) return@runCatching
 
-        val matchingSetId = when (precon.game) {
-            TcgGame.MTG -> "mtg:${precon.setCode.lowercase()}"
-            TcgGame.YUGIOH -> "ygo:${precon.setCode.uppercase()}"
+        val deckCards = api.fetchPreconCards(preconId)
+        if (deckCards.isEmpty()) return@runCatching
+        // Every card's set must exist for the collection screen to show the card.
+        val placeholderSets = deckCards.map { it.first.setId }.distinct().map { setId ->
+            TcgSetEntity(
+                id = setId,
+                game = precon.game,
+                code = setId.substringAfter(':').uppercase(),
+                name = precon.name,
+                releaseDate = "${precon.releaseYear}-01-01",
+                cardCount = deckCards.size,
+                setType = "commander",
+                cardsLoaded = false
+            )
         }
-        val specialQuery = SPECIAL_MTG_PRODUCT_QUERIES[preconId]
-
-        when {
-            !precon.deckFileName.isNullOrBlank() -> {
-                val deckCards = catalogClient.fetchMtgPreconDeckCards(precon)
-                if (deckCards.isNotEmpty()) {
-                    // Ensure parent sets exist for every card so CollectionScreen joins succeed
-                    val missingSetIds = deckCards.map { it.first.setId }.distinct()
-                    val placeholderSets = missingSetIds.map { sid ->
-                        val code = sid.substringAfter("mtg:").uppercase()
-                        TcgSetEntity(
-                            id = sid,
-                            game = TcgGame.MTG,
-                            code = code,
-                            name = precon.name,
-                            releaseDate = "${precon.releaseYear}-01-01",
-                            cardCount = deckCards.size,
-                            setType = "commander",
-                            cardsLoaded = false
-                        )
-                    }
-                    dao.insertSetsIgnore(placeholderSets)
-                    dao.upsertCards(deckCards.map { it.first })
-                    dao.pruneReplacedMtgSeedStubs()
-                    dao.insertPreconCards(
-                        deckCards.map { (card, qty) ->
-                            PreconCardEntity(
-                                preconId = preconId,
-                                cardId = card.id,
-                                cardName = card.name,
-                                quantityInDeck = qty
-                            )
-                        }
-                    )
-                }
+        dao.insertSetsIgnore(placeholderSets)
+        dao.upsertCards(deckCards.map { it.first })
+        dao.pruneReplacedMtgSeedStubs()
+        dao.insertPreconCards(
+            deckCards.map { (card, quantity) ->
+                PreconCardEntity(preconId = preconId, cardId = card.id, cardName = card.name, quantityInDeck = quantity)
             }
-
-            specialQuery != null -> {
-                val fetchedCards = catalogClient.fetchMtgCardsByQuery(
-                    setId = matchingSetId,
-                    setCode = precon.setCode,
-                    scryfallQuery = specialQuery
-                )
-                if (fetchedCards.isNotEmpty()) {
-                    dao.upsertCards(fetchedCards)
-                    dao.ensureSetCardCountAtLeast(matchingSetId, dao.getCardCountForSet(matchingSetId))
-                    dao.insertPreconCards(
-                        fetchedCards.map {
-                            PreconCardEntity(
-                                preconId = preconId,
-                                cardId = it.id,
-                                cardName = it.name,
-                                quantityInDeck = 1
-                            )
-                        }
-                    )
-                }
-            }
-
-            else -> {
-                val set = dao.getSetById(matchingSetId)
-                val fetchedCards = if (set != null) {
-                    when (set.game) {
-                        TcgGame.MTG -> catalogClient.fetchMtgCardsForSet(set)
-                        TcgGame.YUGIOH -> catalogClient.fetchYugiohCardsForSet(set)
-                    }
-                } else {
-                    emptyList()
-                }
-                if (fetchedCards.isNotEmpty()) {
-                    dao.upsertCards(fetchedCards)
-                    dao.markSetCardsLoaded(matchingSetId, fetchedCards.size)
-                    dao.insertPreconCards(
-                        fetchedCards.map {
-                            PreconCardEntity(
-                                preconId = preconId,
-                                cardId = it.id,
-                                cardName = it.name,
-                                quantityInDeck = 1
-                            )
-                        }
-                    )
-                }
-            }
-        }
+        )
     }
 
     /**
@@ -482,8 +356,7 @@ class TcgRepository(
 
     /**
      * Allows the user to create and immediately add a custom precon deck (with optional
-     * newline-separated card list like "3 Blue-Eyes White Dragon" or "1 Sol Ring")
-     * stored 100% locally in Room.
+     * newline-separated card list like "3 Blue-Eyes White Dragon" or "1 Sol Ring").
      */
     suspend fun createAndAddCustomPrecon(
         name: String,
@@ -497,76 +370,93 @@ class TcgRepository(
         if (cleanName.isBlank()) return
 
         val shortId = UUID.randomUUID().toString().take(8)
-        val setId = "custom:${game.shortName.lowercase()}:$shortId"
-        val preconId = "precon:custom:$shortId"
+        val preconId = CustomPrecon.PRECON_PREFIX + shortId
         val parsedLines = parseDecklistLines(cardLines)
-
-        val customSet = TcgSetEntity(
-            id = setId,
-            game = game,
-            code = "PRE-$shortId".uppercase().take(8),
-            name = cleanName,
-            releaseDate = "$releaseYear-01-01",
-            cardCount = parsedLines.size.coerceAtLeast(1),
-            setType = category.ifBlank { "Custom Precon" },
-            cardsLoaded = true
-        )
-        dao.upsertSet(customSet)
-
-        val cardEntities = parsedLines.mapIndexed { index, (qty, cardName) ->
-            val cardId = "$setId:${index + 1}"
-            TcgCardEntity(
-                id = cardId,
-                setId = setId,
+        saveCustomPrecon(
+            preconId,
+            CustomPrecon(
+                setId = CustomPrecon.setIdFor(game, preconId),
+                name = cleanName,
                 game = game,
-                name = cardName,
-                collectorNumber = (index + 1).toString().padStart(3, '0'),
-                rarity = "Precon",
-                cardType = "${game.displayName} Precon Card",
-                manaOrStats = "x$qty in deck",
-                description = "Included in $cleanName ($category)."
+                category = category.ifBlank { "Custom Precon" },
+                releaseYear = releaseYear,
+                setCode = "PRE-$shortId".uppercase().take(8),
+                description = "Custom preconstructed deck (${parsedLines.sumOf { it.first }} cards).",
+                cards = parsedLines.map { (quantity, cardName) -> CustomPrecon.Card(cardName, quantity) }
             )
-        }
-        if (cardEntities.isNotEmpty()) {
-            dao.upsertCards(cardEntities)
-        }
-
-        val precon = PreconDeckEntity(
-            id = preconId,
-            game = game,
-            name = cleanName,
-            category = category.ifBlank { "Custom Precon" },
-            releaseYear = releaseYear,
-            setCode = customSet.code,
-            description = "Custom preconstructed deck added locally (${parsedLines.sumOf { it.first }} cards).",
-            ownedCount = 0,
-            isCustom = true
         )
-        dao.upsertPrecon(precon)
-
-        if (cardEntities.isNotEmpty()) {
-            dao.insertPreconCards(
-                cardEntities.mapIndexed { idx, card ->
-                    PreconCardEntity(
-                        preconId = preconId,
-                        cardId = card.id,
-                        cardName = card.name,
-                        quantityInDeck = parsedLines[idx].first
-                    )
-                }
-            )
-        }
-
         if (addImmediatelyToCollection) {
             dao.addPreconToCollection(preconId)
         }
     }
 
-    companion object {
-        private val SPECIAL_MTG_PRODUCT_QUERIES = mapOf(
-            "precon:mtg:fdn-beginner-box" to "set:fdn cn>=488 cn<=564"
+    /** Stores a custom deck together with the set and cards made up for it. Decks never change once made. */
+    suspend fun saveCustomPrecon(preconId: String, deck: CustomPrecon) {
+        if (dao.getPreconById(preconId) != null) return
+        dao.upsertSet(
+            TcgSetEntity(
+                id = deck.setId,
+                game = deck.game,
+                code = deck.setCode,
+                name = deck.name,
+                releaseDate = "${deck.releaseYear}-01-01",
+                cardCount = deck.cards.size.coerceAtLeast(1),
+                setType = deck.category,
+                cardsLoaded = true
+            )
         )
+        val cards = deck.cards.mapIndexed { index, card ->
+            TcgCardEntity(
+                id = "${deck.setId}:${index + 1}",
+                setId = deck.setId,
+                game = deck.game,
+                name = card.name,
+                collectorNumber = (index + 1).toString().padStart(3, '0'),
+                rarity = "Precon",
+                cardType = "${deck.game.displayName} Precon Card",
+                manaOrStats = "x${card.quantity} in deck",
+                description = "Included in ${deck.name} (${deck.category})."
+            )
+        }
+        dao.upsertCards(cards)
+        dao.upsertPrecon(
+            PreconDeckEntity(
+                id = preconId,
+                game = deck.game,
+                name = deck.name,
+                category = deck.category,
+                releaseYear = deck.releaseYear,
+                setCode = deck.setCode,
+                description = deck.description,
+                isCustom = true
+            )
+        )
+        dao.insertPreconCards(
+            cards.mapIndexed { index, card ->
+                PreconCardEntity(
+                    preconId = preconId,
+                    cardId = card.id,
+                    cardName = card.name,
+                    quantityInDeck = deck.cards[index].quantity
+                )
+            }
+        )
+    }
 
+    suspend fun readCustomPrecon(precon: PreconDeckEntity) = CustomPrecon(
+        setId = CustomPrecon.setIdFor(precon.game, precon.id),
+        name = precon.name,
+        game = precon.game,
+        category = precon.category,
+        releaseYear = precon.releaseYear,
+        setCode = precon.setCode,
+        description = precon.description,
+        cards = dao.getPreconCards(precon.id)
+            .sortedBy { it.cardId.substringAfterLast(':').toIntOrNull() ?: Int.MAX_VALUE }
+            .map { CustomPrecon.Card(it.cardName, it.quantityInDeck) }
+    )
+
+    companion object {
         fun parseDecklistLines(raw: String): List<Pair<Int, String>> {
             return raw.lines()
                 .map { it.trim() }

@@ -1,0 +1,247 @@
+package com.tcgvault.app.data.sync
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.tcgvault.app.data.local.TcgDatabase
+import com.tcgvault.app.data.local.entity.CardListEntryEntity
+import com.tcgvault.app.data.local.entity.CollectionEntryEntity
+import com.tcgvault.app.data.local.entity.PreconDeckEntity
+import com.tcgvault.app.data.local.entity.TcgCardEntity
+import com.tcgvault.app.data.local.entity.TcgSetEntity
+import com.tcgvault.app.data.model.CardListType
+import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.remote.AccountApi
+import com.tcgvault.app.data.remote.ApiClient
+import com.tcgvault.app.data.remote.ApiException
+import com.tcgvault.app.data.remote.ApiItem
+import com.tcgvault.app.data.remote.ApiSession
+import com.tcgvault.app.data.remote.ApiUser
+import com.tcgvault.app.data.remote.SyncRequest
+import com.tcgvault.app.data.remote.SyncResponse
+import com.tcgvault.app.data.repository.TcgRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.IOException
+
+/** Runs devices with real databases against an in-memory stand-in for the backend. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33], application = android.app.Application::class)
+class SyncManagerTest {
+
+    private class FakeServer : AccountApi {
+        private class Stored(val item: ApiItem, val rev: Int)
+
+        private val items = LinkedHashMap<Pair<String, String>, Stored>()
+        private var rev = 0
+        var offline = false
+        var sessionEnded = false
+        var username = "ash"
+
+        /** Runs while a sync request is under way, after the device has collected its changes. */
+        var duringSync: suspend () -> Unit = {}
+
+        fun data(kind: String, key: String) = items[kind to key]?.item?.data
+
+        override suspend fun register(username: String, password: String) = login(username, password)
+        override suspend fun login(username: String, password: String): ApiSession {
+            this.username = username
+            return ApiSession("token", ApiUser("id-$username", username))
+        }
+
+        override suspend fun logout(token: String) = Unit
+
+        override suspend fun sync(token: String, request: SyncRequest): SyncResponse {
+            if (offline) throw IOException("no route to host")
+            if (sessionEnded) throw ApiException(401, "Please sign in.")
+            duringSync().also { duringSync = {} }
+            if (request.changes.isNotEmpty()) rev++
+            for (change in request.changes) {
+                // Postgres does not keep the order of object keys, so neither does this.
+                val data = (change.data as? JsonObject)?.let { JsonObject(it.entries.reversed().associate { e -> e.key to e.value }) }
+                items[change.kind to change.key] = Stored(change.copy(data = data), rev)
+            }
+            val pushed = request.changes.map { it.kind to it.key }.toSet()
+            val news = items.filter { (key, stored) ->
+                stored.rev > request.since && key !in pushed && (request.since > 0 || stored.item.data != null)
+            }
+            return SyncResponse(rev, news.values.map { it.item })
+        }
+    }
+
+    private inner class Device {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val db = Room.inMemoryDatabaseBuilder(context, TcgDatabase::class.java).allowMainThreadQueries().build()
+            .also { databases += it }
+        val dao = db.tcgDao()
+        val repository = TcgRepository(dao, ApiClient("http://127.0.0.1:9"))
+        val sync = SyncManager(
+            db, repository, server,
+            context.getSharedPreferences("account${databases.size}", Context.MODE_PRIVATE).also { it.edit().clear().commit() },
+            CoroutineScope(Dispatchers.Unconfined)
+        )
+
+        suspend fun addCatalog() {
+            dao.insertSetsIgnore(listOf(TcgSetEntity("mtg:dmu", TcgGame.MTG, "DMU", "Dominaria United", "2022-09-09", 2, "expansion", cardsLoaded = true)))
+            dao.upsertCards(listOf(card("mtg:dmu:1"), card("mtg:dmu:2")))
+            dao.insertPreconsIgnore(listOf(PreconDeckEntity("precon:1", TcgGame.MTG, "Deck", "Commander", 2022, "DMU", "")))
+        }
+
+        suspend fun own(cardId: String, quantity: Int) = dao.setCardQuantity(cardId, quantity)
+        suspend fun owned(cardId: String) = dao.getCollectionEntry(cardId)?.quantity
+        suspend fun signInAndSync(username: String = "ash") {
+            sync.signIn(username, "password").getOrThrow()
+            sync.syncNow().getOrThrow()
+        }
+    }
+
+    private val databases = mutableListOf<TcgDatabase>()
+    private val server = FakeServer()
+
+    private fun card(id: String) =
+        TcgCardEntity(id, id.substringBeforeLast(':'), TcgGame.MTG, "Card $id", "1", "Common", "Creature", "", "", null)
+
+    @After
+    fun closeDatabases() = databases.forEach { it.close() }
+
+    @Test
+    fun everythingTheUserHasReachesAnotherDevice() = runBlocking {
+        val phone = Device().apply { addCatalog() }
+        phone.own("mtg:dmu:1", 3)
+        phone.dao.upsertListEntry(CardListEntryEntity("sol ring", CardListType.WANT, true, null, "Sol Ring", TcgGame.MTG, 2))
+        phone.db.syncDao().setSetFavorite("mtg:dmu", true)
+        phone.db.syncDao().setCardFavorite("mtg:dmu:2", true)
+        phone.db.syncDao().setPreconFavorite("precon:1", true)
+        phone.db.syncDao().setPreconOwnedCount("precon:1", 2)
+        phone.repository.createAndAddCustomPrecon("My Deck", TcgGame.YUGIOH, "Casual", 2020, "3 Kuriboh\n1 Dark Magician", true)
+        phone.signInAndSync()
+
+        val tablet = Device().apply { addCatalog() }
+        tablet.signInAndSync()
+
+        assertEquals(phone.db.syncDao().getCollection(), tablet.db.syncDao().getCollection())
+        assertEquals(phone.db.syncDao().getListEntries(), tablet.db.syncDao().getListEntries())
+        assertEquals(listOf("mtg:dmu"), tablet.db.syncDao().getFavoriteSets())
+        assertEquals(listOf("mtg:dmu:2"), tablet.db.syncDao().getFavoriteCards())
+        assertEquals(listOf("precon:1"), tablet.db.syncDao().getFavoritePrecons())
+        val decks = phone.db.syncDao().getOwnedPrecons().sortedBy { it.id }
+        assertEquals(2, decks.size)
+        assertEquals(decks, tablet.db.syncDao().getOwnedPrecons().sortedBy { it.id })
+        val custom = decks.single { it.isCustom }
+        assertEquals(phone.dao.getPreconCards(custom.id), tablet.dao.getPreconCards(custom.id))
+        assertEquals(phone.repository.readCustomPrecon(custom), tablet.repository.readCustomPrecon(custom))
+    }
+
+    @Test
+    fun changesAndRemovalsTravelBothWays() = runBlocking {
+        val phone = Device().apply { addCatalog(); own("mtg:dmu:1", 1); own("mtg:dmu:2", 1); signInAndSync() }
+        val tablet = Device().apply { addCatalog(); signInAndSync() }
+
+        tablet.own("mtg:dmu:1", 0)
+        tablet.own("mtg:dmu:2", 5)
+        tablet.sync.syncNow().getOrThrow()
+        phone.sync.syncNow().getOrThrow()
+
+        assertNull(phone.owned("mtg:dmu:1"))
+        assertEquals(5, phone.owned("mtg:dmu:2"))
+    }
+
+    @Test
+    fun joiningAnAccountMergesWithoutLosingCards() = runBlocking {
+        Device().apply { addCatalog(); own("mtg:dmu:1", 4); own("mtg:dmu:2", 1); signInAndSync() }
+        val tablet = Device().apply { addCatalog(); own("mtg:dmu:1", 2); own("mtg:dmu:2", 3); own("mtg:dmu:3", 1) }
+        tablet.signInAndSync()
+
+        assertEquals(listOf(4, 3, 1), listOf("mtg:dmu:1", "mtg:dmu:2", "mtg:dmu:3").map { tablet.owned(it) })
+        assertTrue(server.data("collection", "mtg:dmu:2").toString().contains("\"quantity\":3"))
+        assertTrue(server.data("collection", "mtg:dmu:3").toString().contains("\"quantity\":1"))
+    }
+
+    @Test
+    fun anEditMadeDuringASyncIsKeptAndUploadedNext() = runBlocking {
+        val phone = Device().apply { addCatalog(); own("mtg:dmu:1", 1); signInAndSync() }
+        val tablet = Device().apply { addCatalog(); signInAndSync() }
+        tablet.own("mtg:dmu:1", 2)
+        tablet.sync.syncNow().getOrThrow()
+
+        server.duringSync = { phone.own("mtg:dmu:1", 7) }
+        phone.sync.syncNow().getOrThrow()
+        assertEquals(7, phone.owned("mtg:dmu:1"))
+        phone.sync.syncNow().getOrThrow()
+        tablet.sync.syncNow().getOrThrow()
+        assertEquals(7, tablet.owned("mtg:dmu:1"))
+    }
+
+    @Test
+    fun marksWaitForTheirCatalogRowsAndAreNeverTakenForRemovals() = runBlocking {
+        Device().apply {
+            addCatalog()
+            db.syncDao().setSetFavorite("mtg:dmu", true)
+            db.syncDao().setCardFavorite("mtg:dmu:1", true)
+            db.syncDao().setPreconOwnedCount("precon:1", 1)
+            signInAndSync()
+        }
+        val tablet = Device() // its catalog has not been downloaded yet
+        tablet.signInAndSync()
+        tablet.sync.syncNow().getOrThrow()
+        assertEquals("{}", server.data("fav_set", "mtg:dmu").toString())
+
+        tablet.addCatalog()
+        tablet.sync.syncNow().getOrThrow()
+        assertEquals(listOf("mtg:dmu"), tablet.db.syncDao().getFavoriteSets())
+        assertEquals(listOf("mtg:dmu:1"), tablet.db.syncDao().getFavoriteCards())
+        assertEquals(1, tablet.dao.getPreconById("precon:1")?.ownedCount)
+
+        // A catalog clean-up dropping the row must not remove the mark from the account either.
+        tablet.db.syncDao().deleteSet("mtg:dmu")
+        tablet.sync.syncNow().getOrThrow()
+        assertEquals("{}", server.data("fav_set", "mtg:dmu").toString())
+    }
+
+    @Test
+    fun signingOutOfflineKeepsTheCollectionUnlessDiscarded() = runBlocking {
+        val phone = Device().apply { addCatalog(); signInAndSync(); own("mtg:dmu:1", 1) }
+        server.offline = true
+        assertTrue(phone.sync.signOut().isFailure)
+        assertEquals(1, phone.owned("mtg:dmu:1"))
+
+        assertTrue(phone.sync.signOut(discardUnsaved = true).isSuccess)
+        assertNull(phone.owned("mtg:dmu:1"))
+        assertEquals(AccountState.SignedOut, phone.sync.account.value)
+    }
+
+    @Test
+    fun anEndedSessionKeepsTheCollectionForItsOwner() = runBlocking {
+        val phone = Device().apply { addCatalog(); signInAndSync(); own("mtg:dmu:1", 1) }
+        server.sessionEnded = true
+        assertTrue(phone.sync.syncNow().isFailure)
+        assertEquals(AccountState.SignInAgain("ash"), phone.sync.account.value)
+        assertTrue(phone.sync.signOut().isFailure)
+        assertEquals(1, phone.owned("mtg:dmu:1"))
+
+        server.sessionEnded = false
+        assertTrue(phone.sync.signIn("misty", "password").isFailure)
+        phone.signInAndSync("ash")
+        assertTrue(server.data("collection", "mtg:dmu:1").toString().contains("\"quantity\":1"))
+    }
+
+    @Test
+    fun aLargeCollectionIsUploadedInFull() = runBlocking {
+        val phone = Device()
+        for (i in 1..4_500) phone.dao.upsertCollectionEntry(CollectionEntryEntity("mtg:big:$i", 1, 0, i.toLong()))
+        phone.signInAndSync()
+        assertEquals("1", server.data("collection", "mtg:big:4500").toString().substringAfter("\"quantity\":").take(1))
+        val tablet = Device().apply { signInAndSync() }
+        assertEquals(4_500, tablet.db.syncDao().getCollection().size)
+    }
+}

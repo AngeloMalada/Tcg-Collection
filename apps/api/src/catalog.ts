@@ -110,6 +110,8 @@ async function saveSets(rows: upstream.NewSet[]) {
           officialCount: sql`excluded.official_count`,
           setType: sql`excluded.set_type`,
           iconUrl: sql`coalesce(excluded.icon_url, ${sets.iconUrl})`,
+          // Yu-Gi-Oh! cards are looked up by set name, so a renamed set has to be downloaded again.
+          loadedOfficialCount: sql`case when ${sets.name} = excluded.name then ${sets.loadedOfficialCount} end`,
         },
       })
   }

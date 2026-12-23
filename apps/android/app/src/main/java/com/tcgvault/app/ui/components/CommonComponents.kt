@@ -619,7 +619,7 @@ fun CardDetailBottomSheet(
                             color = TextPrimary
                         )
                         Text(
-                            text = if (item.isCollected) "Stored locally" else "Not in collection",
+                            text = if (item.isCollected) "In collection" else "Not in collection",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (item.isCollected) VaultEmerald else TextMuted
                         )

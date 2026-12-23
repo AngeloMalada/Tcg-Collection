@@ -6,12 +6,27 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.tcgvault.app.data.local.TcgDatabase
 import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.remote.ApiClient
 import com.tcgvault.app.data.repository.TcgRepository
+import com.tcgvault.app.data.sync.SyncManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 
 class TcgVaultApp : Application(), ImageLoaderFactory {
+    private val api by lazy { ApiClient() }
     val database: TcgDatabase by lazy { TcgDatabase.getInstance(this) }
-    val repository: TcgRepository by lazy { TcgRepository(database.tcgDao()) }
+    val repository: TcgRepository by lazy { TcgRepository(database.tcgDao(), api) }
+    val syncManager: SyncManager by lazy {
+        SyncManager(
+            database = database,
+            repository = repository,
+            api = api,
+            prefs = getSharedPreferences("account", Context.MODE_PRIVATE),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        )
+    }
 
     private val prefs by lazy { getSharedPreferences("tcg_vault_prefs", Context.MODE_PRIVATE) }
 
@@ -34,6 +49,13 @@ class TcgVaultApp : Application(), ImageLoaderFactory {
 
     fun saveUniqueCardsOnly(enabled: Boolean) {
         prefs.edit().putBoolean("unique_cards_only", enabled).apply()
+    }
+
+    /** Whether the invitation to create an account still has to be shown, once per installation. */
+    fun takeAccountInvitation(): Boolean {
+        val show = !prefs.getBoolean("account_invitation_shown", false)
+        prefs.edit().putBoolean("account_invitation_shown", true).apply()
+        return show
     }
 
     override fun newImageLoader(): ImageLoader {

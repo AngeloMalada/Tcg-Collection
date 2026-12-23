@@ -221,17 +221,19 @@ export function parseYugiohSets(data: Json[]): { sets: NewSet[]; precons: NewPre
     const preconType = yugiohPreconType(name)
     const setType =
       preconType ?? (/speed duel/i.test(name) ? 'Speed Duel' : /tin/i.test(name) ? 'Tin' : 'Booster Set')
-    // Some products share a code. As in the app, the last one listed names the set.
-    sets.set(id, {
-      id,
-      game: 'YUGIOH',
-      code,
-      name,
-      releaseDate: s.tcg_date,
-      officialCount: Math.max(s.num_of_cards, sets.get(id)?.officialCount ?? 0),
-      setType,
-      iconUrl: null,
-    })
+    // Reprints and promos can share a code with the original set. The biggest product is the set.
+    if (s.num_of_cards > (sets.get(id)?.officialCount ?? 0)) {
+      sets.set(id, {
+        id,
+        game: 'YUGIOH',
+        code,
+        name,
+        releaseDate: s.tcg_date,
+        officialCount: s.num_of_cards,
+        setType,
+        iconUrl: null,
+      })
+    }
     if (preconType && !precons.has(code)) {
       precons.set(code, {
         id: `precon:ygo:set:${code}`,

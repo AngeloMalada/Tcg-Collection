@@ -27,6 +27,8 @@ const upstream: Record<string, unknown> = {
   },
   'cardsets.php': [
     { set_name: 'Structure Deck: Blue-Eyes', set_code: 'SDBE', num_of_cards: 1, tcg_date: '2014-10-17' },
+    { set_name: 'Legend of Blue Eyes', set_code: 'LOB', num_of_cards: 355, tcg_date: '2002-03-08' },
+    { set_name: 'Legend of Blue Eyes (25th Anniversary Edition)', set_code: 'LOB', num_of_cards: 14, tcg_date: '2023-04-20' },
     { set_name: 'Duelist&apos;s Pack', set_code: 'DP', num_of_cards: 1, tcg_date: '2010-01-01' },
   ],
   'cardinfo.php?cardset=Structure': {
@@ -145,6 +147,7 @@ test('catalog: released paper sets only, cards downloaded once', async () => {
     ['mtg:fdn', 'Foundations', 'Core Sets'],
     ['ygo:SDBE', 'Structure Deck: Blue-Eyes', 'Structure & Starter Decks'],
     ['ygo:DP', "Duelist's Pack", 'Booster Sets'],
+    ['ygo:LOB', 'Legend of Blue Eyes', 'Booster Sets'], // not its anniversary reprint
   ])
   fetchMock.mockClear()
   const get = () => client.v1.catalog.sets[':id'].cards.$get({ param: { id: 'ygo:SDBE' } })
