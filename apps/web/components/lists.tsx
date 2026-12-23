@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useDeferredValue, useEffect, useState } from 'react'
 import { changeList } from '@/lib/actions'
+import { STAY } from '@/lib/android'
 import { GAMES, type GameSlug } from '@/lib/games'
 import { search } from '@/lib/search'
 import { encodeLink, formatText, readList, type SharedLine, toHash } from '@/lib/shared-list'
@@ -198,7 +199,7 @@ function OpenFriendsList({ onClose }: { onClose: () => void }) {
         className="grid gap-3"
         onSubmit={async (e) => {
           e.preventDefault()
-          router.push(`/list#${await toHash(text)}`)
+          router.push(`/list#${await toHash(text)}${STAY}`)
         }}
       >
         <p className="text-sm text-dim">
@@ -209,7 +210,7 @@ function OpenFriendsList({ onClose }: { onClose: () => void }) {
           <textarea
             className="field h-32 py-2"
             autoFocus
-            placeholder={'https://…/list/#r=…\nor 2x Lightning Bolt'}
+            placeholder={'https://…/list#r=…\nor 2x Lightning Bolt'}
             value={text}
             onChange={(e) => setText(e.target.value)}
           />

@@ -102,13 +102,13 @@ export function parseLine(raw: string): SharedLine | null {
 
 // --- Links ---
 
-const WEB_BASE = 'https://angelomalada.github.io/Tcg-Collection/list/#'
+const WEB_BASE = 'https://tcg-collection-web.vercel.app/list#'
 const LINK = /(?:tcgvault:\/\/list\/?\?|\/list\/?#)([dzr])=([A-Za-z0-9_.~=-]+)/i
 
 /** A decoded list is at most this large; guards against a hostile link inflating to gigabytes. */
 const MAX_DECODED = 512 * 1024
 
-/** A link that opens the list in either app, or on a web page for people who have neither. */
+/** A link that opens the list in the Android app when it is installed, or else in this app. */
 export async function encodeLink(listType: ListType, game: Game, lines: SharedLine[]): Promise<string> {
   const text = encodeCompact(listType, game, lines)
   const compressed = `z=${await deflate(text)}`

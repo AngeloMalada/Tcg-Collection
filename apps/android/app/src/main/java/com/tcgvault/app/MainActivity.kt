@@ -112,7 +112,7 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 
 class MainActivity : ComponentActivity() {
-    /** A friend's list that arrived as a tcgvault:// link or shared text, waiting to be opened. */
+    /** A friend's list that arrived as a link or shared text, waiting to be opened. */
     private val sharedListText: MutableState<String?> = mutableStateOf(null)
 
     override fun onStart() {
@@ -160,7 +160,7 @@ class MainActivity : ComponentActivity() {
         intent.sharedText()?.let { sharedListText.value = it }
     }
 
-    /** A tcgvault://list link that was tapped, or text shared into the app from another one. */
+    /** A shared list's link that was tapped, or text shared into the app from another one. */
     private fun Intent?.sharedText(): String? {
         val intent = this ?: return null
         return when (intent.action) {

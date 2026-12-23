@@ -21,23 +21,25 @@ const FILTERS = {
 const SORT_KEYS = Object.keys(SORTS) as Sort[]
 
 /** The title bar of a screen opened from another one. */
-export function BackBar(props: { href: string; title: string; subtitle?: React.ReactNode }) {
+export function BackBar(props: { href?: string; title: string; subtitle?: React.ReactNode }) {
   const router = useRouter()
   return (
     <div className="flex items-center gap-1 py-1.5">
-      <Link
-        href={props.href}
-        aria-label="Back"
-        className="-ml-2.5 flex size-11 shrink-0 items-center justify-center"
-        onClick={(e) => {
-          // Going back, unlike following the link, returns to the same place on the page.
-          if (window.history.length <= 1 || e.metaKey || e.ctrlKey) return
-          e.preventDefault()
-          router.back()
-        }}
-      >
-        <Icon name="back" className="size-6" />
-      </Link>
+      {props.href && (
+        <Link
+          href={props.href}
+          aria-label="Back"
+          className="-ml-2.5 flex size-11 shrink-0 items-center justify-center"
+          onClick={(e) => {
+            // Going back, unlike following the link, returns to the same place on the page.
+            if (window.history.length <= 1 || e.metaKey || e.ctrlKey) return
+            e.preventDefault()
+            router.back()
+          }}
+        >
+          <Icon name="back" className="size-6" />
+        </Link>
+      )}
       <div className="min-w-0">
         <h1 className="truncate text-lg font-semibold">{props.title}</h1>
         {props.subtitle}
@@ -46,7 +48,12 @@ export function BackBar(props: { href: string; title: string; subtitle?: React.R
   )
 }
 
-export function SetCards(props: { set: OwnedSet | Omit<OwnedSet, 'collected' | 'favorite'>; cards: OwnedCard[]; unique: boolean; back: string }) {
+export function SetCards(props: {
+  set: OwnedSet | Omit<OwnedSet, 'collected' | 'favorite'>
+  cards: OwnedCard[]
+  unique: boolean
+  back: string
+}) {
   const { set } = props
   const [query, setQuery] = useState('')
   const [ownership, setOwnership] = useState<keyof typeof FILTERS>('all')

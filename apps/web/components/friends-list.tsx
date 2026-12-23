@@ -1,27 +1,45 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { compareList } from '@/lib/actions'
+import { androidAppLink, STAY } from '@/lib/android'
 import { GAMES, type GameSlug, slugOf } from '@/lib/games'
 import { decodeLink, type SharedLine, type SharedList } from '@/lib/shared-list'
 import type { ComparedLine, ListType } from '@/lib/types'
 import { CardRow, rowGrid } from './card-row'
 import { CardSheet } from './card-sheet'
-import { FoilBadge, LIST_TYPES, LISTS, Spinner } from './controls'
+import { actionButton, FoilBadge, LIST_TYPES, LISTS, Spinner } from './controls'
 import { BackBar } from './set-cards'
 import { Reload } from './use-change'
 
 type Entry = ComparedLine & Pick<SharedLine, 'quantity' | 'foil'>
 
-/** A friend's list, read from the address after the #, with the cards that make a trade possible first. */
+const APP_DOWNLOAD = 'https://github.com/AngeloMalada/Tcg-Collection/releases/latest'
+
+/**
+ * A friend's list, read from the address after the #, with the cards that make a trade possible
+ * first. Shows just the list to people without an account.
+ */
 export function FriendsList({ lastGame }: { lastGame: GameSlug }) {
   const [list, setList] = useState<SharedList | null>()
   const [entries, setEntries] = useState<Entry[] | null>()
+  const [signedIn, setSignedIn] = useState(true)
+  const [hash, setHash] = useState('')
+  const [appLink, setAppLink] = useState<string | null>(null)
   const [openIndex, setOpenIndex] = useState<number>()
   const [answer, setAnswer] = useState<ListType>()
 
   useEffect(() => {
-    const read = () => decodeLink(`tcgvault://list?${location.hash.slice(1)}`).then(setList)
+    const read = () => {
+      const { hash, href } = location
+      setHash(hash)
+      setAppLink(androidAppLink(hash, APP_DOWNLOAD))
+      decodeLink(`tcgvault://list?${hash.slice(1)}`).then(setList)
+      // Someone with the Android app expects a friend's link to open there.
+      const app = hash.includes(STAY) ? null : androidAppLink(hash, href + STAY)
+      if (app) location.replace(app)
+    }
     read()
     window.addEventListener('hashchange', read)
     return () => window.removeEventListener('hashchange', read)
@@ -32,7 +50,8 @@ export function FriendsList({ lastGame }: { lastGame: GameSlug }) {
   const compare = useCallback(async () => {
     if (!list) return
     const compared = await compareList(game, list.lines)
-    setEntries(compared.map((c, i) => ({ ...c, quantity: list.lines[i]!.quantity, foil: list.lines[i]!.foil })))
+    setSignedIn(compared.signedIn)
+    setEntries(compared.entries.map((c, i) => ({ ...c, quantity: list.lines[i]!.quantity, foil: list.lines[i]!.foil })))
   }, [list, game])
   useEffect(() => {
     compare().catch(() => setEntries(null))
@@ -60,7 +79,7 @@ export function FriendsList({ lastGame }: { lastGame: GameSlug }) {
       <header className="sticky top-0 z-10 border-b border-border bg-bg">
         <div className="page">
           <BackBar
-            href={`/${slug}/lists`}
+            href={signedIn ? `/${slug}/lists` : undefined}
             title={list ? `Friend’s ${LISTS[theirs].name.toLowerCase()}` : 'Shared list'}
             subtitle={
               list && (
@@ -90,30 +109,50 @@ export function FriendsList({ lastGame }: { lastGame: GameSlug }) {
                 <p className="mb-2 text-sm text-muted">Is this their want list or their trade list?</p>
                 <div role="group" aria-label="Their list" className="flex gap-2">
                   {LIST_TYPES.map((type) => (
-                    <button key={type} type="button" className="pill" aria-pressed={type === theirs} onClick={() => setAnswer(type)}>
+                    <button
+                      key={type}
+                      type="button"
+                      className="pill"
+                      aria-pressed={type === theirs}
+                      onClick={() => setAnswer(type)}
+                    >
                       {LISTS[type].name}
                     </button>
                   ))}
                 </div>
               </div>
             )}
-            <div
-              className="panel px-3.5 py-3"
-              style={matches > 0 ? { borderColor: `color-mix(in srgb, ${accent} 60%, transparent)` } : undefined}
-            >
-              <p className="text-sm font-semibold" style={matches > 0 ? { color: accent } : undefined}>
-                {matches > 0
-                  ? `${matches} card${matches === 1 ? '' : 's'} you${theirs === 'TRADE' ? ' want' : '’re trading'}`
-                  : theirs === 'TRADE'
-                    ? 'None of their cards are on your want list'
-                    : 'None of their wants are on your trade list'}
+            {appLink && (
+              <a href={appLink} className={`mb-3 ${actionButton()}`}>
+                Open in the Android app
+              </a>
+            )}
+            {signedIn ? (
+              <div
+                className="panel px-3.5 py-3"
+                style={matches > 0 ? { borderColor: `color-mix(in srgb, ${accent} 60%, transparent)` } : undefined}
+              >
+                <p className="text-sm font-semibold" style={matches > 0 ? { color: accent } : undefined}>
+                  {matches > 0
+                    ? `${matches} card${matches === 1 ? '' : 's'} you${theirs === 'TRADE' ? ' want' : '’re trading'}`
+                    : theirs === 'TRADE'
+                      ? 'None of their cards are on your want list'
+                      : 'None of their wants are on your trade list'}
+                </p>
+                <p className="text-sm text-dim">
+                  {offers > 0
+                    ? `You also own ${offers} more they’re looking for.`
+                    : `Cards on your ${LISTS[mine].name.toLowerCase()} are shown first.`}
+                </p>
+              </div>
+            ) : (
+              <p className="panel px-3.5 py-3 text-sm text-dim">
+                <Link href={`/login${hash}`} className="font-semibold text-ink underline underline-offset-4">
+                  Sign in
+                </Link>{' '}
+                to see which of these cards you {theirs === 'TRADE' ? 'want' : 'can offer'}.
               </p>
-              <p className="text-sm text-dim">
-                {offers > 0
-                  ? `You also own ${offers} more they’re looking for.`
-                  : `Cards on your ${LISTS[mine].name.toLowerCase()} are shown first.`}
-              </p>
-            </div>
+            )}
             <Reload value={compare}>
               <ul className={rowGrid}>
                 {sorted.map((entry, i) => (
@@ -121,7 +160,7 @@ export function FriendsList({ lastGame }: { lastGame: GameSlug }) {
                     key={i}
                     game={game}
                     name={entry.name}
-                    imageUrl={entry.card?.imageUrl}
+                    imageUrl={entry.imageUrl}
                     onOpen={entry.card ? () => setOpenIndex(i) : undefined}
                     accent={listed(entry) > 0 ? accent : undefined}
                     details={
@@ -134,7 +173,7 @@ export function FriendsList({ lastGame }: { lastGame: GameSlug }) {
                           </span>
                           {entry.foil && <FoilBadge game={game} />}
                         </p>
-                        <Status entry={entry} theirs={theirs} listed={listed(entry)} />
+                        {signedIn && <Status entry={entry} theirs={theirs} listed={listed(entry)} />}
                       </>
                     }
                   >
@@ -154,7 +193,10 @@ export function FriendsList({ lastGame }: { lastGame: GameSlug }) {
 function Status({ entry, theirs, listed }: { entry: Entry; theirs: ListType; listed: number }) {
   const [text, color] =
     listed > 0
-      ? [`On your ${theirs === 'TRADE' ? 'want' : 'trade'} list (${listed})`, theirs === 'TRADE' ? 'text-gold' : 'text-emerald']
+      ? [
+          `On your ${theirs === 'TRADE' ? 'want' : 'trade'} list (${listed})`,
+          theirs === 'TRADE' ? 'text-gold' : 'text-emerald',
+        ]
       : entry.owned > 0
         ? [`You own ${entry.owned}`, theirs === 'WANT' ? 'text-gold' : 'text-muted']
         : theirs === 'TRADE'

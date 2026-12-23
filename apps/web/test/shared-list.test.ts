@@ -57,7 +57,7 @@ test('links are short and round-trip printings, any version and holo', async () 
     card(1, 'Pot of Greed', 'LOB', 'LOB-EN119', true),
     card(3, 'Maxx "C"'),
   ])
-  expect(link).toMatch(/^https:\/\/angelomalada\.github\.io\/Tcg-Collection\/list\/#z=/)
+  expect(link).toMatch(/^https:\/\/tcg-collection-web\.vercel\.app\/list#z=/)
   expect(link.length).toBeLessThan(120)
   expect(await decodeLink(`Here's my list: ${link} — have a look!`)).toEqual({
     listType: 'WANT',
@@ -68,7 +68,7 @@ test('links are short and round-trip printings, any version and holo', async () 
 
 test('links use the plain form when they can', async () => {
   const link = await encodeLink('TRADE', 'MTG', [card(4, 'Lightning Bolt', 'M10', '146'), card(1, 'Sol Ring', 'C21', '263', true)])
-  expect(link).toBe('https://angelomalada.github.io/Tcg-Collection/list/#r=TM_4.M10.146_1~.C21.263')
+  expect(link).toBe('https://tcg-collection-web.vercel.app/list#r=TM_4.M10.146_1~.C21.263')
   const lines = [card(4, '', 'M10', '146'), card(1, '', 'C21', '263', true)]
   expect((await decodeLink(link))?.lines).toEqual(lines)
   expect((await decodeLink('tcgvault://list?r=TM_4.M10.146_1~.C21.263.'))?.lines).toEqual(lines)

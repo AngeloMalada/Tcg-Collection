@@ -303,6 +303,18 @@ test("a friend's list is resolved and compared with the user's own cards", async
   ])
 })
 
+test('a shared list can be read without an account', async () => {
+  await client.v1.catalog.sets.$get({ query: {} })
+  const lines = [
+    { name: '', setCode: 'fdn', collectorNumber: '7' },
+    { name: 'Dog', setCode: null, collectorNumber: null },
+    { name: '', setCode: 'XXX', collectorNumber: '1' },
+  ]
+  const { entries } = await ok(await client.v1.catalog['shared-list'].$post({ json: { game: 'MTG', lines } }))
+  expect(entries.map((e) => e.name)).toEqual(['Cat', 'Dog', 'XXX #1'])
+  expect(entries[0]).not.toHaveProperty('owned')
+})
+
 test('unique mode counts all printings of a card in a set as one', async () => {
   const yugi = await register()
   await client.v1.catalog.sets.$get({ query: {} })
