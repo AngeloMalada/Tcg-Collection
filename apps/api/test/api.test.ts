@@ -164,6 +164,21 @@ test('catalog: released paper sets only, cards downloaded once', async () => {
   ])
 })
 
+test('a set renamed by the daily refresh is downloaded again', async () => {
+  await client.v1.catalog.sets.$get({ query: {} })
+  const get = async () => ok(await client.v1.catalog.sets[':id'].cards.$get({ param: { id: 'ygo:SDBE' } }))
+  await get()
+  await db.execute(sql`update sets set name = 'Old Name' where id = 'ygo:SDBE'`)
+  const refresh = () => app.request('/cron/refresh-catalog', { headers: { Authorization: 'Bearer cron-secret' } })
+  const downloads = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('cardset=')).length
+  expect((await refresh()).status).toBe(200)
+  expect((await get()).set.name).toBe('Structure Deck: Blue-Eyes')
+  expect(downloads()).toBe(2)
+  await refresh() // nothing changed, so nothing to download
+  await get()
+  expect(downloads()).toBe(2)
+})
+
 test('web edits reach the phone, and simultaneous taps all count', async () => {
   const yugi = await register()
   await client.v1.catalog.sets.$get({ query: {} })
