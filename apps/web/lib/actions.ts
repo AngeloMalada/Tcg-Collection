@@ -5,6 +5,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { publicApi, read, SESSION_COOKIE, userApi } from './api'
 import type { Game } from './games'
+import type { SharedLine } from './shared-list'
 import type { ListType } from './types'
 
 /*
@@ -51,7 +52,9 @@ export async function authenticate(mode: 'login' | 'register', _: AuthState, for
     console.error(err)
     return { error: UNREACHABLE, username }
   }
-  redirect('/')
+  // Someone who opened a friend's list and had to sign in first gets back to it.
+  const hash = String(form.get('hash') ?? '')
+  redirect(/^#[drz]=[\w.~=-]+$/.test(hash) ? `/list${hash}` : '/')
 }
 
 export async function signOut() {
@@ -84,10 +87,33 @@ export async function changeList(entry: {
   return send((await userApi()).me.lists.$post({ json: entry }))
 }
 
+export async function createPrecon(precon: {
+  game: Game
+  name: string
+  category: string
+  releaseYear: number
+  decklist: string
+  addToCollection: boolean
+}) {
+  return send((await userApi()).me.precons.$post({ json: precon }))
+}
+
+// --- Lookups for things that open on top of a page ---
+
 export async function searchNames(game: Game, q: string) {
   return (await read(publicApi.catalog.search.$get({ query: { game, q } }))).names
 }
 
 export async function findPrintings(game: Game, name: string) {
-  return (await read(publicApi.catalog.printings.$get({ query: { game, name } }))).printings
+  return (await read((await userApi()).me.printings.$get({ query: { game, name } }))).printings
+}
+
+export async function openDeck(id: string) {
+  return read((await userApi()).me.precons[':id'].cards.$get({ param: { id } }))
+}
+
+/** A friend's list next to what the user wants, trades and owns. */
+export async function compareList(game: Game, lines: SharedLine[]) {
+  const json = { game, lines: lines.map(({ name, setCode, collectorNumber }) => ({ name, setCode, collectorNumber })) }
+  return (await read((await userApi()).me['shared-list'].$post({ json }))).entries
 }

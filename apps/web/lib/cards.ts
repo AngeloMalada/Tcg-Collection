@@ -1,0 +1,76 @@
+import type { Game } from './games'
+import type { OwnedCard } from './types'
+
+/** A card as shown; [versions] when it stands for several printings ("Unique cards only"). */
+export type ShownCard = OwnedCard & { versions?: OwnedCard[] }
+
+const collator = new Intl.Collator('en', { sensitivity: 'base' })
+const naturalNumber = (card: OwnedCard) => Number(/\d+/.exec(card.collectorNumber)?.[0] ?? Infinity)
+const compare = <T extends string | number>(a: T, b: T) => (a < b ? -1 : a > b ? 1 : 0)
+
+const byNumber = (a: OwnedCard, b: OwnedCard) =>
+  compare(naturalNumber(a), naturalNumber(b)) || compare(a.collectorNumber, b.collectorNumber) || compare(a.id, b.id)
+
+/**
+ * Condenses every printing of a card within a set into one entry showing the base printing (the
+ * lowest number) and the owned copies of all of them.
+ */
+export function condense(cards: OwnedCard[]): ShownCard[] {
+  return [...Map.groupBy(cards, (card) => `${card.setId}|${card.name}`).values()].map((versions) => {
+    if (versions.length === 1) return versions[0]!
+    const base = versions.toSorted(byNumber)[0]!
+    return { ...base, quantity: versions.reduce((sum, v) => sum + v.quantity, 0), versions }
+  })
+}
+
+/** Which printing to take a copy from: the one shown if it is owned, else the highest-numbered owned one. */
+export function idToRemove(card: ShownCard): string {
+  const owned = card.versions?.filter((v) => v.quantity > 0) ?? []
+  return (owned.find((v) => v.id === card.id) ?? owned.toSorted(byNumber).at(-1) ?? card).id
+}
+
+function rarityRank(rarity: string): number {
+  const has = (...words: string[]) => words.some((w) => rarity.toLowerCase().includes(w))
+  if (has('quarter century', 'starlight', 'ghost')) return 7
+  if (has('mythic', 'secret', 'collector', 'ultimate')) return 6
+  if (has('special', 'bonus', 'timeshifted', 'ultra')) return 5
+  if (has('super')) return 4
+  if (has('uncommon')) return 2
+  return has('rare') ? 3 : 1
+}
+
+export const SORTS = {
+  number: { label: 'Collector #', short: '#', compare: byNumber },
+  name: { label: 'Name (A–Z)', short: 'A–Z', compare: (a, b) => collator.compare(a.name, b.name) },
+  nameDesc: { label: 'Name (Z–A)', short: 'Z–A', compare: (a, b) => collator.compare(b.name, a.name) },
+  rarity: {
+    label: 'Rarity (High → Low)',
+    short: 'Rarity',
+    compare: (a, b) => rarityRank(b.rarity) - rarityRank(a.rarity) || byNumber(a, b),
+  },
+  owned: { label: 'Owned (Most First)', short: 'Owned', compare: (a, b) => b.quantity - a.quantity || byNumber(a, b) },
+} satisfies Record<string, { label: string; short: string; compare: (a: OwnedCard, b: OwnedCard) => number }>
+export type Sort = keyof typeof SORTS
+
+/** Favourites always come first. */
+export const sortCards = (cards: ShownCard[], sort: Sort) =>
+  cards.toSorted((a, b) => Number(b.favorite) - Number(a.favorite) || SORTS[sort].compare(a, b))
+
+/** The Android app's rarity colours; light mode has deeper shades that stay readable on white. */
+export function rarityColor(game: Game, rarity: string): string {
+  const has = (...words: string[]) => words.some((w) => rarity.toLowerCase().includes(w))
+  const [light, dark] =
+    game === 'MTG'
+      ? has('mythic') ? ['#dc4a12', '#f06428']
+        : has('uncommon') ? ['#5b7a94', '#a8c2d8']
+        : has('rare') ? ['#b7791f', '#e5b94c']
+        : has('special', 'bonus', 'timeshifted') ? ['#8b5cf6', '#b884ff']
+        : ['#71717a', '#d4d4d8']
+      : has('quarter century', 'starlight', 'ghost') ? ['#0891b2', '#7ce8ff']
+        : has('secret', 'collector', 'ultimate') ? ['#9333ea', '#c084fc']
+        : has('ultra') ? ['#b7791f', '#e5b94c']
+        : has('super') ? ['#2563eb', '#93c5fd']
+        : has('rare') ? ['#52525b', '#d4d4d8']
+        : ['#71717a', '#8a8a94']
+  return `light-dark(${light}, ${dark})`
+}

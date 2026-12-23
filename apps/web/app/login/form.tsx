@@ -1,11 +1,17 @@
 'use client'
 
 import { useActionState, useState } from 'react'
+import { actionButton } from '@/components/controls'
 import { authenticate } from '@/lib/actions'
 
 export function LoginForm() {
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [state, submit, busy] = useActionState(authenticate.bind(null, mode), {})
+  // Kept by the browser when a friend's list was opened without being signed in.
+  const submitWithHash = (form: FormData) => {
+    form.set('hash', window.location.hash)
+    submit(form)
+  }
   const registering = mode === 'register'
 
   return (
@@ -16,8 +22,8 @@ export function LoginForm() {
           ? 'There is no password reset, so keep your password somewhere safe.'
           : 'Use the same account as in the Android app.'}
       </p>
-      <form action={submit} className="mt-6 grid gap-4">
-        <label className="grid gap-1.5 text-sm font-medium">
+      <form action={submitWithHash} className="mt-6 grid gap-4">
+        <label className="field-label">
           Username
           <input
             className="field"
@@ -29,7 +35,7 @@ export function LoginForm() {
             required
           />
         </label>
-        <label className="grid gap-1.5 text-sm font-medium">
+        <label className="field-label">
           Password
           <input
             className="field"
@@ -45,7 +51,7 @@ export function LoginForm() {
             {state.error}
           </p>
         )}
-        <button className="button-primary" disabled={busy}>
+        <button className={actionButton(true)} disabled={busy}>
           {busy ? 'One moment…' : registering ? 'Create account' : 'Sign in'}
         </button>
       </form>

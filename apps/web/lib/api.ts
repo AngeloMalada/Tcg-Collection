@@ -3,7 +3,8 @@ import type { AppType } from '@tcg-collection/api'
 import { hc } from 'hono/client'
 import { cookies } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
-import { GAMES, type GameSlug } from './games'
+import { GAMES, isGameSlug } from './games'
+import type { Settings } from './settings'
 
 /** The API's session token. Only this server reads it; the browser never can. */
 export const SESSION_COOKIE = 'session'
@@ -35,6 +36,10 @@ export async function read<R extends Pick<Response, 'ok' | 'status'> & { json():
 /** Resolves the `[game]` part of a URL. */
 export async function gameFrom(params: Promise<{ game: string }>) {
   const { game: slug } = await params
-  if (!Object.hasOwn(GAMES, slug)) notFound()
-  return { slug: slug as GameSlug, ...GAMES[slug as GameSlug] }
+  if (!isGameSlug(slug)) notFound()
+  return { slug, ...GAMES[slug] }
+}
+
+export async function setting<K extends keyof Settings>(name: K) {
+  return (await cookies()).get(name)?.value as Settings[K] | undefined
 }

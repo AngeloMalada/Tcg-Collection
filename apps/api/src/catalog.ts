@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm'
+import { and, asc, countDistinct, desc, eq, getTableColumns, inArray, sql, sum } from 'drizzle-orm'
 import { categoryFor, isUniversesBeyond } from './categories.js'
 import { db } from './db.js'
 import { type CardRow, cards, type Game, preconCards, type PreconRow, precons, type SetRow, sets } from './schema.js'
@@ -263,4 +263,79 @@ export async function loadMissingCards(cardIds: string[]) {
       console.error(`Could not load ${setId}:`, err)
     }
   }
+}
+
+/** Every known printing of the cards with these names. */
+export async function getCardsByName(game: Game, names: string[]): Promise<CardRow[]> {
+  if (names.length === 0) return []
+  const keys = [...new Set(names.map((n) => n.toLowerCase()))]
+  return db
+    .select()
+    .from(cards)
+    .where(and(eq(cards.game, game), sql`lower(${cards.name}) = any(${sql.param(keys)}::text[])`))
+}
+
+/** How many differently named cards each downloaded set has. */
+export async function countNames(game: Game): Promise<Map<string, number>> {
+  const rows = await db
+    .select({ id: sets.id, names: countDistinct(cards.name) })
+    .from(sets)
+    .innerJoin(cards, eq(cards.setId, sets.id))
+    .where(and(eq(sets.game, game), eq(sets.loadedOfficialCount, sets.officialCount)))
+    .groupBy(sets.id)
+  return new Map(rows.map((r) => [r.id, r.names]))
+}
+
+/** How many cards each downloaded decklist has. */
+export async function countPreconCards(): Promise<Map<string, number>> {
+  const rows = await db
+    .select({ id: preconCards.preconId, size: sum(preconCards.quantity).mapWith(Number) })
+    .from(preconCards)
+    .groupBy(preconCards.preconId)
+  return new Map(rows.map((r) => [r.id, r.size]))
+}
+
+type PrintingRef = { setCode: string | null; collectorNumber: string | null }
+
+/** Links from phones may be long; whatever is not found by then keeps its number as name. */
+const LOOKUP_MS = 45_000
+
+/** Looks up printings by set code and collector number, downloading sets we have never served. */
+export async function findByNumber(game: Game, refs: PrintingRef[]) {
+  const upper = (s: string | null) => (s ?? '').toUpperCase()
+  const codes = [...new Set(refs.map((r) => upper(r.setCode)))]
+  const found = new Map<string, CardRow>()
+  // The Android app also accepts numbers without their leading zeros.
+  const find = ({ setCode, collectorNumber }: PrintingRef) =>
+    found.get(`${upper(setCode)}|${upper(collectorNumber)}`) ??
+    found.get(`${upper(setCode)}|${upper(collectorNumber).padStart(3, '0')}`)
+  if (codes.length === 0) return find
+
+  const wanted = await db
+    .select()
+    .from(sets)
+    .where(and(eq(sets.game, game), inArray(sql`upper(${sets.code})`, codes)))
+  const numbers = [...new Set(refs.flatMap((r) => [upper(r.collectorNumber), upper(r.collectorNumber).padStart(3, '0')]))]
+  const codeOf = new Map(wanted.map((s) => [s.id, upper(s.code)]))
+  const lookUp = async (setIds: string[]) => {
+    if (setIds.length === 0) return
+    const rows = await db
+      .select()
+      .from(cards)
+      .where(
+        and(inArray(cards.setId, setIds), sql`upper(${cards.collectorNumber}) = any(${sql.param(numbers)}::text[])`),
+      )
+    for (const card of rows) found.set(`${codeOf.get(card.setId)}|${upper(card.collectorNumber)}`, card)
+  }
+  await lookUp([...codeOf.keys()])
+
+  const missing = new Set(refs.filter((r) => !find(r)).map((r) => upper(r.setCode)))
+  const downloads = wanted.filter((s) => missing.has(upper(s.code)) && !isLoaded(s))
+  const deadline = Date.now() + LOOKUP_MS
+  for (const set of downloads) {
+    if (Date.now() > deadline) break
+    await getSetWithCards(set.id).catch((err) => console.error(`Could not load ${set.id}:`, err))
+  }
+  await lookUp(downloads.map((s) => s.id))
+  return find
 }

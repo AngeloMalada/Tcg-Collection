@@ -1,0 +1,89 @@
+'use client'
+
+import { useDeferredValue, useState } from 'react'
+import { condense, type ShownCard } from '@/lib/cards'
+import type { GameSlug } from '@/lib/games'
+import { search } from '@/lib/search'
+import type { Collection as CollectionData } from '@/lib/types'
+import { CardRow, rowGrid } from './card-row'
+import { CardSheet, Rarity } from './card-sheet'
+import { EmptyMessage, FavoriteButton, SearchBar, Stepper } from './controls'
+import { useQuantity } from './use-change'
+import { useGrowing, useRemembered } from './use-remembered'
+
+export function Collection({ slug, collection, unique }: { slug: GameSlug; collection: CollectionData; unique: boolean }) {
+  const { stats, pending } = collection
+  const [query, setQuery] = useRemembered(`collection:${slug}:query`, '')
+  const [openId, setOpenId] = useState<string>()
+  const wanted = useDeferredValue(query)
+  const condensed = (cards: CollectionData['cards']): ShownCard[] => (unique ? condense(cards) : cards)
+  const found = condensed(search(collection.cards, wanted, (c) => [c.name, c.setName, c.setCode]))
+  const [visible, end] = useGrowing(found, `collection:${slug}`, wanted)
+  const open = condensed(collection.cards).find((c) => c.id === openId)
+  return (
+    <>
+      <dl className="panel mb-2.5 grid grid-cols-3 divide-x divide-border py-3 text-center font-mono">
+        {[
+          ['Total cards', stats.copies],
+          ['Unique', unique ? stats.uniqueNames : stats.unique],
+          ['Precons', stats.precons],
+        ].map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-xs text-muted uppercase">{label}</dt>
+            <dd className="mt-0.5 text-xl font-semibold">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <SearchBar value={query} onChange={setQuery} placeholder="Search collected cards or sets..." />
+      {pending > 0 && (
+        <p className="mt-3 text-sm text-muted">
+          Details of {pending} more cards from your phone are still being downloaded. Reload in a minute to see them.
+        </p>
+      )}
+      {found.length === 0 ? (
+        collection.cards.length === 0 ? (
+          <EmptyMessage title="No cards collected yet">
+            Open any set and tap a card to add it, or add a precon from the Precons category.
+          </EmptyMessage>
+        ) : (
+          <EmptyMessage title="No matching cards">Nothing in your collection matches “{wanted.trim()}”.</EmptyMessage>
+        )
+      ) : (
+        <ul className={rowGrid}>
+          {visible.map((card) => (
+            <OwnedRow key={card.id} card={card} onOpen={() => setOpenId(card.id)} />
+          ))}
+        </ul>
+      )}
+      <div ref={end} />
+      {open && <CardSheet card={open} onClose={() => setOpenId(undefined)} />}
+    </>
+  )
+}
+
+function OwnedRow({ card, onOpen }: { card: ShownCard; onOpen: () => void }) {
+  const [quantity, step] = useQuantity(card)
+  return (
+    <CardRow
+      game={card.game}
+      name={card.name}
+      imageUrl={card.imageUrl}
+      onOpen={onOpen}
+      accent={card.favorite ? 'var(--gold)' : undefined}
+      details={
+        <>
+          <p className="mono truncate">
+            {card.setCode} · #{card.collectorNumber}
+            {card.versions && ` · ${card.versions.length} versions`}
+          </p>
+          <p className="flex">
+            <Rarity card={card} />
+          </p>
+        </>
+      }
+    >
+      <FavoriteButton type="card" id={card.id} name={card.name} favorite={card.favorite} />
+      <Stepper value={quantity} of={`Copies of ${card.name}`} onStep={step} color="var(--emerald)" />
+    </CardRow>
+  )
+}

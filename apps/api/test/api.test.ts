@@ -236,11 +236,85 @@ test('lists show printings, any-version entries and cards of custom decks', asyn
   await add(null, 'dark magician')
   const { entries } = await ok(await client.v1.me.lists.$get({ query: { game: 'YUGIOH' } }, yugi))
   expect(entries).toMatchObject([
-    { cardName: 'Blue-Eyes White Dragon', setCode: 'SDBE', card: { rarity: 'Ultra Rare' }, quantity: 1 },
+    { cardName: 'Blue-Eyes White Dragon', card: { rarity: 'Ultra Rare', setCode: 'SDBE' }, quantity: 1 },
     { entryKey: 'any:YUGIOH:dark magician', card: null, quantity: 2 },
   ])
   const collection = await ok(await client.v1.me.collection.$get({ query: { game: 'YUGIOH' } }, yugi))
   expect(collection.cards).toMatchObject([{ name: 'Kuriboh', setName: 'My deck', setCode: 'PRE-ABC' }])
+})
+
+test('a custom precon can be typed in and added at once', async () => {
+  const yugi = await register()
+  const create = (decklist: string) =>
+    client.v1.me.precons.$post(
+      { json: { game: 'MTG', name: 'My box', category: '', releaseYear: 2024, decklist, addToCollection: true } },
+      yugi,
+    )
+  expect((await create(' \n')).status).toBe(400)
+  const { id } = await ok(await create('3 Cat\n\n2x Dog\nSol Ring'))
+  const { precons } = await ok(await client.v1.me.precons.$get({ query: { game: 'MTG' } }, yugi))
+  expect(precons).toMatchObject([{ id, name: 'My box', category: 'Custom Precon', owned: 1, cardCount: 6 }])
+  const { cards, stats } = await ok(await client.v1.me.collection.$get({ query: { game: 'MTG' } }, yugi))
+  expect(cards.map((c) => [c.name, c.quantity]).sort()).toEqual([['Cat', 3], ['Dog', 2], ['Sol Ring', 1]])
+  expect(stats).toEqual({ copies: 6, unique: 3, uniqueNames: 3, precons: 1 })
+})
+
+test('cards say how many are on each list, and lists how many are owned', async () => {
+  const yugi = await register()
+  await client.v1.catalog.sets.$get({ query: {} })
+  await client.v1.catalog.sets[':id'].cards.$get({ param: { id: 'mtg:fdn' } })
+  await client.v1.me.collection.$post({ json: { cardId: 'mtg:fdn:cat', delta: 2 } }, yugi)
+  const list = (listType: 'WANT' | 'TRADE', cardId: string | null, foil = false) =>
+    client.v1.me.lists.$post({ json: { listType, foil, cardId, cardName: 'Cat', game: 'MTG', delta: 1 } }, yugi)
+  await list('TRADE', 'mtg:fdn:cat')
+  await list('TRADE', 'mtg:fdn:cat', true) // foils are listed apart
+  await list('WANT', null)
+  const set = await ok(await client.v1.me.sets[':id'].$get({ param: { id: 'mtg:fdn' } }, yugi))
+  expect(set.cards[0]).toMatchObject({ name: 'Cat', setCode: 'FDN', quantity: 2, want: 0, trade: 1 })
+  const { entries } = await ok(await client.v1.me.lists.$get({ query: { game: 'MTG' } }, yugi))
+  expect(entries.map((e) => [e.listType, e.foil, e.owned])).toEqual([
+    ['WANT', false, 2],
+    ['TRADE', false, 2],
+    ['TRADE', true, 2],
+  ])
+})
+
+test("a friend's list is resolved and compared with the user's own cards", async () => {
+  const yugi = await register()
+  await client.v1.catalog.sets.$get({ query: {} })
+  await client.v1.me.collection.$post({ json: { cardId: 'mtg:fdn:dog', delta: 3 } }, yugi)
+  await client.v1.me.lists.$post(
+    { json: { listType: 'WANT', foil: false, cardId: null, cardName: 'cat', game: 'MTG', delta: 2 } },
+    yugi,
+  )
+  const line = (name: string, setCode: string | null = null, collectorNumber: string | null = null) => ({ name, setCode, collectorNumber })
+  const { entries } = await ok(
+    await client.v1.me['shared-list'].$post(
+      // The set was never opened, so its cards have to be downloaded to know their names.
+      { json: { game: 'MTG', lines: [line('', 'fdn', '7'), line('Dog'), line('', 'XXX', '1'), line('Dog // Wolf')] } },
+      yugi,
+    ),
+  )
+  expect(entries).toMatchObject([
+    { name: 'Cat', want: 2, trade: 0, owned: 0, card: { id: 'mtg:fdn:cat', setCode: 'FDN' } },
+    { name: 'Dog', want: 0, owned: 3, card: { quantity: 3 } },
+    { name: 'XXX #1', want: 0, owned: 0, card: null },
+    { name: 'Dog // Wolf', owned: 3 },
+  ])
+})
+
+test('unique mode counts all printings of a card in a set as one', async () => {
+  const yugi = await register()
+  await client.v1.catalog.sets.$get({ query: {} })
+  await client.v1.catalog.sets[':id'].cards.$get({ param: { id: 'mtg:fdn' } })
+  await db.execute(sql`update cards set name = 'Cat' where id = 'mtg:fdn:dog'`)
+  for (const cardId of ['mtg:fdn:cat', 'mtg:fdn:dog']) await client.v1.me.collection.$post({ json: { cardId, delta: 1 } }, yugi)
+  const progress = async (unique?: 'true') => {
+    const { sets } = await ok(await client.v1.me.sets.$get({ query: { game: 'MTG', unique } }, yugi))
+    return [sets[0]!.collected, sets[0]!.cardCount]
+  }
+  expect(await progress()).toEqual([2, 2])
+  expect(await progress('true')).toEqual([1, 1])
 })
 
 test('the catalog refresh needs the cron secret', async () => {

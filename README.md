@@ -1,6 +1,7 @@
 # TCG Collection
 
 Track Magic: The Gathering and Yu-Gi-Oh! cards on Android and on the web, with one account.
+Both apps have the same screens, and open each other's shared want and trade lists.
 
 | Path | What it is |
 | --- | --- |

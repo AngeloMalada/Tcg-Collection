@@ -1,32 +1,89 @@
 'use client'
 
-import { type ReactNode, useDeferredValue, useState } from 'react'
-import { changeQuantity, setFavorite } from '@/lib/actions'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { setFavorite } from '@/lib/actions'
+import type { Game } from '@/lib/games'
+import { GAMES, slugOf } from '@/lib/games'
+import type { ListType } from '@/lib/types'
+import { Icon, type IconName } from './icons'
 import { useChange } from './use-change'
 
-export function Stepper({ value, label, onStep }: { value: number; label: string; onStep: (delta: 1 | -1) => void }) {
-  const button = 'size-9 text-lg leading-none disabled:opacity-30'
+/** Want reads gold (something to hunt for), trade reads emerald (something on offer). */
+export const LISTS: Record<ListType, { name: string; short: string; accent: string }> = {
+  WANT: { name: 'Want list', short: 'Want', accent: 'var(--gold)' },
+  TRADE: { name: 'Trade list', short: 'Trade', accent: 'var(--emerald)' },
+}
+export const LIST_TYPES = Object.keys(LISTS) as ListType[]
+
+export function SearchBar(props: {
+  value: string
+  onChange: (value: string) => void
+  placeholder: string
+  autoFocus?: boolean
+}) {
   return (
-    <div className="inline-flex items-center rounded-lg border border-border bg-raised" role="group" aria-label={label}>
-      <button type="button" className={button} disabled={value <= 0} onClick={() => onStep(-1)} aria-label="Remove one">
-        −
-      </button>
-      <span className={`min-w-6 text-center font-mono text-sm ${value > 0 ? 'text-emerald' : 'text-dim'}`}>{value}</span>
-      <button type="button" className={button} onClick={() => onStep(1)} aria-label="Add one">
-        +
-      </button>
+    <div className="flex h-[42px] w-full items-center gap-2 rounded-lg border border-border bg-surface px-3 focus-within:border-muted">
+      <Icon name="search" className="size-[18px] text-muted" />
+      <input
+        type="text"
+        inputMode="search"
+        enterKeyHint="search"
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        autoFocus={props.autoFocus}
+        aria-label={props.placeholder}
+        placeholder={props.placeholder}
+        value={props.value}
+        onChange={(e) => props.onChange(e.target.value)}
+        className="h-full min-w-0 flex-1 text-base outline-none placeholder:text-muted sm:text-sm"
+      />
+      {props.value && (
+        <button type="button" className="-mr-2 p-2 text-dim" aria-label="Clear search" onClick={() => props.onChange('')}>
+          <Icon name="close" className="size-4" />
+        </button>
+      )}
     </div>
   )
 }
 
-export function QuantityStepper({ card }: { card: { id: string; name: string; quantity: number } }) {
-  const [quantity, change] = useChange(card.quantity)
+export function StepButton(props: {
+  icon: 'add' | 'remove'
+  label: string
+  onClick: () => void
+  primary?: boolean
+  disabled?: boolean
+}) {
+  const colors = props.primary ? 'bg-ink text-bg' : 'border border-border bg-raised disabled:opacity-40'
   return (
-    <Stepper
-      value={quantity}
-      label={`Copies of ${card.name}`}
-      onStep={(delta) => change(quantity + delta, () => changeQuantity(card.id, delta))}
-    />
+    <button
+      type="button"
+      aria-label={props.label}
+      disabled={props.disabled}
+      onClick={props.onClick}
+      className={`flex size-8 shrink-0 items-center justify-center rounded-md ${colors}`}
+    >
+      <Icon name={props.icon} className="size-4" />
+    </button>
+  )
+}
+
+/** − count +. [of] names what is counted, for screen readers. */
+export function Stepper(props: {
+  value: number
+  of: string
+  onStep: (delta: 1 | -1) => void
+  color?: string
+  primary?: boolean
+}) {
+  return (
+    <div role="group" aria-label={props.of} className="flex items-center gap-2">
+      <StepButton icon="remove" label="Remove one" disabled={props.value <= 0} onClick={() => props.onStep(-1)} />
+      <span className="min-w-4 text-center font-mono text-sm font-semibold" style={{ color: props.color }}>
+        {props.value}
+      </span>
+      <StepButton icon="add" label="Add one" primary={props.primary ?? true} onClick={() => props.onStep(1)} />
+    </div>
   )
 }
 
@@ -35,83 +92,156 @@ export function FavoriteButton(props: { type: 'set' | 'precon' | 'card'; id: str
   return (
     <button
       type="button"
-      className={`size-9 shrink-0 text-xl leading-none ${favorite ? 'text-gold' : 'text-dim'}`}
+      className={`-m-1 flex size-8 shrink-0 items-center justify-center rounded-md ${favorite ? 'text-gold' : 'text-muted'}`}
       aria-pressed={favorite}
       aria-label={`Favorite ${props.name}`}
       onClick={() => change(!favorite, () => setFavorite(props.type, props.id, !favorite))}
     >
-      {favorite ? '★' : '☆'}
+      <Icon name={favorite ? 'star' : 'starOutline'} className="size-[18px]" />
     </button>
   )
 }
 
-export function Chips<T extends string>(props: {
-  label: string
-  options: readonly (readonly [T, string])[]
-  value: T
-  onChange: (value: T) => void
-}) {
+export function CodeBadge({ children }: { children: ReactNode }) {
   return (
-    <div role="group" aria-label={props.label} className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:px-0">
-      {props.options.map(([value, text]) => (
-        <button
-          key={value}
-          type="button"
-          className="chip"
-          aria-pressed={value === props.value}
-          onClick={() => props.onChange(value)}
-        >
-          {text}
-        </button>
-      ))}
+    <span className="rounded border border-border bg-raised px-1.5 py-0.5 font-mono text-xs font-semibold">{children}</span>
+  )
+}
+
+export const GameBadge = ({ game }: { game: Game }) => <CodeBadge>{GAMES[slugOf(game)].short}</CodeBadge>
+
+/** "HOLO" for Yu-Gi-Oh! or "FOIL" for Magic. */
+export function FoilBadge({ game }: { game: Game }) {
+  return (
+    <span className="rounded border border-[#a78bfa]/40 bg-[#a78bfa]/12 px-1.5 font-mono text-[11px] font-semibold text-[light-dark(#7c3aed,#c4b5fd)]">
+      {GAMES[slugOf(game)].foil.toUpperCase()}
+    </span>
+  )
+}
+
+export function EmptyMessage({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="panel mt-5 p-6 text-center">
+      <p className="font-medium">{title}</p>
+      <p className="mt-1 text-sm text-muted">{children}</p>
     </div>
   )
 }
 
-const PAGE = 120
+export function Spinner({ label }: { label?: string }) {
+  return (
+    <span role="status" className="inline-flex items-center gap-3 text-sm text-muted">
+      <span className="size-[1.15em] animate-spin rounded-full border-2 border-current border-t-transparent" />
+      {label ?? <span className="sr-only">One moment…</span>}
+    </span>
+  )
+}
 
-/** A search box over [items], drawing long results a page at a time. */
-export function SearchableList<T>(props: {
-  items: T[]
-  textOf: (item: T) => string
-  placeholder: string
-  empty: string
-  filters?: ReactNode
-  children: (items: T[]) => ReactNode
+export function Switch(props: { label: string; description: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center gap-4">
+      <span className="flex-1">
+        <span className="block text-sm font-medium">{props.label}</span>
+        <span className="mt-0.5 block text-sm text-muted">{props.description}</span>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={props.checked}
+        onChange={(e) => props.onChange(e.target.checked)}
+        className="relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full border border-border bg-raised transition-colors before:absolute before:top-1 before:left-1 before:size-[18px] before:rounded-full before:bg-muted before:transition-transform checked:border-ink checked:bg-ink checked:before:translate-x-5 checked:before:bg-bg"
+      />
+    </label>
+  )
+}
+
+type MenuItem = { key: string; label: ReactNode; selected?: boolean; onSelect: () => void }
+
+/** A button that opens a list of choices below it. */
+export function Menu(props: {
+  label: string
+  className: string
+  children: ReactNode
+  items: MenuItem[]
+  disabled?: boolean
+  align?: 'left' | 'right'
 }) {
-  const [query, setQuery] = useState('')
-  const [limit, setLimit] = useState(PAGE)
-  const words = useDeferredValue(query).toLowerCase().split(/\s+/).filter(Boolean)
-  const found = props.items.filter((item) => {
-    const text = props.textOf(item).toLowerCase()
-    return words.every((w) => text.includes(w))
-  })
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const items = () => [...root.current!.querySelectorAll<HTMLElement>('[role^=menuitem]')]
+    ;(items().find((i) => i.ariaChecked === 'true') ?? items()[0])?.focus()
+    const close = (e: PointerEvent) => !root.current!.contains(e.target as Node) && setOpen(false)
+    const onKey = (e: KeyboardEvent) => {
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+      if (step) {
+        e.preventDefault()
+        const all = items()
+        all[(all.indexOf(document.activeElement as HTMLElement) + step + all.length) % all.length]?.focus()
+      } else if (e.key === 'Escape' || e.key === 'Tab') {
+        setOpen(false)
+        root.current!.querySelector('button')!.focus()
+      }
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+  const checkable = props.items.some((i) => i.selected !== undefined)
+  return (
+    <div ref={root} className="relative">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={props.label}
+        disabled={props.disabled}
+        onClick={() => setOpen(!open)}
+        className={`group ${props.className}`}
+      >
+        {props.children}
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label={props.label}
+          className={`absolute top-full z-30 mt-1 min-w-full rounded-lg border border-border bg-surface py-1 shadow-xl ${props.align === 'right' ? 'right-0' : 'left-0'}`}
+        >
+          {props.items.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              role={checkable ? 'menuitemradio' : 'menuitem'}
+              aria-checked={checkable ? item.selected === true : undefined}
+              className="flex h-11 w-full items-center gap-3 px-3.5 text-left text-sm whitespace-nowrap text-dim outline-none hover:bg-raised focus-visible:bg-raised aria-checked:font-semibold aria-checked:text-ink"
+              onClick={() => {
+                setOpen(false)
+                item.onSelect()
+              }}
+            >
+              <span className="flex flex-1 items-center gap-2.5">{item.label}</span>
+              {item.selected && <Icon name="check" className="size-4" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** One of the large buttons above a list. */
+export const actionButton = (primary = false) =>
+  `flex h-10 w-full items-center justify-center gap-1.5 rounded-lg text-sm font-medium disabled:opacity-40 ${primary ? 'bg-ink text-bg' : 'border border-border bg-surface'}`
+
+export function ActionLabel({ icon, children }: { icon: IconName; children: ReactNode }) {
   return (
     <>
-      <div className="my-5 grid grid-cols-1 gap-3">
-        <input
-          type="search"
-          className="field"
-          placeholder={props.placeholder}
-          aria-label={props.placeholder}
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            setLimit(PAGE)
-          }}
-        />
-        {props.filters}
-      </div>
-      {found.length === 0 ? (
-        <p className="py-16 text-center text-dim">{words.length > 0 ? 'Nothing matches your search.' : props.empty}</p>
-      ) : (
-        props.children(found.slice(0, limit))
-      )}
-      {found.length > limit && (
-        <button type="button" className="button mx-auto mt-6 flex" onClick={() => setLimit(limit + PAGE)}>
-          Show more ({found.length - limit} left)
-        </button>
-      )}
+      <Icon name={icon} className="size-[18px]" />
+      {children}
     </>
   )
 }
