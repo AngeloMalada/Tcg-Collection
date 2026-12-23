@@ -339,3 +339,19 @@ export async function findByNumber(game: Game, refs: PrintingRef[]) {
   await lookUp(downloads.map((s) => s.id))
   return find
 }
+
+export type SharedLine = { name: string; setCode: string | null; collectorNumber: string | null }
+
+/** Fills in what lines from a share link leave out: they may only say which printing they are. */
+export async function nameLines(game: Game, lines: SharedLine[]) {
+  const found = await findByNumber(game, lines.filter((l) => !l.name))
+  return lines.map((line) => {
+    const card = line.name ? undefined : found(line)
+    return {
+      name: line.name || (card?.name ?? `${line.setCode} #${line.collectorNumber}`),
+      setCode: line.setCode,
+      collectorNumber: card?.collectorNumber ?? line.collectorNumber,
+      imageUrl: card?.imageUrl ?? null,
+    }
+  })
+}

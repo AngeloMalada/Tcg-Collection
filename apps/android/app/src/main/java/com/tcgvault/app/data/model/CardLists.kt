@@ -288,10 +288,11 @@ data class SharedListView(
  * Packs a shared list into a link. The list travels inside the link itself, so no server is
  * involved.
  *
- * Shared links are `https://…/list/#r=…` or `#z=…`, because chat apps such as WhatsApp only make
- * http(s) links tappable. That static page (docs/list/index.html, served by GitHub Pages) hands
- * the list to the app through `tcgvault://list?r=…`, or shows it in the browser when the app is
- * missing. The data sits after `#`, which browsers never send to the server.
+ * Shared links are `https://…/list#r=…` or `#z=…`, because chat apps such as WhatsApp only make
+ * http(s) links tappable. Android opens them in this app (an App Link, vouched for by the web
+ * app's .well-known/assetlinks.json); without the app they show the list in the web app. The data
+ * sits after `#`, which browsers never send to the server. Links from app 1.3.0 and older go to a
+ * GitHub Pages page (docs/list/index.html) that forwards to the app or the web app.
  *
  * To keep links short, cards are written by set code and collector number rather than by name
  * (see [CompactListCodec]); the receiving app looks the names up. Links from app 1.1.x carry the
@@ -300,14 +301,14 @@ data class SharedListView(
 object SharedListLink {
     const val SCHEME = "tcgvault"
     const val HOST = "list"
-    const val WEB_HOST = "angelomalada.github.io"
-    const val WEB_PATH = "/Tcg-Collection/list/"
+    const val WEB_HOST = "tcg-collection-web.vercel.app"
+    const val WEB_PATH = "/list"
     private const val WEB_BASE = "https://$WEB_HOST$WEB_PATH#"
 
-    // The https share link or the tcgvault:// app link, with d= (full text), z= (compact,
+    // An https share link (also the older GitHub Pages one) or the tcgvault:// app link, with d= (full text), z= (compact,
     // compressed) or r= (compact, as is).
     private val linkPattern = Regex(
-        """(?:tcgvault://list/?\?|angelomalada\.github\.io/Tcg-Collection/list/?#)([dzr])=([A-Za-z0-9_.~=-]+)""",
+        """(?:tcgvault://list/?\?|(?:tcg-collection-web\.vercel\.app|angelomalada\.github\.io/Tcg-Collection)/list/?#)([dzr])=([A-Za-z0-9_.~=-]+)""",
         RegexOption.IGNORE_CASE
     )
 

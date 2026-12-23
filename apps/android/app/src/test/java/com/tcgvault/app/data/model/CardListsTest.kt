@@ -149,7 +149,7 @@ class CardListsTest {
         )
         val link = SharedListLink.encode(CardListType.WANT, TcgGame.YUGIOH, lines)
 
-        assertTrue(link, link.startsWith("https://angelomalada.github.io/Tcg-Collection/list/#"))
+        assertTrue(link, link.startsWith("https://tcg-collection-web.vercel.app/list#"))
         assertTrue("link should be short: $link", link.length < 120)
 
         val decoded = SharedListLink.decodeFirstIn("Here's my list: $link — have a look!")!!
@@ -173,7 +173,7 @@ class CardListsTest {
             TcgGame.MTG,
             listOf(SharedListLine(4, "Lightning Bolt", "M10", "146"), SharedListLine(1, "Sol Ring", "C21", "263", foil = true))
         )
-        assertEquals("https://angelomalada.github.io/Tcg-Collection/list/#r=TM_4.M10.146_1~.C21.263", link)
+        assertEquals("https://tcg-collection-web.vercel.app/list#r=TM_4.M10.146_1~.C21.263", link)
         assertEquals(
             listOf(SharedListLine(4, "", "M10", "146"), SharedListLine(1, "", "C21", "263", foil = true)),
             SharedListLink.decodeFirstIn(link)!!.lines

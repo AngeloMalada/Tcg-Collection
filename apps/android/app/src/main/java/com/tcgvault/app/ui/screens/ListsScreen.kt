@@ -481,7 +481,7 @@ fun OpenSharedListSheet(
                 color = TextPrimary
             )
             Text(
-                text = "Paste the tcgvault:// link or the list your friend sent. Nothing is uploaded: it opens right here on this device.",
+                text = "Paste the link or the list your friend sent to see which of their cards you want, and which of yours they do.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
             )
@@ -489,7 +489,7 @@ fun OpenSharedListSheet(
                 value = text,
                 onValueChange = { text = it },
                 label = { Text("Link or list") },
-                placeholder = { Text("tcgvault://list?d=…\nor 2x Lightning Bolt") },
+                placeholder = { Text("https://…/list#r=…\nor 2x Lightning Bolt") },
                 minLines = 3,
                 maxLines = 6,
                 modifier = Modifier.fillMaxWidth()

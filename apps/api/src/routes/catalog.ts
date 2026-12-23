@@ -1,10 +1,17 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import * as catalog from '../catalog.js'
+import { nameKey } from '../names.js'
 import { validate } from '../validate.js'
 
 const HOUR = 3600
 export const gameSchema = z.enum(['YUGIOH', 'MTG'])
+const text = z.string().trim().max(500)
+export const sharedListSchema = z.object({
+  game: gameSchema,
+  /** A line may lack its name when it says which printing it is. */
+  lines: z.array(z.object({ name: text, setCode: text.nullable(), collectorNumber: text.nullable() })).max(2000),
+})
 const byGame = validate('query', z.object({ game: gameSchema.optional() }))
 
 /** The same for everybody, so Vercel's CDN may keep it; the device itself always revalidates. */
@@ -60,3 +67,14 @@ export const catalogRoutes = new Hono()
       return c.json({ printings }, 200)
     },
   )
+  /** The cards on a shared list, for people without an account. Entries keep the given order. */
+  .post('/shared-list', validate('json', sharedListSchema), async (c) => {
+    const { game, lines } = c.req.valid('json')
+    const named = await catalog.nameLines(game, lines)
+    const printings = await catalog.getCardsByName(game, named.filter((l) => !l.imageUrl).map((l) => l.name))
+    const images = new Map(printings.filter((p) => p.imageUrl).map((p) => [nameKey(p.name), p.imageUrl]))
+    return c.json(
+      { entries: named.map((l) => ({ ...l, imageUrl: l.imageUrl ?? images.get(nameKey(l.name)) ?? null })) },
+      200,
+    )
+  })

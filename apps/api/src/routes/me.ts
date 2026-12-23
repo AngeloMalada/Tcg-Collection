@@ -19,7 +19,7 @@ import type { Tx } from '../db.js'
 import type { CardRow, Game } from '../schema.js'
 import { countBy, nameKey, parseDecklist } from '../names.js'
 import { validate } from '../validate.js'
-import { gameSchema } from './catalog.js'
+import { gameSchema, sharedListSchema } from './catalog.js'
 
 /** Cards by id, including those of the user's own custom decks. */
 async function cardsById(userId: string, ids: string[]): Promise<Map<string, CardRow>> {
@@ -297,27 +297,11 @@ export const meRoutes = new Hono<AuthEnv>()
   /** Compares a friend's list with what the user wants, trades and owns. Entries keep the given order. */
   .post(
     '/shared-list',
-    validate(
-      'json',
-      z.object({
-        game: gameSchema,
-        /** A line may lack its name when it says which printing it is. */
-        lines: z.array(z.object({ name: text, setCode: text.nullable(), collectorNumber: text.nullable() })).max(2000),
-      }),
-    ),
+    validate('json', sharedListSchema),
     async (c) => {
       const userId = c.get('user').id
       const { game, lines } = c.req.valid('json')
-      const found = await catalog.findByNumber(game, lines.filter((l) => !l.name))
-      const named = lines.map((line) => {
-        if (line.name) return line
-        const card = found(line)
-        return {
-          ...line,
-          name: card?.name ?? `${line.setCode} #${line.collectorNumber}`,
-          collectorNumber: card?.collectorNumber ?? line.collectorNumber,
-        }
-      })
+      const named = await catalog.nameLines(game, lines)
       const [printings, lists, owned, setName] = await Promise.all([
         catalog.getCardsByName(game, named.map((l) => l.name)),
         readItems(userId, 'list'),
@@ -351,7 +335,7 @@ export const meRoutes = new Hono<AuthEnv>()
               card:
                 cards.find((p) => same(p.setCode, line.setCode) && same(p.collectorNumber, line.collectorNumber)) ??
                 cards.find((p) => p.quantity > 0) ??
-                cards[0] ??
+                cards.at(0) ??
                 null,
             }
           }),

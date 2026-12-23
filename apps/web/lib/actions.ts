@@ -3,10 +3,11 @@
 import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { STAY } from './android'
 import { publicApi, read, SESSION_COOKIE, userApi } from './api'
 import type { Game } from './games'
 import type { SharedLine } from './shared-list'
-import type { ListType } from './types'
+import type { ComparedLine, ListType } from './types'
 
 /*
  * Everything the browser can ask this server to do. The API validates all input and checks the
@@ -54,7 +55,8 @@ export async function authenticate(mode: 'login' | 'register', _: AuthState, for
   }
   // Someone who opened a friend's list and had to sign in first gets back to it.
   const hash = String(form.get('hash') ?? '')
-  redirect(/^#[drz]=[\w.~=-]+$/.test(hash) ? `/list${hash}` : '/')
+  const list = /^#[drz]=[\w.~=-]+/.exec(hash)?.[0]
+  redirect(list ? `/list${list}${STAY}` : '/')
 }
 
 export async function signOut() {
@@ -112,8 +114,20 @@ export async function openDeck(id: string) {
   return read((await userApi()).me.precons[':id'].cards.$get({ param: { id } }))
 }
 
-/** A friend's list next to what the user wants, trades and owns. */
-export async function compareList(game: Game, lines: SharedLine[]) {
+/** A friend's list next to what the user wants, trades and owns, or on its own when signed out. */
+export async function compareList(
+  game: Game,
+  lines: SharedLine[],
+): Promise<{ signedIn: boolean; entries: ComparedLine[] }> {
   const json = { game, lines: lines.map(({ name, setCode, collectorNumber }) => ({ name, setCode, collectorNumber })) }
-  return (await read((await userApi()).me['shared-list'].$post({ json }))).entries
+  if ((await cookies()).has(SESSION_COOKIE)) {
+    const res = await (await userApi()).me['shared-list'].$post({ json })
+    const status: number = res.status // 401 once the session has ended
+    if (status !== 401) {
+      const { entries } = await read(Promise.resolve(res))
+      return { signedIn: true, entries: entries.map((e) => ({ ...e, imageUrl: e.card?.imageUrl ?? e.imageUrl })) }
+    }
+  }
+  const { entries } = await read(publicApi.catalog['shared-list'].$post({ json }))
+  return { signedIn: false, entries: entries.map((e) => ({ ...e, want: 0, trade: 0, owned: 0, card: null })) }
 }
