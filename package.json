@@ -1,0 +1,10 @@
+{
+  "name": "tcg-collection",
+  "private": true,
+  "workspaces": ["apps/api"],
+  "scripts": {
+    "dev": "npm run dev -w apps/api",
+    "test": "npm test -w apps/api",
+    "typecheck": "npm run typecheck -w apps/api"
+  }
+}

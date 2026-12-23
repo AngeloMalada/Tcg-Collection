@@ -1,16 +1,30 @@
-*.iml
-.gradle/
-/local.properties
-/.idea/
 .DS_Store
-/build/
-/app/build/
-/captures/
+.vscode/
+/.idea/
+
+# Node
+node_modules/
+.env
+.env.local
+.vercel/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+
+# Android
+*.iml
+apps/android/.gradle/
+apps/android/.idea/
+apps/android/.kotlin/
+apps/android/local.properties
+apps/android/build/
+apps/android/app/build/
+apps/android/captures/
 .externalNativeBuild/
 .cxx/
+
+# Signing
 keystore/
 keystore.properties
 *.jks
 *.keystore
-
-.vscode/

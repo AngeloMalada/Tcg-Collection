@@ -1,0 +1,311 @@
+import { yugiohPreconType } from './categories.js'
+import type { CardRow, Game } from './schema.js'
+
+/*
+ * Reads the public card databases: Scryfall and MTGJSON for Magic, YGOPRODeck for Yu-Gi-Oh!.
+ * Ids must stay exactly as they are here: users' collections refer to cards by them, including
+ * collections built by app versions that read these databases directly.
+ */
+
+export type NewSet = {
+  id: string
+  game: Game
+  code: string
+  name: string
+  releaseDate: string
+  officialCount: number
+  setType: string
+  iconUrl: string | null
+}
+export type NewPrecon = {
+  id: string
+  game: Game
+  name: string
+  category: string
+  releaseYear: number
+  setCode: string
+  description: string
+  deckFileName: string | null
+}
+export type DeckCard = { card: CardRow; quantity: number }
+
+// Upstream JSON is loosely typed and occasionally incomplete, so fields are checked as they are used.
+type Json = any
+
+class UpstreamError extends Error {
+  constructor(
+    readonly status: number,
+    url: string,
+  ) {
+    super(`Card database request failed (${status}) for ${url}`)
+  }
+}
+
+async function getJson(url: string): Promise<Json> {
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'TcgCollectionTracker/2.0', Accept: 'application/json' },
+    signal: AbortSignal.timeout(30_000),
+  })
+  if (!res.ok) throw new UpstreamError(res.status, url)
+  return res.json()
+}
+
+/** Like getJson, but the upstream's "nothing matched" (400 or 404) is null rather than an error. */
+async function findJson(url: string): Promise<Json | null> {
+  try {
+    return await getJson(url)
+  } catch (err) {
+    if (err instanceof UpstreamError && (err.status === 400 || err.status === 404)) return null
+    throw err
+  }
+}
+
+const isReleased = (date: unknown): date is string =>
+  typeof date === 'string' && date.length >= 10 && date.slice(0, 10) <= new Date().toISOString().slice(0, 10)
+
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+export const decodeHtmlEntities = (raw: string) =>
+  raw
+    .replaceAll('&apos;', "'")
+    .replaceAll('&#039;', "'")
+    .replaceAll('&#39;', "'")
+    .replaceAll('&quot;', '"')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&')
+
+// --- Magic: The Gathering ---
+
+export async function fetchMtgSets(): Promise<NewSet[]> {
+  const { data } = await getJson('https://api.scryfall.com/sets')
+  return data
+    .filter((s: Json) => !s.digital && s.card_count > 0 && isReleased(s.released_at))
+    .map((s: Json) => ({
+      id: `mtg:${s.code.toLowerCase()}`,
+      game: 'MTG',
+      code: s.code.toUpperCase(),
+      name: s.name,
+      releaseDate: s.released_at,
+      officialCount: s.card_count,
+      setType: s.set_type ?? 'expansion',
+      iconUrl: s.icon_svg_uri ?? null,
+    }))
+}
+
+export async function fetchMtgPrecons(): Promise<NewPrecon[]> {
+  const { data } = await getJson('https://mtgjson.com/api/v5/DeckList.json')
+  return data
+    .filter((d: Json) => d.fileName && d.name && d.code && isReleased(d.releaseDate) && !/arena|mtgo/i.test(d.type ?? ''))
+    .map((d: Json) => {
+      const type = d.type ?? 'Precon Deck'
+      const code = d.code.toUpperCase()
+      return {
+        id: `precon:mtg:deck:${d.fileName}`,
+        game: 'MTG',
+        name: d.name,
+        category: type,
+        releaseYear: Number(d.releaseDate.slice(0, 4)),
+        setCode: code,
+        description: `Official Magic: The Gathering ${type} (${code} • ${d.releaseDate}).`,
+        deckFileName: d.fileName,
+      }
+    })
+}
+
+function mtgStats(manaCost?: string, power?: string, toughness?: string): string {
+  const body = power != null && toughness != null ? `${power}/${toughness}` : ''
+  return [manaCost, body].filter(Boolean).join(' • ')
+}
+
+export function parseScryfallCard(c: Json, setCode: string): CardRow {
+  const face = c.card_faces?.[0]
+  const code = setCode.toLowerCase()
+  return {
+    id: `mtg:${code}:${c.id}`,
+    setId: `mtg:${code}`,
+    game: 'MTG',
+    name: c.name,
+    collectorNumber: (c.collector_number ?? '').padStart(3, '0'),
+    rarity: capitalize(c.rarity ?? 'common'),
+    cardType: c.type_line ?? 'Card',
+    manaOrStats: mtgStats(c.mana_cost, c.power, c.toughness),
+    description: c.oracle_text ?? face?.oracle_text ?? '',
+    imageUrl: c.image_uris?.normal ?? c.image_uris?.small ?? face?.image_uris?.normal ?? null,
+  }
+}
+
+async function searchScryfall(query: string, order: string, maxPages: number): Promise<Json[]> {
+  const params = new URLSearchParams({ q: query, unique: 'prints', order })
+  let url: string | null = `https://api.scryfall.com/cards/search?${params}`
+  const found: Json[] = []
+  for (let page = 0; url && page < maxPages; page++) {
+    if (page > 0) await new Promise((r) => setTimeout(r, 100)) // Scryfall asks for 50–100 ms between requests
+    const root: Json = await findJson(url)
+    if (!root) break
+    found.push(...root.data)
+    url = root.has_more ? root.next_page : null
+  }
+  return found
+}
+
+export async function fetchMtgCards(setCode: string, query = `set:${setCode.toLowerCase()}`): Promise<CardRow[]> {
+  return (await searchScryfall(query, 'set', 10)).map((c) => parseScryfallCard(c, setCode))
+}
+
+export async function fetchMtgPrintings(name: string): Promise<CardRow[]> {
+  const found = await searchScryfall(`!"${name.replaceAll('"', '')}" include:extras`, 'released', 4)
+  return found.map((c) => parseScryfallCard(c, c.set))
+}
+
+export function parseMtgjsonDeck(deck: Json, fallbackSetCode: string): DeckCard[] {
+  const byId = new Map<string, DeckCard>()
+  for (const c of [...(deck.commander ?? []), ...(deck.mainBoard ?? []), ...(deck.sideBoard ?? [])]) {
+    const code = (c.setCode ?? fallbackSetCode).toLowerCase()
+    const scryfallId = c.identifiers?.scryfallId
+    const id = `mtg:${code}:${scryfallId ?? c.uuid}`
+    const quantity = Math.max(1, c.count ?? 1)
+    const existing = byId.get(id)
+    if (existing) {
+      existing.quantity += quantity
+      continue
+    }
+    byId.set(id, {
+      quantity,
+      card: {
+        id,
+        setId: `mtg:${code}`,
+        game: 'MTG',
+        name: c.name,
+        collectorNumber: (c.number ?? '').padStart(3, '0'),
+        rarity: capitalize(c.rarity ?? 'common'),
+        cardType: c.type ?? 'Card',
+        manaOrStats: mtgStats(c.manaCost, c.power, c.toughness),
+        description: c.text ?? '',
+        imageUrl: scryfallId
+          ? `https://api.scryfall.com/cards/${scryfallId}?format=image&version=normal`
+          : `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(c.name)}&set=${code}&format=image&version=normal`,
+      },
+    })
+  }
+  return [...byId.values()]
+}
+
+export async function fetchMtgDeck(fileName: string, setCode: string): Promise<DeckCard[]> {
+  const { data } = await getJson(`https://mtgjson.com/api/v5/decks/${encodeURIComponent(fileName)}.json`)
+  return parseMtgjsonDeck(data, setCode)
+}
+
+/** Names matching what was typed, led by Scryfall's typo-tolerant best guess. */
+export async function searchMtgNames(query: string): Promise<string[]> {
+  const q = encodeURIComponent(query)
+  const [autocomplete, fuzzy] = await Promise.all([
+    findJson(`https://api.scryfall.com/cards/autocomplete?q=${q}`),
+    findJson(`https://api.scryfall.com/cards/named?fuzzy=${q}`),
+  ])
+  return [...new Set<string>([...(fuzzy ? [fuzzy.name] : []), ...(autocomplete?.data ?? [])])]
+}
+
+// --- Yu-Gi-Oh! ---
+
+const YGO = 'https://db.ygoprodeck.com/api/v7'
+
+export function parseYugiohSets(data: Json[]): { sets: NewSet[]; precons: NewPrecon[] } {
+  const sets = new Map<string, NewSet>()
+  const precons = new Map<string, NewPrecon>()
+  for (const s of data) {
+    if (!s.set_name || !s.set_code || !(s.num_of_cards > 0) || !isReleased(s.tcg_date)) continue
+    const name = decodeHtmlEntities(s.set_name)
+    const code = s.set_code.toUpperCase()
+    const id = `ygo:${code}`
+    const preconType = yugiohPreconType(name)
+    const setType =
+      preconType ?? (/speed duel/i.test(name) ? 'Speed Duel' : /tin/i.test(name) ? 'Tin' : 'Booster Set')
+    // Some products share a code. As in the app, the last one listed names the set.
+    sets.set(id, {
+      id,
+      game: 'YUGIOH',
+      code,
+      name,
+      releaseDate: s.tcg_date,
+      officialCount: Math.max(s.num_of_cards, sets.get(id)?.officialCount ?? 0),
+      setType,
+      iconUrl: null,
+    })
+    if (preconType && !precons.has(code)) {
+      precons.set(code, {
+        id: `precon:ygo:set:${code}`,
+        game: 'YUGIOH',
+        name,
+        category: preconType,
+        releaseYear: Number(s.tcg_date.slice(0, 4)),
+        setCode: code,
+        description: `Official Yu-Gi-Oh! ${preconType} (${s.num_of_cards} cards).`,
+        deckFileName: null,
+      })
+    }
+  }
+  return { sets: [...sets.values()], precons: [...precons.values()] }
+}
+
+export const fetchYugiohSets = async () => parseYugiohSets(await getJson(`${YGO}/cardsets.php`))
+
+function parseYugiohCard(c: Json) {
+  const line = [c.atk != null && `ATK ${c.atk}`, c.def != null && `DEF ${c.def}`].filter(Boolean).join(' / ')
+  const image = c.card_images?.[0]
+  return {
+    game: 'YUGIOH' as const,
+    name: c.name as string,
+    cardType: (c.type ?? 'Card') as string,
+    manaOrStats: [line, c.level != null && `LV ${c.level}`].filter(Boolean).join(' • '),
+    description: (c.desc ?? '') as string,
+    imageUrl: (image?.image_url_small ?? image?.image_url ?? null) as string | null,
+  }
+}
+
+export function parseYugiohSetCard(c: Json, set: { id: string; code: string; name: string }): CardRow {
+  const printing = c.card_sets?.find(
+    (s: Json) => decodeHtmlEntities(s.set_name ?? '').toLowerCase() === set.name.toLowerCase(),
+  )
+  return {
+    ...parseYugiohCard(c),
+    id: `ygo:${set.code}:${c.id}`,
+    setId: set.id,
+    collectorNumber: printing?.set_code ?? `${set.code}-${c.id}`,
+    rarity: printing?.set_rarity ?? 'Common',
+  }
+}
+
+export async function fetchYugiohCards(set: { id: string; code: string; name: string }): Promise<CardRow[]> {
+  const find = (name: string) => findJson(`${YGO}/cardinfo.php?cardset=${encodeURIComponent(name)}`)
+  let root = await find(set.name)
+  // Some names are stored HTML-encoded in their database.
+  if (!root && set.name.includes("'")) root = await find(set.name.replaceAll("'", '&apos;'))
+  return (root?.data ?? []).map((c: Json) => parseYugiohSetCard(c, set))
+}
+
+/** Printings of the card called exactly [name], not yet matched to our sets. */
+export async function fetchYugiohPrintings(name: string) {
+  const root = await findJson(`${YGO}/cardinfo.php?name=${encodeURIComponent(name)}`)
+  const c = root?.data?.[0]
+  if (!c) return []
+  return (c.card_sets ?? [])
+    .filter((s: Json) => s.set_name && s.set_code)
+    .map((s: Json) => ({
+      ...parseYugiohCard(c),
+      passcode: String(c.id),
+      setName: decodeHtmlEntities(s.set_name),
+      collectorNumber: s.set_code as string,
+      rarity: (s.set_rarity ?? 'Common') as string,
+    })) as (ReturnType<typeof parseYugiohCard> & {
+    passcode: string
+    setName: string
+    collectorNumber: string
+    rarity: string
+  })[]
+}
+
+export async function searchYugiohNames(query: string): Promise<string[]> {
+  const root = await findJson(`${YGO}/cardinfo.php?fname=${encodeURIComponent(query)}&num=40&offset=0`)
+  return (root?.data ?? []).map((c: Json) => c.name)
+}
