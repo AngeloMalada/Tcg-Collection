@@ -24,7 +24,7 @@ export function Toaster() {
         <p
           popover="manual"
           ref={(el) => el?.showPopover()}
-          className="fixed inset-x-4 top-auto bottom-6 m-auto w-fit max-w-md rounded-lg bg-ink px-4 py-3 text-sm text-bg"
+          className="fixed inset-x-4 top-auto bottom-24 m-auto w-fit max-w-md rounded-lg bg-ink px-4 py-3 text-sm text-bg"
         >
           {message.text}
         </p>

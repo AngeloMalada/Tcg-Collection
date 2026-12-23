@@ -1,0 +1,189 @@
+'use client'
+
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useDeferredValue, useState } from 'react'
+import { condense, type ShownCard, type Sort, SORTS, sortCards } from '@/lib/cards'
+import { filter } from '@/lib/search'
+import type { OwnedCard, OwnedSet } from '@/lib/types'
+import { CardImage, CardSheet, Rarity } from './card-sheet'
+import { ProgressBar } from './catalog'
+import { FavoriteButton, GameBadge, Menu, SearchBar, Stepper } from './controls'
+import { Icon } from './icons'
+import { useQuantity } from './use-change'
+import { useGrowing, useRemembered } from './use-remembered'
+
+const FILTERS = {
+  all: { label: 'All', matches: () => true },
+  collected: { label: 'Collected', matches: (c: OwnedCard) => c.quantity > 0 },
+  missing: { label: 'Missing', matches: (c: OwnedCard) => c.quantity === 0 },
+}
+const SORT_KEYS = Object.keys(SORTS) as Sort[]
+
+/** The title bar of a screen opened from another one. */
+export function BackBar(props: { href: string; title: string; subtitle?: React.ReactNode }) {
+  const router = useRouter()
+  return (
+    <div className="flex items-center gap-1 py-1.5">
+      <Link
+        href={props.href}
+        aria-label="Back"
+        className="-ml-2.5 flex size-11 shrink-0 items-center justify-center"
+        onClick={(e) => {
+          // Going back, unlike following the link, returns to the same place on the page.
+          if (window.history.length <= 1 || e.metaKey || e.ctrlKey) return
+          e.preventDefault()
+          router.back()
+        }}
+      >
+        <Icon name="back" className="size-6" />
+      </Link>
+      <div className="min-w-0">
+        <h1 className="truncate text-lg font-semibold">{props.title}</h1>
+        {props.subtitle}
+      </div>
+    </div>
+  )
+}
+
+export function SetCards(props: { set: OwnedSet | Omit<OwnedSet, 'collected' | 'favorite'>; cards: OwnedCard[]; unique: boolean; back: string }) {
+  const { set } = props
+  const [query, setQuery] = useState('')
+  const [ownership, setOwnership] = useState<keyof typeof FILTERS>('all')
+  const [sort, setSort] = useRemembered<Sort>('sort', 'number')
+  const [openId, setOpenId] = useState<string>()
+
+  const condensed = (cards: OwnedCard[]): ShownCard[] => (props.unique ? condense(cards) : cards)
+  const all = condensed(props.cards)
+  const collected = all.filter((c) => c.quantity > 0).length
+  const wanted = useDeferredValue(query)
+  const found = filter(props.cards, wanted, (c) => [c.name, c.collectorNumber, c.cardType])
+  const shown = sortCards(condensed(found).filter(FILTERS[ownership].matches), sort)
+  const [visible, end] = useGrowing(shown, `set:${set.id}`, `${wanted}|${ownership}|${sort}`)
+  const open = all.find((c) => c.id === openId)
+
+  return (
+    <>
+      <header className="sticky top-0 z-10 bg-bg">
+        <div className="page">
+          <BackBar
+            href={props.back}
+            title={set.name}
+            subtitle={
+              <p className={`mono ${collected > 0 ? 'text-emerald' : ''}`}>
+                {set.code} · {collected}/{all.length} collected
+              </p>
+            }
+          />
+        </div>
+        <ProgressBar value={all.length > 0 ? collected / all.length : 0} className="h-0.5" />
+      </header>
+      <main className="page pt-3 pb-16">
+        <SearchBar value={query} onChange={setQuery} placeholder="Search cards in set..." />
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <div role="group" aria-label="Filter cards" className="flex gap-1.5">
+            {Object.entries(FILTERS).map(([key, { label }]) => (
+              <button
+                key={key}
+                type="button"
+                className="pill"
+                aria-pressed={key === ownership}
+                onClick={() => setOwnership(key as keyof typeof FILTERS)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <Menu
+            label="Sort cards"
+            align="right"
+            className="pill font-mono text-ink"
+            items={SORT_KEYS.map((key) => ({
+              key,
+              label: SORTS[key].label,
+              selected: key === sort,
+              onSelect: () => setSort(key),
+            }))}
+          >
+            <Icon name="sort" className="size-3.5 text-dim" />
+            {SORTS[sort].short}
+          </Menu>
+        </div>
+        {shown.length === 0 ? (
+          <p className="py-20 text-center text-sm text-muted">
+            {all.length === 0 ? 'No cards are listed for this set yet.' : 'No cards match this filter.'}
+          </p>
+        ) : (
+          <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-2.5">
+            {visible.map((card) => (
+              <CardTile key={card.id} card={card} onOpen={() => setOpenId(card.id)} />
+            ))}
+          </ul>
+        )}
+        <div ref={end} />
+      </main>
+      {open && <CardSheet card={open} onClose={() => setOpenId(undefined)} />}
+    </>
+  )
+}
+
+/** Tapping the art adds a copy; the info button opens the details. */
+function CardTile({ card, onOpen }: { card: ShownCard; onOpen: () => void }) {
+  const [quantity, step] = useQuantity(card)
+  const collected = quantity > 0
+  return (
+    <li
+      className={`panel flex flex-col p-[7px] transition-colors ${card.favorite ? 'border-gold/70' : collected ? 'border-emerald/70' : ''}`}
+    >
+      <button type="button" className="relative block" aria-label={`Add ${card.name}`} onClick={() => step(1)}>
+        <CardImage
+          src={card.imageUrl}
+          className={`w-full rounded-md transition-opacity ${collected ? '' : 'opacity-[0.78]'}`}
+          fallback={
+            <span className="grid justify-items-center gap-1.5 p-2.5 text-center text-xs">
+              <GameBadge game={card.game} />
+              {card.name}
+            </span>
+          }
+        />
+        {collected && (
+          <span className="absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-[5px] bg-[#22c55e] px-1.5 py-0.5 font-mono text-xs font-bold text-[#042617]">
+            <Icon name="check" className="size-3" />×{quantity}
+          </span>
+        )}
+      </button>
+      <div className="mt-2 flex items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium" title={card.name}>
+            {card.name}
+          </p>
+          <p className="flex gap-1 text-xs text-muted">
+            <span className="shrink-0 font-mono">
+              {card.collectorNumber}
+              {card.versions && ` +${card.versions.length - 1}`}
+            </span>
+            ·
+            <Rarity card={card} />
+          </p>
+        </div>
+        <FavoriteButton type="card" id={card.id} name={card.name} favorite={card.favorite} />
+        <button
+          type="button"
+          className="-m-1 flex size-8 shrink-0 items-center justify-center rounded-md text-muted"
+          aria-label={`Details of ${card.name}`}
+          onClick={onOpen}
+        >
+          <Icon name="info" className="size-4" />
+        </button>
+      </div>
+      <div className="mt-2 rounded-md bg-bg p-1 *:justify-between">
+        <Stepper
+          value={quantity}
+          of={`Copies of ${card.name}`}
+          onStep={step}
+          color={collected ? 'var(--emerald)' : 'var(--muted)'}
+        />
+      </div>
+    </li>
+  )
+}

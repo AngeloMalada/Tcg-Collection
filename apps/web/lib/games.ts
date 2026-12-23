@@ -1,31 +1,19 @@
 export type Game = 'YUGIOH' | 'MTG'
 
-/** The game as it appears in URLs. */
+/** The game as it appears in URLs, in the order the Android app lists them. */
 export const GAMES = {
-  mtg: { game: 'MTG', name: 'Magic', short: 'MTG' },
-  yugioh: { game: 'YUGIOH', name: 'Yu-Gi-Oh!', short: 'YGO' },
-} as const satisfies Record<string, { game: Game; name: string; short: string }>
+  yugioh: { game: 'YUGIOH', name: 'Yu-Gi-Oh!', short: 'YGO', foil: 'Holo' },
+  mtg: { game: 'MTG', name: 'Magic: The Gathering', short: 'MTG', foil: 'Foil' },
+} as const satisfies Record<string, { game: Game; name: string; short: string; foil: string }>
 
 export type GameSlug = keyof typeof GAMES
+export const DEFAULT_GAME: GameSlug = 'yugioh'
 
-/** Categories in the order the Android app shows them; others follow by name. */
-const CATEGORY_ORDER = [
-  'Expansions',
-  'Commander',
-  'Core Sets',
-  'Masters & Horizons',
-  'Starter & Precons',
-  'Booster Sets',
-  'Structure & Starter Decks',
-  'Tins & Reprint Sets',
-  'Speed Duel',
-  'Tournament & Promos',
-  'Special & Promos',
-]
-const rank = (category: string) => {
-  const i = CATEGORY_ORDER.indexOf(category)
-  return i < 0 ? CATEGORY_ORDER.length : i
+export const isGameSlug = (slug: string | undefined): slug is GameSlug => slug !== undefined && Object.hasOwn(GAMES, slug)
+export const slugOf = (game: Game): GameSlug => (game === 'MTG' ? 'mtg' : 'yugioh')
+
+/** Set categories in the order they are offered. The first one is where the catalog opens. */
+export const CATEGORIES: Record<GameSlug, string[]> = {
+  mtg: ['Expansions', 'Commander', 'Core Sets', 'Masters & Horizons', 'Starter & Precons', 'Special & Promos'],
+  yugioh: ['Booster Sets', 'Structure & Starter Decks', 'Tins & Reprint Sets', 'Speed Duel', 'Tournament & Promos'],
 }
-
-export const categoriesOf = (items: { category: string }[]) =>
-  [...new Set(items.map((i) => i.category))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))

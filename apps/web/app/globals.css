@@ -1,19 +1,23 @@
 @import 'tailwindcss';
 
-/* The Android app's palette (ui/theme/TcgVaultTheme.kt). */
+/* The Android app's palette (ui/theme/TcgVaultTheme.kt). Dark unless the light theme is chosen. */
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
   --bg: light-dark(#f4f4f5, #09090b);
   --surface: light-dark(#ffffff, #111114);
-  --raised: light-dark(#e9e9ec, #1a1a1f);
+  --raised: light-dark(#f4f4f5, #1a1a1f);
   --border: light-dark(#e4e4e7, #26262b);
   --ink: light-dark(#18181b, #fafafa);
   --dim: light-dark(#52525b, #a1a1aa);
-  --gold: light-dark(#d97706, #f59e0b);
-  --emerald: light-dark(#16a34a, #22c55e);
+  --muted: light-dark(#6b6b74, #8a8a94);
+  --gold: light-dark(#b45309, #f59e0b);
+  --emerald: light-dark(#15803d, #22c55e);
   --danger: light-dark(#dc2626, #f87171);
-  --mtg: light-dark(#ea580c, #f97316);
-  --yugioh: light-dark(#ca8a04, #eab308);
+  --mtg: light-dark(#c2410c, #f97316);
+  --yugioh: light-dark(#a16207, #eab308);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
 }
 
 @theme inline {
@@ -23,6 +27,7 @@
   --color-border: var(--border);
   --color-ink: var(--ink);
   --color-dim: var(--dim);
+  --color-muted: var(--muted);
   --color-gold: var(--gold);
   --color-emerald: var(--emerald);
   --color-danger: var(--danger);
@@ -43,21 +48,35 @@
   }
 }
 
-@utility label {
-  @apply font-mono text-xs text-dim;
+@utility page {
+  @apply mx-auto max-w-5xl px-4;
+}
+@utility panel {
+  @apply rounded-lg border border-border bg-surface;
+}
+@utility mono {
+  @apply font-mono text-xs text-muted;
 }
 @utility field {
-  @apply h-10 w-full rounded-lg border border-border bg-surface px-3 text-base placeholder:text-dim;
+  @apply h-10 w-full rounded-lg border border-border bg-bg px-3 text-base font-normal text-ink placeholder:text-muted sm:text-sm;
 }
-@utility button {
-  @apply inline-flex h-10 items-center justify-center rounded-lg border border-border bg-surface px-4 text-sm font-medium disabled:opacity-50;
+@utility field-label {
+  @apply grid gap-1.5 text-sm font-medium;
 }
-@utility button-primary {
-  @apply inline-flex h-10 items-center justify-center rounded-lg bg-ink px-4 text-sm font-semibold text-bg disabled:opacity-50;
+/* A row of pills that scrolls sideways to the edges of a narrow screen. */
+@utility pills {
+  @apply -mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0;
 }
-@utility chip {
-  @apply shrink-0 rounded-full border border-border px-3 py-1.5 text-sm whitespace-nowrap text-dim aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-bg;
+@utility pill {
+  @apply flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-dim aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:font-semibold aria-pressed:text-bg;
 }
-@utility card-grid {
-  @apply grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6;
+
+/* Sheets slide up on phones. */
+@media (width < 40rem) and (prefers-reduced-motion: no-preference) {
+  .sheet {
+    transition: translate 0.2s ease-out;
+    @starting-style {
+      translate: 0 40%;
+    }
+  }
 }

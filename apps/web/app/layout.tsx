@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { Toaster } from '@/components/toast'
+import { setting } from '@/lib/api'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -7,9 +8,11 @@ export const metadata: Metadata = {
   description: 'Track your Magic and Yu-Gi-Oh! cards.',
 }
 
-export default function RootLayout({ children }: LayoutProps<'/'>) {
+export default async function RootLayout({ children }: LayoutProps<'/'>) {
+  // The theme switch changes the attribute in the browser, ahead of the server.
+  const theme = (await setting('theme')) === 'light' ? 'light' : 'dark'
   return (
-    <html lang="en">
+    <html lang="en" data-theme={theme} suppressHydrationWarning>
       <body>
         {children}
         <Toaster />

@@ -13,6 +13,7 @@
   h1 { font-size: 22px; margin: 0 0 4px; }
   .sub { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
   .btn { display: block; width: 100%; padding: 14px; border-radius: 10px; border: 0; background: var(--text); color: var(--bg); font-weight: 600; font-size: 16px; text-align: center; text-decoration: none; cursor: pointer; }
+  .btn[hidden] { display: none; }
   .btn.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); margin-top: 10px; font-weight: 500; }
   ul { list-style: none; padding: 0; margin: 22px 0 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
   li { display: flex; gap: 12px; align-items: baseline; padding: 11px 14px; background: var(--surface); border-top: 1px solid var(--border); }
@@ -31,6 +32,7 @@
   <h1 id="title">Card list</h1>
   <p class="sub" id="subtitle">Shared from TCG Collection Tracker</p>
   <a class="btn" id="open">Open in TCG Collection Tracker</a>
+  <a class="btn secondary" id="openWeb">Open in the web app</a>
   <a class="btn secondary" href="https://github.com/AngeloMalada/Tcg-Collection/releases/latest">Get the app (Android)</a>
   <ul id="cards" hidden></ul>
   <p class="note">The list is stored in this link only. Nothing is uploaded or saved anywhere.</p>
@@ -43,6 +45,7 @@
   var kind = params.has("r") ? "r" : params.has("z") ? "z" : params.has("d") ? "d" : "";
   var payload = kind ? params.get(kind) : "";
   var openButton = document.getElementById("open");
+  var openWebButton = document.getElementById("openWeb");
   var title = document.getElementById("title");
   var subtitle = document.getElementById("subtitle");
 
@@ -50,7 +53,7 @@
     title.textContent = "This link is incomplete";
     subtitle.textContent = "Ask your friend to share their list again.";
     subtitle.className = "sub error";
-    openButton.hidden = true;
+    openButton.hidden = openWebButton.hidden = true;
     return;
   }
 
@@ -63,6 +66,7 @@
     encodeURIComponent(fallback) + ";end";
   if (!/Android/i.test(navigator.userAgent)) appLink = "tcgvault://list?" + query;
   openButton.href = appLink;
+  openWebButton.href = "https://tcg-collection-web.vercel.app/list#" + query;
 
   if (params.get("web") !== "1" && /Android/i.test(navigator.userAgent)) {
     location.replace(appLink);
