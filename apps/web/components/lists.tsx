@@ -1,232 +1,70 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
-import { useDeferredValue, useEffect, useState } from 'react'
-import { changeList } from '@/lib/actions'
-import { STAY } from '@/lib/android'
+import Link from 'next/link'
+import { useState } from 'react'
 import { GAMES, type GameSlug } from '@/lib/games'
-import { search } from '@/lib/search'
-import { encodeLink, formatText, readList, type SharedLine, toHash } from '@/lib/shared-list'
-import type { ListEntry, ListType } from '@/lib/types'
-import { AddCard } from './add-card'
-import { CardRow, rowGrid } from './card-row'
-import { CardSheet } from './card-sheet'
-import { ActionLabel, actionButton, EmptyMessage, FoilBadge, LIST_TYPES, LISTS, Menu, SearchBar, Stepper } from './controls'
-import { Dialog } from './dialog'
-import { toast } from './toast'
-import { useChange } from './use-change'
-import { useGrowing, useRemembered } from './use-remembered'
+import { cards } from '@/lib/lists'
+import type { ListSummary, OthersLists } from '@/lib/types'
+import { ActionLabel, actionButton, EmptyMessage, GameBadge, ListBadge } from './controls'
+import { ListForm } from './list-form'
 
-const toLine = (e: ListEntry): SharedLine => ({
-  quantity: e.quantity,
-  name: e.cardName,
-  setCode: e.card?.setCode ?? null,
-  collectorNumber: e.card?.collectorNumber ?? null,
-  foil: e.foil,
-})
-const countCards = (entries: ListEntry[]) => entries.reduce((sum, e) => sum + e.quantity, 0)
-
-/** Hands [text] to the phone's share menu, or copies it where people paste into a chat themselves. */
-async function share(text: string, copied: string) {
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    await navigator.share({ text }).catch(() => {}) // closing the menu is not an error
-    return
-  }
-  await navigator.clipboard.writeText(text).then(
-    () => toast(copied),
-    () => toast('Your browser did not allow copying.'),
-  )
-}
-
-export function Lists({ slug, entries }: { slug: GameSlug; entries: ListEntry[] }) {
-  const { game, name: gameName } = GAMES[slug]
-  const [listType, setListType] = useRemembered<ListType>('listType', 'WANT')
-  const [query, setQuery] = useState('')
-  const [dialog, setDialog] = useState<'add' | 'friend'>()
-  const [openId, setOpenId] = useState<string>()
-  const [link, setLink] = useState('')
-
-  const list = entries.filter((e) => e.listType === listType)
-  const wanted = useDeferredValue(query)
-  const found = search(list, wanted, (e) => [e.cardName, e.card?.setCode ?? '', e.card?.setName ?? ''])
-  const [visible, end] = useGrowing(found, `lists:${slug}`, `${listType}|${wanted}`)
-  const open = list.find((e) => e.card?.id === openId)?.card
-  const listName = LISTS[listType].name.toLowerCase()
-
-  // Ready before it is needed: browsers only allow sharing right after a click.
-  useEffect(() => {
-    let current = true
-    const lines = entries.filter((e) => e.listType === listType).map(toLine)
-    encodeLink(listType, game, lines).then((encoded) => current && setLink(encoded))
-    return () => {
-      current = false
-    }
-  }, [entries, listType, game])
-
-  const count = countCards(list)
-  const shareLink = () =>
-    share(
-      `My ${listName} for ${gameName} (${count} card${count === 1 ? '' : 's'}):\n${link}`,
-      'Link copied. Paste it in a chat with your friend.',
-    )
-  const shareText = () => share(formatText(listType, game, list.map(toLine)), 'List copied as text.')
-
+/** The user's own lists for the chosen game, and those of other people for either game. */
+export function Lists({ slug, own, following, shared }: { slug: GameSlug; own: ListSummary[] } & OthersLists) {
+  const [creating, setCreating] = useState(false)
   return (
     <>
-      <div role="group" aria-label="List" className="grid grid-cols-2 gap-2">
-        {LIST_TYPES.map((type) => {
-          const { name, accent } = LISTS[type]
-          const selected = type === listType
-          return (
-            <button
-              key={type}
-              type="button"
-              aria-pressed={selected}
-              onClick={() => setListType(type)}
-              className={`flex h-10 items-center justify-center gap-1.5 rounded-lg border text-sm ${selected ? 'bg-raised font-semibold' : 'border-border bg-surface text-dim'}`}
-              style={selected ? { borderColor: `color-mix(in srgb, ${accent} 70%, transparent)` } : undefined}
-            >
-              {name}
-              <span className="font-mono text-xs" style={{ color: accent }}>
-                {countCards(entries.filter((e) => e.listType === type))}
-              </span>
-            </button>
-          )
-        })}
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-lg font-semibold">Your lists</h1>
+        <div>
+          <button type="button" className={`px-4 ${actionButton(true)}`} onClick={() => setCreating(true)}>
+            <ActionLabel icon="add">New list</ActionLabel>
+          </button>
+        </div>
       </div>
-      <div className="my-2.5 grid grid-cols-3 gap-2">
-        <button type="button" className={actionButton(true)} onClick={() => setDialog('add')}>
-          <ActionLabel icon="add">Add card</ActionLabel>
-        </button>
-        <Menu
-          label="Share"
-          disabled={list.length === 0}
-          className={actionButton()}
-          items={[
-            { key: 'link', label: 'Share link', onSelect: shareLink },
-            { key: 'text', label: 'Share as text', onSelect: shareText },
-          ]}
-        >
-          <ActionLabel icon="share">Share</ActionLabel>
-        </Menu>
-        <button type="button" className={actionButton()} onClick={() => setDialog('friend')}>
-          <ActionLabel icon="lists">Friend’s</ActionLabel>
-        </button>
-      </div>
-      <SearchBar value={query} onChange={setQuery} placeholder={`Search your ${listName}...`} />
-
-      {list.length === 0 ? (
-        <EmptyMessage title={`Your ${listName} is empty`}>
-          {listType === 'WANT'
-            ? 'Use Add card to search for any card you’re looking for, in any version or a specific printing.'
-            : 'Use Add card, or open a card in your collection and press + next to Trade, to offer it to friends.'}
+      {own.length === 0 ? (
+        <EmptyMessage title={`No ${GAMES[slug].name} lists yet`}>
+          Make as many as you like: cards you want, cards you trade, or ideas for a deck.
         </EmptyMessage>
-      ) : found.length === 0 ? (
-        <EmptyMessage title="No matching cards">Nothing on this list matches “{wanted.trim()}”.</EmptyMessage>
       ) : (
-        <ul className={rowGrid}>
-          {visible.map((entry) => (
-            <Entry
-              key={`${entry.listType}|${entry.entryKey}|${entry.foil}`}
-              entry={entry}
-              onOpen={entry.card ? () => setOpenId(entry.card!.id) : undefined}
-            />
-          ))}
-        </ul>
+        <Rows lists={own} detail={(list) => (list.public ? 'Public' : 'Private')} />
       )}
-      <div ref={end} />
-      {open && <CardSheet card={open} onClose={() => setOpenId(undefined)} />}
-      {dialog === 'add' && <AddCard slug={slug} listType={listType} onClose={() => setDialog(undefined)} />}
-      {dialog === 'friend' && <OpenFriendsList onClose={() => setDialog(undefined)} />}
+
+      <h2 className="mt-8 text-lg font-semibold">Following</h2>
+      {following.length === 0 ? (
+        <p className="mt-1 text-sm text-muted">Open someone’s list and press Follow to find it here again.</p>
+      ) : (
+        <Rows lists={following} detail={(list) => `by ${list.owner}`} badge />
+      )}
+
+      {shared.length > 0 && (
+        <>
+          <h2 className="mt-8 text-lg font-semibold">Shared with you</h2>
+          <Rows lists={shared} detail={(list) => `by ${list.owner}`} badge />
+        </>
+      )}
+      {creating && <ListForm slug={slug} onClose={() => setCreating(false)} />}
     </>
   )
 }
 
-function Entry({ entry, onOpen }: { entry: ListEntry; onOpen?: () => void }) {
-  const [quantity, change] = useChange(entry.quantity)
-  const { listType, foil, cardId, cardName, game, card, owned } = entry
-  const [status, color] =
-    listType === 'TRADE' && quantity > owned
-      ? [`Own ${owned} · listing more than you own`, 'text-gold']
-      : owned > 0
-        ? [cardId ? `Own ${owned}` : `Own ${owned} (all versions)`, 'text-emerald']
-        : ['Not owned', 'text-muted']
+function Rows(props: { lists: ListSummary[]; detail: (list: ListSummary) => string; badge?: boolean }) {
   return (
-    <CardRow
-      game={game}
-      name={cardName}
-      imageUrl={entry.imageUrl}
-      onOpen={onOpen}
-      details={
-        <>
-          <p className="mono flex items-center gap-1.5">
-            <span className="truncate">
-              {card ? `${card.setCode} · #${card.collectorNumber}` : cardId ? 'Details are being downloaded' : 'Any version'}
+    <ul className="mt-2.5 grid grid-cols-1 gap-2 lg:grid-cols-2">
+      {props.lists.map((list) => (
+        <li key={list.id}>
+          <Link href={`/lists/${list.id}`} className="panel flex items-center gap-3 px-3.5 py-3">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{list.name}</span>
+              <span className="mt-0.5 flex items-center gap-2 text-xs text-muted">
+                <ListBadge type={list.type} />
+                <span className="truncate">{props.detail(list)}</span>
+              </span>
             </span>
-            {foil && <FoilBadge game={game} />}
-          </p>
-          <p className={`truncate text-xs ${color}`}>{status}</p>
-        </>
-      }
-    >
-      <Stepper
-        value={quantity}
-        of={`${cardName} on your ${LISTS[listType].name.toLowerCase()}`}
-        color={LISTS[listType].accent}
-        onStep={(delta) => change(quantity + delta, () => changeList({ listType, foil, cardId, cardName, game, delta }))}
-      />
-    </CardRow>
-  )
-}
-
-/** Takes a link or a list as text and opens it on the friend's list screen. */
-function OpenFriendsList({ onClose }: { onClose: () => void }) {
-  const router = useRouter()
-  const [text, setText] = useState('')
-  const [count, setCount] = useState(0)
-  useEffect(() => {
-    let current = true
-    readList(text).then((list) => current && setCount(list.lines.length))
-    return () => {
-      current = false
-    }
-  }, [text])
-  const paste = () =>
-    navigator.clipboard.readText().then(setText, () => toast('Your browser did not allow that. Paste into the box instead.'))
-  return (
-    <Dialog title="Open a friend's list" onClose={onClose}>
-      <form
-        className="grid gap-3"
-        onSubmit={async (e) => {
-          e.preventDefault()
-          router.push(`/list#${await toHash(text)}${STAY}`)
-        }}
-      >
-        <p className="text-sm text-dim">
-          Paste the link or the list your friend sent to see which of their cards you want, and which of yours they do.
-        </p>
-        <label className="field-label">
-          Link or list
-          <textarea
-            className="field h-32 py-2"
-            autoFocus
-            placeholder={'https://…/list#r=…\nor 2x Lightning Bolt'}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-        </label>
-        {text.trim() && count === 0 && (
-          <p className="text-sm text-muted">No cards found. Paste the whole link, or one card per line like “2x Sol Ring”.</p>
-        )}
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" className={actionButton()} onClick={paste}>
-            Paste
-          </button>
-          <button className={actionButton(true)} disabled={count === 0}>
-            {count > 0 ? `Open ${count} card${count === 1 ? '' : 's'}` : 'Open'}
-          </button>
-        </div>
-      </form>
-    </Dialog>
+            {props.badge && <GameBadge game={list.game} />}
+            <span className="font-mono text-xs text-dim">{cards(list.cards)}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   )
 }

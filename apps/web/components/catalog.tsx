@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useDeferredValue, useState } from 'react'
 import { CATEGORIES, type GameSlug } from '@/lib/games'
-import { search } from '@/lib/search'
+import { search } from '@tcg-collection/api/search'
 import type { OwnedSet, Precon } from '@/lib/types'
 import { CodeBadge, EmptyMessage, FavoriteButton, SearchBar } from './controls'
 import { Icon } from './icons'

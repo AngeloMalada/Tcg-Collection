@@ -1,7 +1,8 @@
 import { and, asc, countDistinct, desc, eq, getTableColumns, inArray, sql, sum } from 'drizzle-orm'
 import { categoryFor, isUniversesBeyond } from './categories.js'
 import { db } from './db.js'
-import { type CardRow, cards, type Game, preconCards, type PreconRow, precons, type SetRow, sets } from './schema.js'
+import { cardNames, type CardRow, cards, type Game, preconCards, type PreconRow, precons, type SetRow, sets } from './schema.js'
+import { search } from './search.js'
 import * as upstream from './upstream.js'
 
 /*
@@ -91,6 +92,8 @@ export async function refreshCatalog() {
       await saveSets(ygo.sets)
       await savePrecons(ygo.precons)
     }),
+    refreshNames('MTG'),
+    refreshNames('YUGIOH'),
   ])
   const errors = results.filter((r) => r.status === 'rejected').map((r) => String(r.reason))
   for (const error of errors) console.error('Catalog refresh:', error)
@@ -196,8 +199,22 @@ async function fetchDeck(precon: PreconRow): Promise<upstream.DeckCard[]> {
   return (set?.cards ?? []).map((card) => ({ card, quantity: 1 }))
 }
 
-export const searchNames = (game: Game, query: string) =>
-  game === 'MTG' ? upstream.searchMtgNames(query) : upstream.searchYugiohNames(query)
+async function refreshNames(game: Game): Promise<string[]> {
+  const fetched = game === 'MTG' ? await upstream.fetchMtgNames() : await upstream.fetchYugiohNames()
+  const names = [...new Set(fetched)]
+  await db.insert(cardNames).values({ game, names }).onConflictDoUpdate({ target: cardNames.game, set: { names } })
+  return names
+}
+
+/** Card names that match [query], best first. Words may be left out, cut short or misspelled. */
+export async function searchNames(game: Game, query: string): Promise<string[]> {
+  const [stored] = await db.select().from(cardNames).where(eq(cardNames.game, game))
+  const names = stored?.names ?? (await refreshNames(game).catch((err) => (console.error(err), [])))
+  const found = search(names, query, (name) => [name]).slice(0, 40)
+  if (found.length > 0) return found
+  // Perhaps a card that is newer than our names.
+  return game === 'MTG' ? upstream.searchMtgNames(query) : upstream.searchYugiohNames(query)
+}
 
 /** Every printing of the card called [name], newest first. */
 export async function findPrintings(game: Game, name: string) {

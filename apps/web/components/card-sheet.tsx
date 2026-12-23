@@ -1,11 +1,14 @@
 'use client'
 
-import { changeList } from '@/lib/actions'
+import Link from 'next/link'
+import { useCallback, useEffect, useState } from 'react'
+import { changeList, findOnLists } from '@/lib/actions'
 import { rarityColor, type ShownCard } from '@/lib/cards'
-import type { ListType } from '@/lib/types'
-import { FavoriteButton, GameBadge, LIST_TYPES, LISTS, Stepper } from './controls'
+import { slugOf } from '@/lib/games'
+import { LIST_TYPES } from '@/lib/lists'
+import { FavoriteButton, GameBadge, ListBadge, Spinner, Stepper } from './controls'
 import { Dialog } from './dialog'
-import { useChange, useQuantity } from './use-change'
+import { Reload, useChange, useQuantity } from './use-change'
 
 /** Card art, or [fallback] when there is none. */
 export function CardImage(props: { src: string | null | undefined; className: string; fallback: React.ReactNode }) {
@@ -70,32 +73,65 @@ export function CardSheet({ card, onClose }: { card: ShownCard; onClose: () => v
         </div>
         <Stepper value={quantity} of={`Copies of ${card.name}`} onStep={step} />
       </div>
-      <div className="mt-2.5 grid grid-cols-2 gap-2.5">
-        {LIST_TYPES.map((type) => (
-          <ListCounter key={type} card={card} type={type} />
-        ))}
-      </div>
+      <CardLists card={card} />
     </Dialog>
   )
 }
 
-function ListCounter({ card, type }: { card: ShownCard; type: ListType }) {
-  const [quantity, change] = useChange(type === 'WANT' ? card.want : card.trade)
-  const { short, name, accent } = LISTS[type]
-  const color = quantity > 0 ? accent : 'var(--muted)'
-  const step = (delta: 1 | -1) => {
-    const entry = { listType: type, foil: false, cardId: card.id, cardName: card.name, game: card.game, delta }
-    change(quantity + delta, () => changeList(entry))
+type OnList = Awaited<ReturnType<typeof findOnLists>>[number]
+
+/** The user's lists, each with how many of this card are on it. */
+function CardLists({ card }: { card: ShownCard }) {
+  const { id, game } = card
+  const [lists, setLists] = useState<OnList[] | null>()
+  const load = useCallback(() => findOnLists(game, id).then(setLists), [game, id])
+  useEffect(() => {
+    load().catch(() => setLists(null))
+  }, [load])
+  if (!lists) {
+    return <p className="mt-4 text-sm text-muted">{lists === null ? 'Your lists could not be loaded.' : <Spinner label="Loading your lists..." />}</p>
   }
   return (
-    <div
-      className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 rounded-lg border bg-raised px-2.5 py-2"
-      style={{ borderColor: quantity > 0 ? `color-mix(in srgb, ${accent} 55%, transparent)` : 'var(--border)' }}
-    >
-      <span className="font-mono text-xs font-semibold uppercase" style={{ color }}>
-        {short}
+    <section className="mt-4">
+      <h3 className="text-sm font-medium">Your lists</h3>
+      {lists.length === 0 ? (
+        <p className="mt-1 text-sm text-muted">
+          None yet. Make one on the{' '}
+          <Link href={`/${slugOf(game)}/lists`} className="underline underline-offset-4">
+            Lists tab
+          </Link>{' '}
+          to keep track of cards you want or trade.
+        </p>
+      ) : (
+        <Reload value={load}>
+          <ul className="mt-1 divide-y divide-border">
+            {lists.map((list) => (
+              <ListCounter key={list.id} card={card} list={list} />
+            ))}
+          </ul>
+        </Reload>
+      )}
+    </section>
+  )
+}
+
+function ListCounter({ card, list }: { card: ShownCard; list: OnList }) {
+  const [quantity, change] = useChange(list.quantity)
+  const step = (delta: 1 | -1) =>
+    change(quantity + delta, () => changeList(list.id, { foil: false, cardId: card.id, cardName: card.name, delta }))
+  return (
+    <li className="flex items-center justify-between gap-3 py-2">
+      <span className="min-w-0">
+        <span className="block truncate text-sm">{list.name}</span>
+        <ListBadge type={list.type} />
       </span>
-      <Stepper value={quantity} of={`${card.name} on your ${name.toLowerCase()}`} onStep={step} primary={false} />
-    </div>
+      <Stepper
+        value={quantity}
+        of={`${card.name} on ${list.name}`}
+        color={quantity > 0 ? LIST_TYPES[list.type].accent : 'var(--muted)'}
+        onStep={step}
+        primary={false}
+      />
+    </li>
   )
 }

@@ -8,6 +8,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
 
@@ -56,7 +57,36 @@ export const userItems = pgTable(
     data: jsonb(),
     rev: integer().notNull(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.kind, t.key] }), index().on(t.userId, t.rev)],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.kind, t.key] }),
+    index().on(t.userId, t.rev),
+    // Links name a list by its id alone, so no two users may have the same one.
+    uniqueIndex('user_items_list_id_idx').on(t.key).where(sql`${t.kind} = 'card_list'`),
+  ],
+)
+
+/** Who may see a private list. */
+export const listShares = pgTable(
+  'list_shares',
+  {
+    listId: text('list_id').notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.listId, t.userId] }), index().on(t.userId)],
+)
+
+/** Lists of other people that a user keeps an eye on. */
+export const listFollows = pgTable(
+  'list_follows',
+  {
+    listId: text('list_id').notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.listId, t.userId] }), index().on(t.userId)],
 )
 
 // --- Shared card catalog, filled from Scryfall, MTGJSON and YGOPRODeck ---
@@ -125,6 +155,12 @@ export const preconCards = pgTable(
   },
   (t) => [primaryKey({ columns: [t.preconId, t.cardId] })],
 )
+
+/** The names of all cards of a game, for searching them. */
+export const cardNames = pgTable('card_names', {
+  game: text().$type<Game>().primaryKey(),
+  names: jsonb().$type<string[]>().notNull(),
+})
 
 export type SetRow = typeof sets.$inferSelect
 export type CardRow = typeof cards.$inferSelect
