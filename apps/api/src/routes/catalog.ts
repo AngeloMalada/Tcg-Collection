@@ -1,0 +1,62 @@
+import { Hono } from 'hono'
+import { z } from 'zod'
+import * as catalog from '../catalog.js'
+import { validate } from '../validate.js'
+
+const HOUR = 3600
+export const gameSchema = z.enum(['YUGIOH', 'MTG'])
+const byGame = validate('query', z.object({ game: gameSchema.optional() }))
+
+/** The same for everybody, so Vercel's CDN may keep it; the device itself always revalidates. */
+const cacheFor = (hours: number) =>
+  `public, max-age=0, s-maxage=${hours * HOUR}, stale-while-revalidate=${24 * HOUR}`
+
+/** Public, read-only card catalog. */
+export const catalogRoutes = new Hono()
+  .get('/sets', byGame, async (c) => {
+    const { game } = c.req.valid('query')
+    let sets = await catalog.listSets(game)
+    if (sets.length === 0) {
+      await catalog.refreshCatalog() // first request to an empty database
+      sets = await catalog.listSets(game)
+    }
+    if (sets.length > 0) c.header('Cache-Control', cacheFor(1))
+    return c.json({ sets }, 200)
+  })
+  .get('/sets/:id/cards', async (c) => {
+    const found = await catalog.getSetWithCards(c.req.param('id'))
+    if (!found) return c.json({ error: 'No such set.' }, 404)
+    c.header('Cache-Control', cacheFor(24))
+    return c.json(found, 200)
+  })
+  .get('/precons', byGame, async (c) => {
+    const precons = await catalog.listPrecons(c.req.valid('query').game)
+    if (precons.length > 0) c.header('Cache-Control', cacheFor(1))
+    return c.json({ precons }, 200)
+  })
+  .get('/precons/:id/cards', async (c) => {
+    const found = await catalog.getPreconWithCards(c.req.param('id'))
+    if (!found) return c.json({ error: 'No such precon.' }, 404)
+    if (found.cards.length > 0) c.header('Cache-Control', cacheFor(24))
+    return c.json(found, 200)
+  })
+  .get(
+    '/search',
+    validate('query', z.object({ game: gameSchema, q: z.string().trim().min(2).max(100) })),
+    async (c) => {
+      const { game, q } = c.req.valid('query')
+      const names = await catalog.searchNames(game, q)
+      c.header('Cache-Control', cacheFor(24))
+      return c.json({ names }, 200)
+    },
+  )
+  .get(
+    '/printings',
+    validate('query', z.object({ game: gameSchema, name: z.string().trim().min(1).max(200) })),
+    async (c) => {
+      const { game, name } = c.req.valid('query')
+      const printings = await catalog.findPrintings(game, name)
+      c.header('Cache-Control', cacheFor(24))
+      return c.json({ printings }, 200)
+    },
+  )

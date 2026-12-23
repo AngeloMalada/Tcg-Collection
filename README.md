@@ -1,0 +1,65 @@
+# TCG Collection
+
+Track Magic: The Gathering and Yu-Gi-Oh! cards on Android and on the web, with one account.
+
+| Path | What it is |
+| --- | --- |
+| `apps/api` | Backend: Hono on Vercel, Postgres on Neon (Drizzle) |
+| `apps/web` | Web app: Next.js on Vercel |
+| `apps/android` | Android app: Kotlin, Compose, Room |
+| `docs` | GitHub Pages page that opens shared lists in the app |
+
+## How it fits together
+
+- **Catalog.** Only the API talks to Scryfall, MTGJSON and YGOPRODeck. It stores what it fetches in Neon: set and
+  deck lists daily (Vercel Cron), the cards of a set or deck the first time someone opens it.
+- **Accounts.** A username and password give a session token that lasts until sign-out. There is no password reset.
+  Ten wrong passwords in a row lock the account for 15 minutes.
+- **User data.** Everything a user owns or marks is one row in `user_items`: a kind, a key and a JSON value. The shapes
+  are defined in `apps/api/src/items.ts` and mirrored by the Android app in `data/sync/SyncItems.kt`; change them together.
+- **Android** keeps working on its own database, signed in or not, and syncs when it starts, comes to the front, or
+  something changes. If the same item was changed in two places, the change that reaches the server last wins. When a
+  phone with its own collection joins an account, the higher count of each card is kept.
+- **Web** talks to the API from the Next.js server only. The session token is in an httpOnly cookie.
+
+## Run it locally
+
+Needs Node 24 and a Postgres database.
+
+```bash
+npm install
+cp apps/api/.env.example apps/api/.env          # then set DATABASE_URL
+cp apps/web/.env.example apps/web/.env.local
+npm run db:migrate -w apps/api
+npm run dev:api                                 # http://localhost:8787
+npm run dev:web                                 # http://localhost:3000, in another terminal
+```
+
+Android, from `apps/android` (open this folder in Android Studio). It uses the live API unless told otherwise:
+
+```bash
+./gradlew installDebug
+./gradlew installDebug -PapiBaseUrl=http://10.0.2.2:8787   # the API on this computer, from the emulator
+```
+
+`local.properties` and `keystore.properties` belong in `apps/android`.
+
+## Check it
+
+```bash
+npm run typecheck
+npm test                                        # needs a Postgres database, see apps/api/vitest.config.ts
+cd apps/android && ./gradlew testDebugUnitTest
+```
+
+## Deploy
+
+Two Vercel projects are connected to this repository, one per root directory. A push to `main` deploys both.
+
+| Project | Root directory | Environment variables (production) |
+| --- | --- | --- |
+| `tcg-collection-api` | `apps/api` | `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `CRON_SECRET` |
+| `tcg-collection-web` | `apps/web` | `API_URL` |
+
+Production builds of the API apply pending migrations first. After changing `apps/api/src/schema.ts`, run
+`npm run db:generate -w apps/api` and commit the result. Preview deployments of the API have no database.

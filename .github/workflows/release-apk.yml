@@ -13,6 +13,9 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/android
 
     steps:
       - name: Checkout repository
@@ -76,7 +79,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: tcg-collection-tracker-${{ steps.prepare.outputs.tag }}-apk
-          path: dist/**/*.apk
+          path: apps/android/dist/**/*.apk
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/release-')
@@ -87,4 +90,4 @@ jobs:
           name: TCG Collection Tracker ${{ steps.prepare.outputs.tag }}
           generate_release_notes: true
           # Only the signed APK: the in-app updater downloads the first .apk it finds.
-          files: dist/release/*.apk
+          files: apps/android/dist/release/*.apk
