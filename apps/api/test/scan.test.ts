@@ -1,38 +1,45 @@
 import { expect, test } from 'vitest'
 import * as scan from '../src/scan.js'
 
-const lines = (...texts: string[]) => texts.map((text, i) => ({ text, x: 0, y: i * 10, height: 8 }))
+const codes = (text: string) => scan.printedCodes([{ text }]).map((c) => `${c.set}-${c.number}`)
 
-test('ratio is the share of common characters', () => {
-  expect(scan.ratio('POT OF GREED', 'POT OF GREED')).toBe(100)
-  expect(scan.ratio('ABCD', 'ABXD')).toBe(75)
-  expect(scan.ratio('ABCD', 'ABXD', 80)).toBe(0) // gives up early
-  expect(scan.ratio('', '')).toBe(0)
+test.each([
+  ['LOB-EN005', 'LOB-005'],
+  ['MP25 - DE201', 'MP25-201'],
+  ['SDK-001', 'SDK-001'],
+  ['SHSP-ENSE1', 'SHSP-SE1'],
+  // As read on real photos of RA02-EN023.
+  ['RA02-L:N023', 'RA02-023'],
+  ['RA02-L:023', 'RA02-023'],
+  ['RA02-LK023', 'RA02-023'],
+  ['RA02 EN023', 'RA02-023'],
+  ['RA02EN023', 'RA02-023'],
+  ['LOB-EN005 1st Edition', 'LOB-005'],
+])('the code %s', (text, code) => {
+  expect(new Set(codes(text))).toEqual(new Set([code]))
 })
 
-test('set codes match in every language and with misread digits', () => {
-  expect(scan.printedCodes(lines('LOB-EN005', 'MP25 - DE2O1', 'SDK-001', 'ATK/3000 DEF/2500')).map((c) => c.text)).toEqual([
-    'LOB-EN005', 'MP25-DE2O1', 'SDK-001',
-  ])
-  expect(scan.codeKey('MP25-DE2O1')).toBe('MP25-201')
-  expect(scan.codeKey('SDK-001')).toBe('SDK-001')
-  expect(scan.codeKey('LOB-89631139')).toBe('LOB-89631139')
+test('other text on cards is no code', () => {
+  expect(['ATK/3000 DEF/2500', '89631139 1st Edition', 'once per turn. While', '[Dragon/Fusion/Effect]'].flatMap(codes)).toEqual([])
 })
 
-test('passcodes and Magic collector lines', () => {
-  expect(scan.printedPasscodes(lines('89631139 1st Edition', '123456789', '5514452O'))).toEqual(['89631139', '55144520'])
+test('numbers match with misread digits, and old regions have their own', () => {
+  const cards = ['SDK-036', 'SDK-E036', 'SDK-E012', 'SDK-101'].map((collectorNumber) => ({ collectorNumber }))
+  const find = (text: string) =>
+    scan.printedCodes([{ text }]).flatMap((code) => scan.cardsWithCode(cards, code).cards).map((c) => c.collectorNumber)
+  expect(find('SDK-036')).toEqual(['SDK-036'])
+  expect(find('SDK-G036')).toEqual(['SDK-E036'])
+  expect(find('SDK-DE012')).toEqual(['SDK-E012'])
+  expect(find('SDK-IOL')).toEqual(['SDK-101'])
+  expect(find('SDK-099')).toEqual([])
+})
+
+test('Magic collector lines', () => {
+  const lines = (...texts: string[]) => texts.map((text) => ({ text }))
   expect(scan.printedSets(lines('FDN • EN  Some Artist', 'MH3·EN', 'BLB EN', 'Flying'))).toEqual(['FDN', 'MH3', 'BLB'])
-  expect(scan.printedNumbers(lines('R 0123', '045/281 C'))).toEqual(['123', '45'])
+  expect(scan.printedNumbers(lines('create a 1/1 Cat', '3/2', 'U0004', '2024 Wizards'))).toEqual(['4'])
+  expect(scan.printedNumbers(lines('draw 2 cards', '045/281 C'))).toEqual(['45'])
+  expect(scan.printedNumbers(lines('draw 2 cards', 'M 12'))).toEqual(['12'])
+  expect(scan.printedNumbers(lines('Flying', '12'))).toEqual(['12'])
   expect(scan.plainNumber('007')).toBe('7')
-})
-
-test('titles are found with typos, in two pieces, and above the text of the card', () => {
-  const names = ['Blue-Eyes White Dragon', 'Blue-Eyes Ultimate Dragon', 'Pot of Greed', 'Lifelink', 'Ajani, Caller // Ajani, Hero']
-  const match = (game: 'YUGIOH' | 'MTG', ...texts: string[]) => scan.matchTitle(game, lines(...texts), names)
-  expect(match('YUGIOH', 'BLUE-EYES WHlTE DRAGON', '[Dragon/Normal]').name).toBe('Blue-Eyes White Dragon')
-  expect(match('YUGIOH', 'BLUE-EYES', 'WHITE DRAGON').name).toBe('Blue-Eyes White Dragon')
-  expect(match('MTG', 'Ajani, Cailer', 'Creature', 'Lifelink').name).toBe('Ajani, Caller // Ajani, Hero')
-  const row = [{ text: 'GREED', x: 90, y: 10, height: 8 }, { text: 'POT OF', x: 0, y: 11, height: 8 }]
-  expect(scan.matchTitle('YUGIOH', row, names)).toEqual({ name: 'Pot of Greed', confidence: 100 })
-  expect(match('YUGIOH', '12')).toEqual({ name: '', confidence: 0 })
 })

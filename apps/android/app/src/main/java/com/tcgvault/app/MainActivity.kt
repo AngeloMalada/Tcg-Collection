@@ -97,7 +97,6 @@ import com.tcgvault.app.ui.screens.ListsScreen
 import com.tcgvault.app.ui.screens.AddCardSheet
 import com.tcgvault.app.ui.screens.ListDetailScreen
 import com.tcgvault.app.ui.screens.ListFormSheet
-import com.tcgvault.app.ui.screens.FixScanSheet
 import com.tcgvault.app.ui.screens.ScanScreen
 import com.tcgvault.app.ui.screens.SetDetailScreen
 import com.tcgvault.app.ui.screens.SetsScreen
@@ -254,8 +253,7 @@ private fun TcgVaultRoot(
 
     val market by cardmarketViewModel.state.collectAsState()
 
-    val scan by scanViewModel.scan.collectAsState()
-    val fixScan by scanViewModel.fix.collectAsState()
+    val scanState by scanViewModel.state.collectAsState()
     val cardToOpen by scanViewModel.cardToOpen.collectAsState()
 
     val account by viewModel.account.collectAsState()
@@ -465,12 +463,12 @@ private fun TcgVaultRoot(
                 composable(TopLevelTab.SCAN.route) {
                     ScanScreen(
                         game = selectedGame,
-                        scan = scan?.takeIf { it.game == selectedGame },
-                        newPhotoFile = scanViewModel::newPhotoFile,
+                        state = scanState,
+                        onStart = scanViewModel::start,
+                        onStop = { scanViewModel.stop() },
+                        wantsPicture = { scanViewModel.wantsPicture },
+                        onPicture = { scanViewModel.look(selectedGame, it) },
                         onPhoto = { scanViewModel.read(selectedGame, it) },
-                        onRetry = scanViewModel::retry,
-                        onDiscard = scanViewModel::discard,
-                        onFix = scanViewModel::openFix,
                         bottomContentPadding = floatingBarClearance
                     )
                 }
@@ -613,17 +611,6 @@ private fun TcgVaultRoot(
     }
 
     market?.let { CardmarketSheet(it, onDismiss = cardmarketViewModel::close) }
-
-    fixScan?.let { state ->
-        FixScanSheet(
-            state = state,
-            onQueryChange = scanViewModel::updateFixQuery,
-            onSelectName = scanViewModel::selectFixName,
-            onSearch = scanViewModel::searchFix,
-            onPick = scanViewModel::pickPrinting,
-            onDismiss = scanViewModel::closeFix
-        )
-    }
 
     listForm?.let { form ->
         ListFormSheet(

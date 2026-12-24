@@ -128,9 +128,9 @@ export async function createPrecon(precon: {
 
 // --- Lookups for things that open on top of a page ---
 
-/** Which card a photo shows, by the text on it. */
-export async function identifyCard(game: Game, lines: TextLine[]) {
-  return read(publicApi.catalog.scan.$post({ json: { game, lines } }))
+/** The id of the card whose printed code is in this text. */
+export async function findCardByCode(game: Game, lines: TextLine[]) {
+  return (await read(publicApi.catalog.scan.$post({ json: { game, lines } }))).printing?.card.id
 }
 
 export async function searchNames(game: Game, q: string) {

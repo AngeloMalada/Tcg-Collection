@@ -27,7 +27,6 @@ import com.tcgvault.app.data.remote.ApiClient
 import com.tcgvault.app.data.remote.ApiPrinting
 import com.tcgvault.app.data.remote.ApiTextLine
 import com.tcgvault.app.data.remote.MarketCard
-import com.tcgvault.app.data.remote.ScanStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -208,11 +207,11 @@ class TcgRepository(
             .sortedWith(compareByDescending<CardPrintingOption> { it.releaseDate }.thenBy { it.setCode }.thenBy { it.card.collectorNumber })
     }
 
-    /** Which card a photo with these lines of text shows. Needs a connection. */
-    suspend fun identifyCard(game: TcgGame, lines: List<ApiTextLine>): ScannedCard {
+    /** The id of the card whose printed code is in this text, or null. Needs a connection. */
+    suspend fun findCardByCode(game: TcgGame, lines: List<ApiTextLine>): String? {
+        if (lines.none { it.text.contains(NUMBER) }) return null // every code has one
         // The limits of the server; no card has more text than that.
-        val found = api.identifyCard(game, lines.take(100).map { it.copy(text = it.text.take(300)) })
-        return ScannedCard(found.name, found.status, found.note, found.printing?.toOption())
+        return api.findCardByCode(game, lines.take(100).map { it.copy(text = it.text.take(300)) })
     }
 
     /** Where Cardmarket sells this card. Needs a connection. */
@@ -451,13 +450,8 @@ class TcgRepository(
 /** Card names found by the "Add card" search; [online] is false when the online search failed. */
 data class CardNameSearch(val names: List<String>, val online: Boolean)
 
-/** What a photo was taken for; [name] is empty when that is unknown, [note] says why it needs a look. */
-data class ScannedCard(
-    val name: String,
-    val status: ScanStatus,
-    val note: String?,
-    val printing: CardPrintingOption?
-)
+/** Two digits, which may have been read as letters. */
+private val NUMBER = Regex("[0-9OIL]{2}", RegexOption.IGNORE_CASE)
 
 /** One printing to choose from. */
 data class CardPrintingOption(

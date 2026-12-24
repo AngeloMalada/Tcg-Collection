@@ -3,27 +3,27 @@ package com.tcgvault.app.ui.screens
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.graphics.Rect
 import android.net.Uri
 import android.provider.Settings
+import android.util.Size as PixelSize
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
-import androidx.camera.core.ImageCapture
-import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.TorchState
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,90 +33,83 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Observer
-import coil.compose.AsyncImage
 import com.tcgvault.app.data.model.TcgGame
-import com.tcgvault.app.data.remote.ScanStatus
-import com.tcgvault.app.data.repository.CardPrintingOption
 import com.tcgvault.app.ui.components.gameAccentColor
 import com.tcgvault.app.ui.theme.SubtleBorder
-import com.tcgvault.app.ui.theme.TextMuted
 import com.tcgvault.app.ui.theme.TextPrimary
 import com.tcgvault.app.ui.theme.TextSecondary
 import com.tcgvault.app.ui.theme.VaultAccentWhite
 import com.tcgvault.app.ui.theme.VaultBackground
-import com.tcgvault.app.ui.theme.VaultGold
 import com.tcgvault.app.ui.theme.VaultSurface
-import com.tcgvault.app.ui.theme.VaultSurfaceElevated
-import com.tcgvault.app.ui.viewmodel.FixScanState
-import com.tcgvault.app.ui.viewmodel.Scan
-import com.tcgvault.app.ui.viewmodel.ScanResult
-import java.io.File
+import com.tcgvault.app.ui.viewmodel.ScanState
+import java.util.concurrent.Executors
 
-/** Photographs a card, works out which one it is, and opens it on Cardmarket to see its price. */
+/** What to hold in the frame, with an example of it. */
+private fun codeHint(game: TcgGame) = when (game) {
+    TcgGame.YUGIOH -> "Hold the code under the picture in the frame, like RA02-EN023."
+    TcgGame.MTG -> "Hold the number and set at the bottom left in the frame, like 0123 FDN • EN."
+}
+
+/** Watches the camera for the printed code of a card, which then opens on Cardmarket to see its price. */
 @Composable
 fun ScanScreen(
     game: TcgGame,
-    scan: Scan?,
-    newPhotoFile: () -> File,
+    state: ScanState,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    /** Both are called on the thread of the camera. */
+    wantsPicture: () -> Boolean,
+    onPicture: (Bitmap) -> Unit,
     onPhoto: (Uri) -> Unit,
-    onRetry: () -> Unit,
-    onDiscard: () -> Unit,
-    onFix: () -> Unit,
     bottomContentPadding: Dp = 24.dp
 ) {
     Column(
@@ -124,40 +117,23 @@ fun ScanScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            .padding(top = 10.dp, bottom = bottomContentPadding),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(top = 10.dp, bottom = bottomContentPadding)
     ) {
-        CameraPanel(game, newPhotoFile, onPhoto)
-        if (scan != null) ScanRow(scan, onRetry, onDiscard, onFix) else NoScan(game)
+        CameraPanel(game, state, onStart, onStop, wantsPicture, onPicture, onPhoto)
     }
 }
 
+/** The camera with a frame to hold the code in, or a photo from the device. */
 @Composable
-private fun NoScan(game: TcgGame) {
-    Surface(
-        color = VaultSurface,
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, SubtleBorder),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Scan a card to check its price", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Fill the frame with one ${game.displayName} card and take a photo. " +
-                    "Its page on Cardmarket opens by itself. " +
-                    "If there are several versions, you are asked which one it is.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextMuted,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-/** The camera with a frame to hold a card in, or a photo from the device. */
-@Composable
-private fun CameraPanel(game: TcgGame, newPhotoFile: () -> File, onPhoto: (Uri) -> Unit) {
+private fun CameraPanel(
+    game: TcgGame,
+    state: ScanState,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    wantsPicture: () -> Boolean,
+    onPicture: (Bitmap) -> Unit,
+    onPhoto: (Uri) -> Unit
+) {
     val context = LocalContext.current
     fun isAllowed() =
         ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -166,7 +142,6 @@ private fun CameraPanel(game: TcgGame, newPhotoFile: () -> File, onPhoto: (Uri) 
     var allowed by remember { mutableStateOf(isAllowed()) }
     var asked by rememberSaveable { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
-    var isTaking by remember { mutableStateOf(false) }
 
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { photo ->
@@ -189,14 +164,33 @@ private fun CameraPanel(game: TcgGame, newPhotoFile: () -> File, onPhoto: (Uri) 
 
     val controller = remember {
         LifecycleCameraController(context).apply {
-            setEnabledUseCases(CameraController.IMAGE_CAPTURE)
-            imageCaptureMode = ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY // small print has to be readable
+            setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
+            imageAnalysisTargetSize = CameraController.OutputSize(PixelSize(1440, 1920)) // the code is small print
         }
     }
     val hasFlashlight = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH) }
     var isLit by remember { mutableStateOf(false) }
     val showCamera = hasCamera && allowed
     if (showCamera) {
+        // Only when the screen opens: after coming back from Cardmarket, the card may still be in view.
+        LaunchedEffect(Unit) { onStart() }
+        DisposableEffect(Unit) { onDispose(onStop) }
+
+        val takePicture by rememberUpdatedState(onPicture)
+        DisposableEffect(controller) {
+            val thread = Executors.newSingleThreadExecutor()
+            controller.setImageAnalysisAnalyzer(thread) { image ->
+                image.use {
+                    if (wantsPicture()) {
+                        takePicture(pictureInFrame(it.toBitmap(), it.cropRect, it.imageInfo.rotationDegrees))
+                    }
+                }
+            }
+            onDispose {
+                controller.clearImageAnalysisAnalyzer()
+                thread.shutdown()
+            }
+        }
         DisposableEffect(lifecycleOwner) {
             controller.initializationFuture.addListener({
                 val back = CameraSelector.DEFAULT_BACK_CAMERA
@@ -216,32 +210,6 @@ private fun CameraPanel(game: TcgGame, newPhotoFile: () -> File, onPhoto: (Uri) 
         }
     }
 
-    fun takePhoto() {
-        isTaking = true
-        problem = null
-        val file = newPhotoFile()
-        // The photo is cropped to what the preview shows.
-        val saved = object : ImageCapture.OnImageSavedCallback {
-            override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                isTaking = false
-                onPhoto(file.toUri())
-            }
-
-            override fun onError(exception: ImageCaptureException) {
-                isTaking = false
-                problem = "The photo could not be taken. Please try again."
-            }
-        }
-        runCatching {
-            controller.takePicture(
-                ImageCapture.OutputFileOptions.Builder(file).build(), ContextCompat.getMainExecutor(context), saved
-            )
-        }.onFailure { // the camera is still starting
-            isTaking = false
-            problem = "The camera is not ready yet."
-        }
-    }
-
     Surface(
         color = VaultSurface,
         shape = RoundedCornerShape(8.dp),
@@ -254,7 +222,7 @@ private fun CameraPanel(game: TcgGame, newPhotoFile: () -> File, onPhoto: (Uri) 
                 Box(
                     modifier = Modifier
                         .heightIn(max = height)
-                        .aspectRatio(0.78f)
+                        .aspectRatio(1f)
                         .background(Color.Black),
                     contentAlignment = Alignment.Center
                 ) {
@@ -269,12 +237,7 @@ private fun CameraPanel(game: TcgGame, newPhotoFile: () -> File, onPhoto: (Uri) 
                         },
                         modifier = Modifier.matchParentSize()
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize(0.9f)
-                            .aspectRatio(0.716f)
-                            .border(2.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
-                    )
+                    CodeFrame(if (state.isLooking) gameAccentColor(game) else Color.White.copy(alpha = 0.7f))
                 }
             } else {
                 Column(
@@ -284,8 +247,8 @@ private fun CameraPanel(game: TcgGame, newPhotoFile: () -> File, onPhoto: (Uri) 
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = if (hasCamera) "Allow the camera to scan cards, or choose photos of them."
-                        else "No camera found. Choose photos of your cards.",
+                        text = if (hasCamera) "Allow the camera to scan cards, or choose a photo."
+                        else "No camera found. Choose a photo of your card.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                         textAlign = TextAlign.Center
@@ -303,14 +266,26 @@ private fun CameraPanel(game: TcgGame, newPhotoFile: () -> File, onPhoto: (Uri) 
                     }
                 }
             }
-            problem?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                    modifier = Modifier.padding(top = 10.dp)
-                )
-            }
+            Text(
+                text = codeHint(game),
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextPrimary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)
+            )
+            Text(
+                text = problem ?: when {
+                    state.isLooking -> "Looking for the code…"
+                    state.message != null -> state.message
+                    showCamera -> "Tap the button to scan a card."
+                    else -> ""
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+                textAlign = TextAlign.Center,
+                minLines = 2,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)
+            )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -328,7 +303,7 @@ private fun CameraPanel(game: TcgGame, newPhotoFile: () -> File, onPhoto: (Uri) 
                     Text("Photo", color = TextSecondary)
                 }
                 if (showCamera) {
-                    ShutterButton(accent = gameAccentColor(game), enabled = !isTaking, onClick = ::takePhoto)
+                    ScanButton(gameAccentColor(game), state.isLooking, onClick = if (state.isLooking) onStop else onStart)
                     if (hasFlashlight) {
                         IconToggleButton(
                             checked = isLit,
@@ -352,185 +327,49 @@ private fun CameraPanel(game: TcgGame, newPhotoFile: () -> File, onPhoto: (Uri) 
     }
 }
 
+/** Darkens what is not read. */
 @Composable
-private fun ShutterButton(accent: Color, enabled: Boolean, onClick: () -> Unit) {
+private fun CodeFrame(color: Color) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val frame = Size(size.width * FRAME_WIDTH, size.height * FRAME_HEIGHT)
+        val corner = Offset((size.width - frame.width) / 2, (size.height - frame.height) / 2)
+        clipRect(corner.x, corner.y, corner.x + frame.width, corner.y + frame.height, ClipOp.Difference) {
+            drawRect(Color.Black.copy(alpha = 0.55f))
+        }
+        drawRoundRect(color, corner, frame, CornerRadius(8.dp.toPx()), Stroke(2.dp.toPx()))
+    }
+}
+
+@Composable
+private fun ScanButton(accent: Color, isLooking: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(64.dp)
             .clip(CircleShape)
             .border(4.dp, accent, CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "Scan card" }
-            .padding(8.dp)
-            .background(VaultAccentWhite.copy(alpha = if (enabled) 1f else 0.4f), CircleShape)
-    )
-}
-
-@Composable
-private fun ScanRow(scan: Scan, onRetry: () -> Unit, onDiscard: () -> Unit, onFix: () -> Unit) {
-    val found = scan.found
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = found != null, onClick = onFix),
-        color = VaultSurface,
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, if (found != null) VaultGold.copy(alpha = 0.6f) else SubtleBorder)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = if (isLooking) "Stop scanning" else "Scan card" },
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            AsyncImage(
-                model = scan.photo,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .width(42.dp)
-                    .height(58.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(VaultSurfaceElevated)
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = when (scan.result) {
-                        ScanResult.Reading -> "Reading card…"
-                        is ScanResult.Failed -> "Scan failed"
-                        is ScanResult.Found -> scan.result.card.name.ifEmpty { "Unknown card" }
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = when (scan.result) {
-                        ScanResult.Reading -> "Name, set and number"
-                        is ScanResult.Failed -> scan.result.message
-                        is ScanResult.Found -> scan.result.card.note ?: "Pick the version you have."
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextMuted
-                )
-            }
-            when (scan.result) {
-                ScanResult.Reading ->
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = TextSecondary)
-                is ScanResult.Failed -> TextButton(onClick = onRetry) { Text("Try again", color = TextPrimary) }
-                is ScanResult.Found -> TextButton(onClick = onFix) {
-                    Text(if (found?.status == ScanStatus.VERSION) "Pick" else "Check", color = VaultGold)
-                }
-            }
-            IconButton(onClick = onDiscard, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    Icons.Default.Close,
-                    contentDescription = "Discard",
-                    tint = TextSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-    }
-}
-
-/** Corrects what a photo was taken for: another card, or another printing of it. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun FixScanSheet(
-    state: FixScanState,
-    onQueryChange: (String) -> Unit,
-    onSelectName: (String) -> Unit,
-    onSearch: () -> Unit,
-    onPick: (CardPrintingOption) -> Unit,
-    onDismiss: () -> Unit
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = VaultSurface,
-        contentColor = TextPrimary
-    ) {
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
-        ) {
-            val name = state.name
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                AsyncImage(
-                    model = state.scan.photo,
-                    contentDescription = "Your photo",
-                    modifier = Modifier
-                        .heightIn(max = 130.dp)
-                        .width(95.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = name ?: "Which card is this?",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary
-                    )
-                    if (name != null) {
-                        state.scan.found?.takeIf { it.name == name }?.note?.let {
-                            Text(it, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                        }
-                        TextButton(onClick = onSearch, contentPadding = PaddingValues(0.dp)) {
-                            Text("Not this card", color = VaultGold)
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            if (name == null) {
-                CardNameSearchResults(
-                    state.query, state.names, state.isSearching, state.offline, onQueryChange, onSelectName
-                )
-            } else {
-                PickPrinting(state, onPick)
-            }
-        }
+                .size(if (isLooking) 24.dp else 48.dp)
+                .background(VaultAccentWhite, if (isLooking) RoundedCornerShape(4.dp) else CircleShape)
+        )
     }
 }
 
-@Composable
-private fun PickPrinting(state: FixScanState, onPick: (CardPrintingOption) -> Unit) {
-    val suggested = state.suggested
-    var picked by remember(state.name) { mutableStateOf(suggested) }
-    // The suggestion comes first, and is there before the others are.
-    val all = (listOfNotNull(suggested) + state.printings)
-        .groupBy { it.card.id }
-        .map { (_, same) -> same.maxBy { it.ownedQuantity } }
-    val chosen = picked ?: all.singleOrNull()
-    LazyColumn(
-        modifier = Modifier.heightIn(max = 340.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        items(all, key = { it.card.id }) { printing ->
-            PrintingRow(printing, selected = chosen?.card?.id == printing.card.id, onClick = { picked = printing })
-        }
-        if (state.isLoadingPrintings) {
-            item(key = "loading") { SheetLoading("Finding printings...") }
-        } else if (all.isEmpty()) {
-            item(key = "none") { SheetNote("No printings found.") }
-        }
-    }
-    Spacer(modifier = Modifier.height(12.dp))
-    Button(
-        onClick = { chosen?.let(onPick) },
-        enabled = chosen != null,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(46.dp),
-        shape = RoundedCornerShape(8.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = VaultAccentWhite, contentColor = VaultBackground)
-    ) {
-        Text("Open on Cardmarket", fontWeight = FontWeight.SemiBold)
-    }
+/** The frame, as a share of the camera picture. What is outside it is not read. */
+private const val FRAME_WIDTH = 0.88f
+private const val FRAME_HEIGHT = 0.34f
+
+/** The part of a camera picture that is inside the frame. The screen shows only [visible], turned by [degrees]. */
+internal fun pictureInFrame(picture: Bitmap, visible: Rect, degrees: Int): Bitmap {
+    val isTurned = degrees % 180 != 0
+    val width = (visible.width() * if (isTurned) FRAME_HEIGHT else FRAME_WIDTH).toInt()
+    val height = (visible.height() * if (isTurned) FRAME_WIDTH else FRAME_HEIGHT).toInt()
+    val turn = Matrix().apply { postRotate(degrees.toFloat()) }
+    return Bitmap.createBitmap(
+        picture, visible.centerX() - width / 2, visible.centerY() - height / 2, width, height, turn, true
+    )
 }

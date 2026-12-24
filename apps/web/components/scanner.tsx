@@ -1,267 +1,89 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { GAMES, type GameSlug } from '@/lib/games'
-import { prepareReader } from '@/lib/ocr'
-import { identify, type ScanResult } from '@/lib/scans'
-import type { Identified, Printing } from '@/lib/types'
-import { NameSearch, PrintingOption, usePrintings } from './add-card'
-import { CardRow } from './card-row'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { findCardByCode } from '@/lib/actions'
+import { GAMES, type Game, type GameSlug } from '@/lib/games'
+import { prepareReader, readText } from '@/lib/ocr'
 import { cardmarketPath } from './cardmarket-link'
-import { actionButton, EmptyMessage, Spinner } from './controls'
-import { Dialog } from './dialog'
 import { Icon } from './icons'
 import { toast } from './toast'
 
-/** A photographed card on its way to Cardmarket. */
-type Scan = {
-  photo: Blob
-  /** The photo, for showing it. */
-  url: string
-} & ({ status: 'reading' } | ScanResult)
-
-/** Photographs a card, works out which one it is, and opens it on Cardmarket to see its price. */
-export function Scanner({ slug }: { slug: GameSlug }) {
-  // One at a time: a new photo takes the place of the last one, and nothing is kept.
-  const [scan, setScan] = useState<Scan>()
-  const [isFixing, setFixing] = useState(false)
-  const latest = useRef<Blob>(undefined)
-
-  useEffect(() => {
-    prepareReader().catch(console.error) // the first photo tries again, and says so if it fails
-    // The browser may bring this page back as it was left.
-    const forget = () => setScan(undefined)
-    window.addEventListener('pagehide', forget)
-    return () => {
-      window.removeEventListener('pagehide', forget)
-      latest.current = undefined
-    }
-  }, [])
-  const url = scan?.url
-  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url])
-
-  const open = (cardId: string) => window.location.assign(cardmarketPath(cardId))
-
-  const read = async (photo: Blob, url: string) => {
-    latest.current = photo
-    setFixing(false)
-    setScan({ photo, url, status: 'reading' })
-    const result = await identify(GAMES[slug].game, photo)
-    if (latest.current !== photo) return // discarded, or another photo was taken
-    setScan({ photo, url, ...result })
-    if (result.status === 'failed') return
-    if (result.status === 'ready' && result.printing) open(result.printing.card.id)
-    else setFixing(true)
-  }
-  const discard = () => {
-    latest.current = undefined
-    setScan(undefined)
-  }
-
-  return (
-    <>
-      <h1 className="sr-only">Scan a card</h1>
-      <Camera onPhoto={(photo) => read(photo, URL.createObjectURL(photo))} />
-      {scan ? (
-        <ul className="mx-auto mt-2.5 max-w-sm">
-          <ScanRow
-            slug={slug}
-            scan={scan}
-            onFix={() => setFixing(true)}
-            onRetry={() => read(scan.photo, URL.createObjectURL(scan.photo))}
-            onDiscard={discard}
-          />
-        </ul>
-      ) : (
-        <EmptyMessage title="Scan a card to check its price">
-          Fill the frame with one {GAMES[slug].name} card and take a photo. Its page on Cardmarket opens by itself. If
-          there are several versions, you are asked which one it is.
-        </EmptyMessage>
-      )}
-      {isFixing && scan && scan.status !== 'reading' && scan.status !== 'failed' && (
-        <FixScan
-          slug={slug}
-          scan={scan}
-          onPick={(name, printing) => {
-            setFixing(false)
-            setScan({ photo: scan.photo, url: scan.url, name, status: 'ready', note: null, printing })
-            open(printing.card.id)
-          }}
-          onClose={() => setFixing(false)}
-        />
-      )}
-    </>
-  )
+/** What to hold in the frame, and an example of it. */
+const CODES: Record<GameSlug, { where: string; example: string }> = {
+  yugioh: { where: 'the code under the picture', example: 'RA02-EN023' },
+  mtg: { where: 'the number and set at the bottom left', example: '0123 FDN • EN' },
 }
 
-function ScanRow(props: { slug: GameSlug; scan: Scan; onFix: () => void; onRetry: () => void; onDiscard: () => void }) {
-  const { slug, scan } = props
-  const found = scan.status === 'reading' || scan.status === 'failed' ? undefined : scan
-  const settled = found?.status === 'ready' ? found.printing : null
-  const name = found ? found.name || 'Unknown card' : scan.status === 'failed' ? 'Scan failed' : 'Reading card…'
-  return (
-    <CardRow
-      game={GAMES[slug].game}
-      name={name}
-      imageUrl={settled?.card.imageUrl ?? scan.url}
-      accent={found && !settled ? 'var(--gold)' : undefined}
-      onOpen={found ? props.onFix : undefined}
-      details={
-        <p className="text-xs text-muted">
-          {scan.status === 'failed'
-            ? scan.error
-            : settled
-              ? 'Opening Cardmarket…'
-              : found
-                ? (found.note ?? 'Pick the version you have.')
-                : 'Name, set and number'}
-        </p>
-      }
-    >
-      {(scan.status === 'reading' || settled) && <Spinner />}
-      {scan.status === 'failed' && (
-        <button type="button" className="pill" onClick={props.onRetry}>
-          Try again
-        </button>
-      )}
-      {found && !settled && (
-        <button type="button" className="pill" onClick={props.onFix}>
-          {found.status === 'version' ? 'Pick version' : 'Check'}
-        </button>
-      )}
-      <button type="button" className="-mr-1 p-1.5 text-dim" aria-label="Discard scan" onClick={props.onDiscard}>
-        <Icon name="close" className="size-4" />
-      </button>
-    </CardRow>
-  )
-}
-
-/** Corrects what a photo was taken for: another card, or another printing of it. */
-function FixScan(props: {
-  slug: GameSlug
-  scan: Identified & { url: string }
-  onPick: (name: string, printing: ScannedPrinting) => void
-  onClose: () => void
-}) {
-  const { slug, scan, onClose } = props
-  const [name, setName] = useState(scan.name)
-  const [searching, setSearching] = useState(!scan.name)
-  const photo = <img src={scan.url} alt="Your photo" className="max-h-40 rounded-md border border-border" />
-  if (searching) {
-    return (
-      <Dialog title="Which card is this?" onClose={onClose}>
-        <div className="mb-3 flex justify-center">{photo}</div>
-        <NameSearch
-          slug={slug}
-          initial={name}
-          onPick={(picked) => {
-            setName(picked)
-            setSearching(false)
-          }}
-        />
-      </Dialog>
-    )
-  }
-  return (
-    <Dialog title={name} onClose={onClose}>
-      <div className="mb-4 flex items-start gap-4">
-        {photo}
-        <div className="grid justify-items-start gap-2">
-          {scan.note && name === scan.name && <p className="text-sm text-dim">{scan.note}</p>}
-          <button type="button" className="pill" onClick={() => setSearching(true)}>
-            <Icon name="search" className="size-4" />
-            Not this card
-          </button>
-        </div>
-      </div>
-      <PickPrinting
-        key={name}
-        slug={slug}
-        name={name}
-        suggested={name === scan.name ? scan.printing : null}
-        onPick={(printing) => props.onPick(name, printing)}
-      />
-    </Dialog>
-  )
-}
-
-type ScannedPrinting = Omit<Printing, 'owned'>
-
-function PickPrinting(props: {
-  slug: GameSlug
-  name: string
-  suggested: ScannedPrinting | null
-  onPick: (printing: ScannedPrinting) => void
-}) {
-  const { slug, suggested } = props
-  const printings = usePrintings(GAMES[slug].game, props.name)
-  const [picked, setPicked] = useState(suggested)
-  const chosen = picked ?? (printings?.length === 1 ? printings[0]! : null)
-  // The suggestion comes first, and is there before the others are.
-  const others = printings?.filter((p) => p.card.id !== suggested?.card.id) ?? []
-  const ownedSuggestion = printings?.find((p) => p.card.id === suggested?.card.id)?.owned ?? 0
-  return (
-    <>
-      <div role="radiogroup" aria-label="Version" className="grid max-h-[40dvh] grid-cols-1 gap-1.5 overflow-y-auto">
-        {[...(suggested ? [{ ...suggested, owned: ownedSuggestion }] : []), ...others].map((printing) => (
-          <PrintingOption
-            key={printing.card.id}
-            slug={slug}
-            printing={printing}
-            owned={printing.owned}
-            selected={chosen?.card.id === printing.card.id}
-            onSelect={() => setPicked(printing)}
-          />
-        ))}
-        {!printings && (
-          <p className="py-2">
-            <Spinner label="Finding printings..." />
-          </p>
-        )}
-        {printings?.length === 0 && !suggested && <p className="py-2 text-sm text-muted">No printings found.</p>}
-      </div>
-      <div className="mt-4 flex">
-        <button
-          type="button"
-          className={actionButton(true)}
-          disabled={!chosen}
-          onClick={() => chosen && props.onPick(chosen)}
-        >
-          Open on Cardmarket
-        </button>
-      </div>
-    </>
-  )
-}
+const GIVE_UP_AFTER = 25_000
+/** The frame, as a share of the camera picture. What is outside it is not read. */
+const FRAME = { width: 0.88, height: 0.34 }
+/** The frame holds a few lines of text, which are found in a smaller and so much faster picture. */
+const FRAME_LOOK_SIZE = 736
 
 type CameraState = 'starting' | 'on' | 'denied' | 'missing'
+type Status = 'idle' | 'looking' | 'opening'
 
-/** The camera with a frame to hold a card in, or a photo from the device. */
-function Camera({ onPhoto }: { onPhoto: (photo: Blob) => void }) {
+/** After coming back from Cardmarket, the card may still be in front of the camera: wait for a tap. */
+let startsByItself: boolean | undefined
+function shouldStart() {
+  const start =
+    startsByItself ??
+    (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type !== 'back_forward'
+  startsByItself = true
+  return start
+}
+
+/** The card whose code is in this picture. */
+async function findCard(game: Game, picture: ImageBitmap, lookSize?: number) {
+  const lines = await readText(picture, lookSize)
+  if (!lines.some((l) => /[0-9OIL]{2}/i.test(l.text))) return // every code has a number
+  // The limits of the API; no card has more text than that.
+  return findCardByCode(game, lines.slice(0, 100).map((l) => ({ ...l, text: l.text.slice(0, 300) })))
+}
+
+/** Reads the printed code of a card and opens that card on Cardmarket, to see its price. */
+export function Scanner({ slug }: { slug: GameSlug }) {
+  const { game } = GAMES[slug]
   const video = useRef<HTMLVideoElement>(null)
   const files = useRef<HTMLInputElement>(null)
-  const [state, setState] = useState<CameraState>('starting')
-  const [flash, setFlash] = useState(0)
+  const [camera, setCamera] = useState<CameraState>('starting')
+  const [status, setStatus] = useState<Status>('idle')
+  const [problem, setProblem] = useState<string>()
   /** Whether the flashlight is on; undefined when there is none, or the browser cannot switch it. */
   const [torch, setTorch] = useState<boolean>()
+
+  const open = useCallback((cardId: string) => {
+    setStatus('opening')
+    window.location.assign(cardmarketPath(cardId))
+  }, [])
+
+  useEffect(() => {
+    prepareReader().catch(console.error) // the first picture tries again, and says so if it fails
+    // The browser may bring this page back as it was left, with a camera that has stopped.
+    const restart = (e: PageTransitionEvent) => e.persisted && window.location.reload()
+    window.addEventListener('pageshow', restart)
+    return () => window.removeEventListener('pageshow', restart)
+  }, [])
 
   useEffect(() => {
     let stream: MediaStream | undefined
     let left = false
     const start = async () => {
-      if (!navigator.mediaDevices) return setState('missing') // only offered over https
+      if (!navigator.mediaDevices) return setCamera('missing') // only offered over https
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1440 } },
+          video: { facingMode: 'environment', width: { ideal: 2560 }, height: { ideal: 1920 } },
         })
         if (left) return stream.getTracks().forEach((track) => track.stop())
-        stream.getVideoTracks()[0]!.onended = () => setState('missing')
+        const track = stream.getVideoTracks()[0]!
+        track.onended = () => setCamera('missing')
         video.current!.srcObject = stream
         await video.current!.play()
-        setState('on')
-        if ('torch' in (stream.getVideoTracks()[0]!.getCapabilities?.() ?? {})) setTorch(false)
+        setCamera('on')
+        if ('torch' in (track.getCapabilities?.() ?? {})) setTorch(false)
+        if (shouldStart()) setStatus('looking')
       } catch (err) {
-        if (!left) setState(err instanceof DOMException && err.name === 'NotAllowedError' ? 'denied' : 'missing')
+        if (!left) setCamera(err instanceof DOMException && err.name === 'NotAllowedError' ? 'denied' : 'missing')
       }
     }
     void start()
@@ -270,6 +92,60 @@ function Camera({ onPhoto }: { onPhoto: (photo: Blob) => void }) {
       stream?.getTracks().forEach((track) => track.stop())
     }
   }, [])
+
+  // Reads the frame over and over until there is a code in it.
+  useEffect(() => {
+    if (status !== 'looking') return
+    let stopped = false
+    const look = async () => {
+      let before: string | undefined
+      let since: number | undefined
+      while (!stopped) {
+        // A hidden page has no picture, and it should not cost battery.
+        if (document.hidden) {
+          await new Promise((resolve) => setTimeout(resolve, 500))
+          since = undefined
+          continue
+        }
+        const cardId = await findCard(game, await pictureInFrame(video.current!), FRAME_LOOK_SIZE)
+        if (stopped) return
+        // Twice the same, because one misread digit is another card.
+        if (cardId && cardId === before) return open(cardId)
+        before = cardId ?? before
+        since ??= Date.now() // from the first answer: the text reader may have to be downloaded first
+        if (Date.now() - since > GIVE_UP_AFTER) {
+          setProblem('No code found. Move closer until the code is sharp, and tilt the card if it shines.')
+          return setStatus('idle')
+        }
+      }
+    }
+    look().catch((err) => {
+      console.error(err)
+      if (stopped) return
+      setProblem('The card could not be looked up. Check your connection and try again.')
+      setStatus('idle')
+    })
+    return () => {
+      stopped = true
+    }
+  }, [status, game, open])
+
+  const readFile = async (file: File) => {
+    setProblem(undefined)
+    setStatus('idle')
+    const picture = await createImageBitmap(file).catch(() => null)
+    if (!picture) return setProblem('This file is not a photo the browser can open.')
+    setProblem('Reading the photo…')
+    try {
+      const cardId = await findCard(game, picture)
+      if (!cardId) return setProblem('No card code found on this photo.')
+      setProblem(undefined)
+      open(cardId)
+    } catch (err) {
+      console.error(err)
+      setProblem('The photo could not be read. Check your connection and try again.')
+    }
+  }
 
   const switchTorch = async () => {
     const [track] = (video.current!.srcObject as MediaStream).getVideoTracks()
@@ -282,52 +158,60 @@ function Camera({ onPhoto }: { onPhoto: (photo: Blob) => void }) {
       toast('The flashlight could not be switched.')
     }
   }
-  const shoot = () => {
-    const from = video.current!
-    // Only what is on the screen: the video is cropped to fill its box.
-    const scale = Math.max(from.clientWidth / from.videoWidth, from.clientHeight / from.videoHeight)
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.round(from.clientWidth / scale)
-    canvas.height = Math.round(from.clientHeight / scale)
-    const [x, y] = [(from.videoWidth - canvas.width) / 2, (from.videoHeight - canvas.height) / 2]
-    canvas.getContext('2d')!.drawImage(from, -x, -y)
-    canvas.toBlob((photo) => photo && onPhoto(photo), 'image/jpeg', 0.92)
-    setFlash((n) => n + 1)
-  }
-  const addFiles = ([file]: FileList) => file && onPhoto(file)
+
+  const { where, example } = CODES[slug]
+  const message =
+    status === 'opening'
+      ? 'Opening Cardmarket…'
+      : status === 'looking'
+        ? 'Looking for the code…'
+        : (problem ?? (camera === 'on' ? 'Tap the button to scan a card.' : 'Choose a photo that shows the code.'))
 
   return (
     <section
       aria-label="Camera"
-      className="panel mx-auto max-w-sm overflow-hidden"
+      className="panel mx-auto max-w-md overflow-hidden"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault()
-        addFiles(e.dataTransfer.files)
+        const [file] = e.dataTransfer.files
+        if (file) void readFile(file)
       }}
     >
+      <h1 className="sr-only">Scan a card</h1>
       <div
-        className={`relative mx-auto max-w-full overflow-hidden bg-black text-white ${
-          state === 'denied' || state === 'missing' ? 'h-32' : 'aspect-[0.78] max-h-[52dvh]'
+        className={`relative overflow-hidden bg-black text-white ${
+          camera === 'denied' || camera === 'missing' ? 'h-32' : 'aspect-square max-h-[52dvh] w-full'
         }`}
       >
-        <video ref={video} muted playsInline className={`size-full object-cover ${state === 'on' ? '' : 'invisible'}`} />
-        {state === 'on' ? (
-          <span aria-hidden className="absolute inset-[5%] m-auto aspect-[0.716] max-h-[90%] rounded-xl border-2 border-white/80" />
+        <video ref={video} muted playsInline className={`size-full object-cover ${camera === 'on' ? '' : 'invisible'}`} />
+        {camera === 'on' ? (
+          <span
+            aria-hidden
+            className={`absolute inset-0 m-auto rounded-lg border-2 shadow-[0_0_0_100vmax_rgb(0_0_0/0.55)] ${
+              status === 'idle' ? 'border-white/70' : 'border-accent'
+            }`}
+            style={{ width: `${FRAME.width * 100}%`, height: `${FRAME.height * 100}%` }}
+          />
         ) : (
           <p className="absolute inset-0 flex items-center justify-center p-8 text-center text-sm text-white/80">
-            {state === 'starting' ? (
-              'Starting the camera…'
-            ) : state === 'denied' ? (
-              'The camera is blocked. Allow it for this site in your browser, or choose a photo of your card.'
-            ) : (
-              'No camera found. Choose a photo of your card, or drop it here.'
-            )}
+            {camera === 'starting'
+              ? 'Starting the camera…'
+              : camera === 'denied'
+                ? 'The camera is blocked. Allow it for this site in your browser, or choose a photo.'
+                : 'No camera found. Choose a photo, or drop it here.'}
           </p>
         )}
-        {flash > 0 && <span key={flash} aria-hidden className="shutter pointer-events-none absolute inset-0 bg-white" />}
       </div>
-      <div className="grid grid-cols-3 items-center p-3">
+      <div className="px-4 pt-3 text-center">
+        <p className="text-sm">
+          Hold {where} in the frame, like <span className="font-mono whitespace-nowrap">{example}</span>.
+        </p>
+        <p role="status" className="mt-1 min-h-10 text-sm text-dim">
+          {message}
+        </p>
+      </div>
+      <div className="grid grid-cols-3 items-center px-3 pb-3">
         <button
           type="button"
           className="flex h-11 items-center gap-2 justify-self-start rounded-lg px-2 text-sm font-medium text-dim"
@@ -338,12 +222,17 @@ function Camera({ onPhoto }: { onPhoto: (photo: Blob) => void }) {
         </button>
         <button
           type="button"
-          aria-label="Scan card"
-          className="size-16 justify-self-center rounded-full border-4 border-accent bg-ink bg-clip-content p-1 transition-transform active:scale-95 disabled:opacity-40"
-          disabled={state !== 'on'}
-          onClick={shoot}
-        />
-        {torch !== undefined && state === 'on' && (
+          aria-label={status === 'looking' ? 'Stop scanning' : 'Scan card'}
+          className="flex size-16 items-center justify-center justify-self-center rounded-full border-4 border-accent transition-transform active:scale-95 disabled:opacity-40"
+          disabled={camera !== 'on' || status === 'opening'}
+          onClick={() => {
+            setProblem(undefined)
+            setStatus(status === 'looking' ? 'idle' : 'looking')
+          }}
+        >
+          <span className={`bg-ink transition-all ${status === 'looking' ? 'size-6 rounded' : 'size-12 rounded-full'}`} />
+        </button>
+        {torch !== undefined && camera === 'on' && (
           <button
             type="button"
             aria-label="Flashlight"
@@ -360,11 +249,21 @@ function Camera({ onPhoto }: { onPhoto: (photo: Blob) => void }) {
           accept="image/*"
           hidden
           onChange={(e) => {
-            addFiles(e.target.files!)
+            const [file] = e.target.files!
+            if (file) void readFile(file)
             e.target.value = '' // so the same photo can be chosen again
           }}
         />
       </div>
     </section>
   )
+}
+
+/** What the camera shows inside the frame, at full resolution. */
+function pictureInFrame(video: HTMLVideoElement) {
+  // The video is cropped to fill its box.
+  const scale = Math.max(video.clientWidth / video.videoWidth, video.clientHeight / video.videoHeight)
+  const width = Math.round((video.clientWidth / scale) * FRAME.width)
+  const height = Math.round((video.clientHeight / scale) * FRAME.height)
+  return createImageBitmap(video, (video.videoWidth - width) / 2, (video.videoHeight - height) / 2, width, height)
 }

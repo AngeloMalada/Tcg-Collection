@@ -28,9 +28,9 @@ export function AddCard({ slug, list, onClose }: { slug: GameSlug; list: TargetL
 }
 
 /** Finds a card of the game by name. */
-export function NameSearch({ slug, initial = '', onPick }: { slug: GameSlug; initial?: string; onPick: (name: string) => void }) {
+function NameSearch({ slug, onPick }: { slug: GameSlug; onPick: (name: string) => void }) {
   const { game } = GAMES[slug]
-  const [query, setQuery] = useState(initial)
+  const [query, setQuery] = useState('')
   const [results, setResults] = useState<{ query: string; names: string[] | null }>()
   const wanted = query.trim()
 
@@ -82,7 +82,7 @@ export function NameSearch({ slug, initial = '', onPick }: { slug: GameSlug; ini
 }
 
 /** Every printing of a card; undefined until they are here, and none if that failed. */
-export function usePrintings(game: Game, name: string) {
+function usePrintings(game: Game, name: string) {
   const [found, setFound] = useState<{ name: string; printings: Printing[] }>()
   useEffect(() => {
     let current = true
@@ -186,7 +186,7 @@ function PickVersion(props: { slug: GameSlug; list: TargetList; name: string; on
 }
 
 /** One printing to choose from. */
-export function PrintingOption(props: {
+function PrintingOption(props: {
   slug: GameSlug
   printing: Omit<Printing, 'owned'>
   owned: number

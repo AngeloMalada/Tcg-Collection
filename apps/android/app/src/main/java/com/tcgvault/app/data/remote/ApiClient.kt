@@ -108,23 +108,7 @@ data class ApiTextLine(val text: String, val x: Float, val y: Float, val height:
 private data class ScanRequest(val game: TcgGame, val lines: List<ApiTextLine>)
 
 @Serializable
-enum class ScanStatus {
-    /** Card and printing are certain. */
-    @SerialName("ready") READY,
-    /** The printing has to be picked. */
-    @SerialName("version") VERSION,
-    /** The name is a guess. */
-    @SerialName("review") REVIEW
-}
-
-/** Which card a photo shows; [name] is empty when that is unknown. */
-@Serializable
-data class ApiScanned(
-    val name: String,
-    val status: ScanStatus,
-    val note: String? = null,
-    val printing: ApiPrinting? = null
-)
+private data class Scanned(val printing: ApiPrinting? = null)
 
 /** A page on Cardmarket for a card; see findOnCardmarket in apps/api/src/catalog.ts. */
 @Serializable
@@ -250,9 +234,9 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
             addQueryParameter("game", game.name).addQueryParameter("name", name)
         }.printings
 
-    /** Works out which card has these lines of text on it. */
-    suspend fun identifyCard(game: TcgGame, lines: List<ApiTextLine>): ApiScanned =
-        post("catalog/scan", json.encodeToString(ScanRequest(game, lines)))
+    /** The id of the card whose printed code is in this text, or null. */
+    suspend fun findCardByCode(game: TcgGame, lines: List<ApiTextLine>): String? =
+        post<Scanned>("catalog/scan", json.encodeToString(ScanRequest(game, lines))).printing?.card?.id
 
     /** Where Cardmarket sells this card. */
     suspend fun findOnCardmarket(cardId: String): MarketCard =

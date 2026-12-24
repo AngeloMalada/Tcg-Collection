@@ -1,6 +1,7 @@
 package com.tcgvault.app.data.scan
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.core.graphics.drawable.toBitmap
 import coil.imageLoader
@@ -18,8 +19,9 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 
-/** Reads the text on a photo of a card. */
-fun interface CardTextReader {
+/** Reads the text on pictures of a card. */
+interface CardTextReader {
+    suspend fun read(picture: Bitmap): List<ApiTextLine>
     suspend fun read(photo: Uri): List<ApiTextLine>
 }
 
@@ -40,12 +42,15 @@ class MlKitCardTextReader(private val context: Context) : CardTextReader {
             is SuccessResult -> result.drawable.toBitmap()
             is ErrorResult -> throw result.throwable
         }
-        return recognize(InputImage.fromBitmap(bitmap, 0)).textBlocks.flatMap { it.lines }.mapNotNull { line ->
+        return read(bitmap)
+    }
+
+    override suspend fun read(picture: Bitmap): List<ApiTextLine> =
+        recognize(InputImage.fromBitmap(picture, 0)).textBlocks.flatMap { it.lines }.mapNotNull { line ->
             line.boundingBox?.let { box ->
                 ApiTextLine(line.text, box.left.toFloat(), box.exactCenterY(), box.height().toFloat())
             }
         }
-    }
 
     private suspend fun recognize(image: InputImage): Text = suspendCancellableCoroutine { continuation ->
         recognizer.process(image)

@@ -18,6 +18,4 @@ export type OthersLists = Pick<Lists, 'following' | 'shared'>
 export type OpenedList = InferResponseType<V1['lists'][':id']['$get'], 200>
 export type ListEntry = OpenedList['entries'][number]
 export type Printing = InferResponseType<Me['printings']['$get'], 200>['printings'][number]
-/** Which card a photo shows. */
-export type Identified = InferResponseType<V1['catalog']['scan']['$post'], 200>
 export type SharedEntry = InferResponseType<V1['catalog']['shared-list']['$post'], 200>['entries'][number]

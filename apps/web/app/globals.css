@@ -80,16 +80,3 @@
     }
   }
 }
-
-/* A photo was taken. */
-.shutter {
-  animation: shutter 0.25s ease-out forwards;
-}
-@keyframes shutter {
-  from {
-    opacity: 0.8;
-  }
-  to {
-    opacity: 0;
-  }
-}

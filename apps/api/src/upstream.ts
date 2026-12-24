@@ -324,8 +324,9 @@ export async function fetchYugiohNames(): Promise<string[]> {
   return (await getJson(`${YGO}/cardinfo.php`)).data.map((c: Json) => c.name)
 }
 
-export async function fetchYugiohNameByPasscode(passcode: string): Promise<string | null> {
-  return (await findJson(`${YGO}/cardinfo.php?id=${Number(passcode)}`))?.data?.[0]?.name ?? null
+/** The passcode of the card with exactly this code, such as SDK-E036. */
+export async function fetchYugiohPasscode(code: string): Promise<number | null> {
+  return (await findJson(`${YGO}/cardsetsinfo.php?setcode=${encodeURIComponent(code)}`))?.id ?? null
 }
 
 export async function searchYugiohNames(query: string): Promise<string[]> {
