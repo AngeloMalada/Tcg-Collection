@@ -8,7 +8,7 @@ import { publicApi, read } from '@/lib/api'
 export const metadata: Metadata = { title: 'Cardmarket · TCG Collection', robots: { index: false } }
 
 /** Leads to a card's page on Cardmarket, by way of a question when its set has several versions of it. */
-export default async function CardmarketPage({ searchParams }: PageProps<'/cardmarket'>) {
+export default async function CardmarketPage({ searchParams }: PageProps<'/app/cardmarket'>) {
   const { card } = await searchParams
   const res = await publicApi.catalog.cardmarket.$get({ query: { cardId: String(card ?? '') } })
   if (res.status !== 200) {

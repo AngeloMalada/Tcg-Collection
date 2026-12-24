@@ -32,7 +32,7 @@ export function GameSelector({ slug }: { slug: GameSlug }) {
         .map((key) => ({
           key,
           selected: key === slug,
-          onSelect: () => router.push(`/${key}/${tab}`),
+          onSelect: () => router.push(`/app/${key}/${tab}`),
           label: (
             <>
               <GameLogo slug={key} />
@@ -91,7 +91,7 @@ export function NavBar({ slug }: { slug: GameSlug }) {
       {TABS.map(([key, name, icon]) => (
         <Link
           key={key}
-          href={`/${slug}/${key}`}
+          href={`/app/${slug}/${key}`}
           aria-label={name}
           aria-current={key === tab ? 'page' : undefined}
           className={`flex h-12 flex-1 items-center justify-center rounded-full transition-colors ${

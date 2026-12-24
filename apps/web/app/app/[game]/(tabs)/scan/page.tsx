@@ -4,7 +4,7 @@ import { gameFrom, userApi } from '@/lib/api'
 
 export const metadata: Metadata = { title: 'Scan' }
 
-export default async function ScanPage({ params }: PageProps<'/[game]/scan'>) {
+export default async function ScanPage({ params }: PageProps<'/app/[game]/scan'>) {
   const { slug } = await gameFrom(params)
   await userApi()
   return <Scanner key={slug} slug={slug} />

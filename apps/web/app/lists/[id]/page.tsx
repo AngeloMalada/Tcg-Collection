@@ -15,7 +15,7 @@ export default async function ListPage({ params }: PageProps<'/lists/[id]'>) {
   if (res.status === 403) {
     const { signedIn } = await res.json()
     return (
-      <ListMessage title="This is a private list" signIn={signedIn ? undefined : `/login?next=/lists/${id}`}>
+      <ListMessage title="This is a private list" signIn={signedIn ? undefined : `/app/login?next=/lists/${id}`}>
         {signedIn
           ? 'Only people its owner chose can see it. Ask them to share it with you.'
           : 'Only people its owner chose can see it. Sign in if you are one of them.'}

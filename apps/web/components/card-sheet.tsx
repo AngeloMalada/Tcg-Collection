@@ -99,7 +99,7 @@ function CardLists({ card }: { card: ShownCard }) {
       {lists.length === 0 ? (
         <p className="mt-1 text-sm text-muted">
           None yet. Make one on the{' '}
-          <Link href={`/${slugOf(game)}/lists`} className="underline underline-offset-4">
+          <Link href={`/app/${slugOf(game)}/lists`} className="underline underline-offset-4">
             Lists tab
           </Link>{' '}
           to keep track of cards you want or trade.

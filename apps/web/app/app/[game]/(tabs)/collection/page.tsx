@@ -4,7 +4,7 @@ import { gameFrom, read, setting, userApi } from '@/lib/api'
 
 export const metadata: Metadata = { title: 'Collection' }
 
-export default async function CollectionPage({ params }: PageProps<'/[game]/collection'>) {
+export default async function CollectionPage({ params }: PageProps<'/app/[game]/collection'>) {
   const { slug, game } = await gameFrom(params)
   const collection = await read((await userApi()).me.collection.$get({ query: { game } }))
   return <Collection key={slug} slug={slug} collection={collection} unique={(await setting('unique')) === 'true'} />
