@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.tcgvault.app.data.remote.CardPrice
 import com.tcgvault.app.data.remote.MarketCard
 import com.tcgvault.app.data.remote.MarketVersion
 import com.tcgvault.app.ui.theme.MonoFont
@@ -193,6 +194,19 @@ private fun VersionRow(cardName: String, version: MarketVersion, onClick: () -> 
             }
         }
     }
+}
+
+/** What a card costs on Cardmarket; "from" when that is its cheapest version. */
+@Composable
+fun PriceText(price: CardPrice, modifier: Modifier = Modifier) {
+    Text(
+        text = (if (price.from) "from " else "") + euros(price.amount),
+        fontFamily = MonoFont,
+        style = MaterialTheme.typography.labelMedium,
+        color = TextPrimary,
+        maxLines = 1,
+        modifier = modifier
+    )
 }
 
 private fun euros(price: Double): String =

@@ -32,6 +32,10 @@ Both apps have the same screens, and open each other's card lists.
 - **Cardmarket.** `GET /v1/catalog/cardmarket` gives the product pages of a card. Magic's come from Scryfall.
   Yu-Gi-Oh!'s are matched to Cardmarket's public product list, which is stored daily and names neither rarities nor
   expansions; `apps/api/src/cardmarket.ts` works those out. If a set has several versions, the apps ask which one.
+- **Prices.** Collections and lists show Cardmarket's trend prices, which it publishes daily (`apps/api/src/prices.ts`).
+  An entry for any version costs what the cheapest does, leaving out Magic cards that may not be played and Yu-Gi-Oh!
+  cards without an English print. "from" also marks a Yu-Gi-Oh! printing sold in several rarities, as its id does not say
+  which one it is. The Android app asks `POST /v1/catalog/prices` and shows no prices without a connection.
 - **Web** talks to the API from the Next.js server only. The session token is in an httpOnly cookie.
 
 ## Run it locally

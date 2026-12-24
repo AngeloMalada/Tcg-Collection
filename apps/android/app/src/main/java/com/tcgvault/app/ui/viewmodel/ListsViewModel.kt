@@ -19,8 +19,10 @@ import com.tcgvault.app.data.remote.ApiClient
 import com.tcgvault.app.data.remote.ApiException
 import com.tcgvault.app.data.remote.ApiList
 import com.tcgvault.app.data.remote.ApiListEntry
+import com.tcgvault.app.data.remote.CardPrice
 import com.tcgvault.app.data.remote.OpenedList
 import com.tcgvault.app.data.remote.OthersLists
+import com.tcgvault.app.data.remote.PriceRequest
 import com.tcgvault.app.data.repository.CardPrintingOption
 import com.tcgvault.app.data.repository.TcgRepository
 import com.tcgvault.app.data.sync.AccountState
@@ -161,6 +163,15 @@ class ListsViewModel(
             if (own != null) repository.observeListItems(id).map { OpenListState.Own(own, it) } else notOwn()
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OpenListState.Loading)
+
+    /** What the cards on an open list of the user cost. Those of others come with their price. */
+    val prices: StateFlow<Map<PriceRequest, CardPrice>> = openList
+        .map { state -> (state as? OpenListState.Own)?.let { own -> own.list.game to own.items.map { it.toPriceRequest() }.toSet() } }
+        .distinctUntilChanged()
+        .flatMapLatest { wanted ->
+            if (wanted == null) flowOf(emptyMap()) else repository.prices.observe(wanted.first, wanted.second)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private fun notOwn(): Flow<OpenListState> = fetched.flatMapLatest { state ->
         when (state) {

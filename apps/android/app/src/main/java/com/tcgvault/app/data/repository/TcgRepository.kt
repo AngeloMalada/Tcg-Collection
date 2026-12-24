@@ -41,6 +41,8 @@ class TcgRepository(
     private val dao: TcgDao,
     private val api: ApiClient = ApiClient()
 ) {
+    val prices = CardPrices(api)
+
     suspend fun ensureSeeded() {
         if (dao.getSetCount() == 0) {
             dao.insertSetsIgnore(OfflineSeedCatalog.initialSets)

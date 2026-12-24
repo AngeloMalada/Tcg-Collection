@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { expansionNames, productsInSet, raritiesInOrder } from '../src/cardmarket.js'
+import { expansionNames, magicSingles, originalSetName, productsInSet, raritiesInOrder } from '../src/cardmarket.js'
 
 const sealed = [
   ['Battle Pack 2: War of the Giants Booster Box (36 Booster)', 1],
@@ -39,4 +39,27 @@ test('versions get the rarities in the order Cardmarket numbers them', () => {
   expect(raritiesInOrder(['Common', 'Common'], 1)).toEqual(['Common'])
   expect(raritiesInOrder(['Common'], 2)).toEqual([null, null])
   expect(raritiesInOrder(['Common', 'New'], 2)).toEqual([null, null])
+})
+
+test('prices of Magic cards leave out glitches and foils that do not exist', () => {
+  const guide = (idProduct: number, [trend, avg30, low]: (number | null)[], [t, a, l]: (number | null)[]) =>
+    ({ idProduct, trend: trend!, avg30: avg30!, low: low!, 'trend-foil': t, 'avg30-foil': a, 'low-foil': l })
+  const none = [null, null, null]
+  const single = (idProduct: number, name: string) => ({ idProduct, name, idExpansion: 1 })
+  const rows = magicSingles(
+    [single(1, 'Sol Ring'), single(2, 'Delver of Secrets / Insectile Aberration'), single(3, 'Sol Ring'), single(4, 'Sol Ring')],
+    [],
+    [guide(1, [0.02, 61, 4], [0.02, 1.8, null]), guide(2, [1, 1.2, 0.5], [3, 3, 2]), guide(3, [0, 2, 1], [5, 5, null]), guide(4, [0, 0, 0.1], none)],
+  )
+  expect(rows).toEqual([
+    { id: 1, nameKey: 'sol ring', price: 61, foilPrice: null },
+    { id: 2, nameKey: 'delver of secrets', price: 1, foilPrice: 3 },
+    { id: 3, nameKey: 'sol ring', price: null, foilPrice: 5 }, // foil only
+    { id: 4, nameKey: null, price: 0.1, foilPrice: null },
+  ])
+})
+
+test('sets known by the name of a promo', () => {
+  expect(originalSetName('Eternity Code Premiere! promotional card')).toBe('Eternity Code')
+  expect(originalSetName('Dark Crisis (25th Anniversary Edition)')).toBe('Dark Crisis')
 })

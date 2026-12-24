@@ -1,13 +1,14 @@
 'use client'
 
 import { useDeferredValue, useState } from 'react'
-import { condense, type ShownCard } from '@/lib/cards'
+import { cheapest, condense, type ShownCard } from '@/lib/cards'
 import type { GameSlug } from '@/lib/games'
 import { search } from '@tcg-collection/api/search'
-import type { Collection as CollectionData } from '@/lib/types'
+import type { CardPrice, Collection as CollectionData } from '@/lib/types'
 import { CardRow, rowGrid } from './card-row'
 import { CardSheet, Rarity } from './card-sheet'
 import { EmptyMessage, FavoriteButton, SearchBar, Stepper } from './controls'
+import { Price } from './price'
 import { useQuantity } from './use-change'
 import { useGrowing, useRemembered } from './use-remembered'
 
@@ -19,6 +20,8 @@ export function Collection({ slug, collection, unique }: { slug: GameSlug; colle
   const condensed = (cards: CollectionData['cards']): ShownCard[] => (unique ? condense(cards) : cards)
   const found = condensed(search(collection.cards, wanted, (c) => [c.name, c.setName, c.setCode]))
   const [visible, end] = useGrowing(found, `collection:${slug}`, wanted)
+  const prices = new Map(collection.cards.map((c) => [c.id, c.price]))
+  const priceOf = (card: ShownCard) => cheapest((card.versions ?? [card]).map((v) => prices.get(v.id) ?? null))
   const open = condensed(collection.cards).find((c) => c.id === openId)
   return (
     <>
@@ -51,7 +54,7 @@ export function Collection({ slug, collection, unique }: { slug: GameSlug; colle
       ) : (
         <ul className={rowGrid}>
           {visible.map((card) => (
-            <OwnedRow key={card.id} card={card} onOpen={() => setOpenId(card.id)} />
+            <OwnedRow key={card.id} card={card} price={priceOf(card)} onOpen={() => setOpenId(card.id)} />
           ))}
         </ul>
       )}
@@ -61,7 +64,7 @@ export function Collection({ slug, collection, unique }: { slug: GameSlug; colle
   )
 }
 
-function OwnedRow({ card, onOpen }: { card: ShownCard; onOpen: () => void }) {
+function OwnedRow({ card, price, onOpen }: { card: ShownCard; price: CardPrice | null; onOpen: () => void }) {
   const [quantity, step] = useQuantity(card)
   return (
     <CardRow
@@ -76,7 +79,8 @@ function OwnedRow({ card, onOpen }: { card: ShownCard; onOpen: () => void }) {
             {card.setCode} · #{card.collectorNumber}
             {card.versions && ` · ${card.versions.length} versions`}
           </p>
-          <p className="flex">
+          <p className="flex items-baseline gap-2">
+            <Price price={price} />
             <Rarity card={card} />
           </p>
         </>

@@ -1,0 +1,156 @@
+import { waitUntil } from '@vercel/functions'
+import { count, inArray, isNull, min, sql } from 'drizzle-orm'
+import { isForeign, magicSingles, marketKey, originalSetName, productsInSet } from './cardmarket.js'
+import { refreshMarket } from './catalog.js'
+import { db } from './db.js'
+import { type Game, magicProductIds, magicProducts, marketExpansions, marketProducts, sets } from './schema.js'
+import * as upstream from './upstream.js'
+
+/*
+ * What cards cost on Cardmarket: its trend prices, which it publishes once a day.
+ */
+
+/** A printing, or any version of the card called [name] when [cardId] is null. */
+export type Wanted = { cardId: string | null; name: string; foil: boolean }
+
+/** In euros. [from] when it is the cheapest of several versions. */
+export type CardPrice = { amount: number; from: boolean }
+
+/** The prices of [wanted], in the same order; null when Cardmarket has none or it is not known yet. */
+export async function findPrices(game: Game, wanted: Wanted[]): Promise<(CardPrice | null)[]> {
+  if (wanted.length === 0) return []
+  // Cards of a deck someone typed in are only known by name.
+  const cards = wanted.map((w) => (w.cardId?.startsWith('custom:') ? { ...w, cardId: null } : w))
+  return game === 'MTG' ? magicPrices(cards) : yugiohPrices(cards)
+}
+
+const cheapest = (prices: (number | null)[]): CardPrice | null => {
+  const known = prices.filter((p) => p !== null)
+  return known.length > 0 ? { amount: Math.min(...known), from: prices.length > 1 } : null
+}
+
+/** Work that would keep the visitor waiting; prices show up on a later visit. One at a time. */
+const running = new Map<string, Promise<void>>()
+function inBackground(name: string, work: () => Promise<unknown>) {
+  if (running.has(name)) return
+  const job = work().then(
+    () => {},
+    (err) => console.error(`${name}:`, err),
+  )
+  running.set(name, job.finally(() => running.delete(name)))
+  waitUntil(job)
+}
+
+// --- Yu-Gi-Oh! ---
+
+/** Its cards are sold in several rarities under one id, so a printing can have several prices too. */
+async function yugiohPrices(wanted: Wanted[]) {
+  const setIdOf = (cardId: string) => cardId.slice(0, cardId.lastIndexOf(':'))
+  const [found, named, setRows] = await Promise.all([
+    db
+      .select()
+      .from(marketProducts)
+      .where(inArray(marketProducts.nameKey, [...new Set(wanted.map((w) => marketKey(w.name)))])),
+    db.select().from(marketExpansions),
+    db
+      .select({ id: sets.id, name: sets.name })
+      .from(sets)
+      .where(inArray(sets.id, [...new Set(wanted.flatMap((w) => (w.cardId ? [setIdOf(w.cardId)] : [])))])),
+  ])
+  if (named.length === 0) inBackground('Yu-Gi-Oh! prices', refreshMarket)
+  const productsOf = new Map(found.map((r) => [r.nameKey, r.products]))
+  const expansions = new Map(named.map((r) => [r.id, r.names]))
+  const setNames = new Map(setRows.map((s) => [s.id, s.name]))
+  return wanted.map(({ cardId, name }) => {
+    const products = productsOf.get(marketKey(name)) ?? []
+    if (!cardId) return cheapest(products.filter((p) => !isForeign(expansions.get(p.expansion))).map((p) => p.price))
+    const setName = setNames.get(setIdOf(cardId))
+    if (!setName) return null
+    const exact = productsInSet(products, expansions, setName)
+    return cheapest((exact.length > 0 ? exact : productsInSet(products, expansions, originalSetName(setName))).map((p) => p.price))
+  })
+}
+
+// --- Magic ---
+
+async function magicPrices(wanted: Wanted[]) {
+  const scryfallId = (cardId: string) => cardId.slice(cardId.lastIndexOf(':') + 1)
+  const productIds = await findProductIds([...new Set(wanted.flatMap((w) => (w.cardId ? [scryfallId(w.cardId)] : [])))])
+  const [printings, byName] = await Promise.all([
+    db.select().from(magicProducts).where(inArray(magicProducts.id, [...productIds.values()])),
+    db
+      .select({
+        nameKey: magicProducts.nameKey,
+        price: min(magicProducts.price),
+        foilPrice: min(magicProducts.foilPrice),
+        versions: count(magicProducts.price),
+        foils: count(magicProducts.foilPrice),
+      })
+      .from(magicProducts)
+      .where(inArray(magicProducts.nameKey, [...new Set(wanted.filter((w) => !w.cardId).map((w) => marketKey(w.name)))]))
+      .groupBy(magicProducts.nameKey),
+  ])
+  if (printings.length === 0 && byName.length === 0 && (await db.$count(magicProducts)) === 0) {
+    inBackground('Magic prices', refreshMagicPrices) // before any daily refresh
+  }
+  const byId = new Map(printings.map((p) => [p.id, { ...p, versions: 1, foils: 1 }]))
+  const cheapestOf = new Map(byName.map((p) => [p.nameKey, p]))
+  return wanted.map(({ cardId, name, foil }) => {
+    const found = cardId ? byId.get(productIds.get(scryfallId(cardId)) ?? 0) : cheapestOf.get(marketKey(name))
+    if (!found) return null
+    // Some cards exist in foil only, without anyone marking them as such.
+    const [amount, versions] = foil || found.price === null ? [found.foilPrice, found.foils] : [found.price, found.versions]
+    return amount === null ? null : { amount, from: versions > 1 }
+  })
+}
+
+const PER_REQUEST = 75
+/** As many as can be looked up while someone waits: about a second. */
+const AT_ONCE = 4 * PER_REQUEST
+
+/** The Cardmarket products of cards by Scryfall id. */
+async function findProductIds(scryfallIds: string[]): Promise<Map<string, number>> {
+  if (scryfallIds.length === 0) return new Map()
+  const rows = await db
+    .select()
+    .from(magicProductIds)
+    .where(sql`${magicProductIds.scryfallId} = any(${sql.param(scryfallIds)}::text[])`)
+  const found = new Map(rows.map((r) => [r.scryfallId, r.productId]))
+  const missing = scryfallIds.filter((id) => !found.has(id) && /^[0-9a-f-]{36}$/.test(id))
+  const looked = await lookUpProductIds(missing.slice(0, AT_ONCE)).catch((err) => (console.error('Scryfall:', err), []))
+  for (const [id, product] of looked) found.set(id, product)
+  if (missing.length > AT_ONCE) inBackground('Cardmarket ids', () => lookUpProductIds(missing.slice(AT_ONCE)))
+  return new Map([...found].filter((entry): entry is [string, number] => entry[1] !== null))
+}
+
+async function lookUpProductIds(scryfallIds: string[]) {
+  const found: [string, number | null][] = []
+  for (let i = 0; i < scryfallIds.length; i += PER_REQUEST) {
+    if (i > 0) await new Promise((r) => setTimeout(r, 100)) // Scryfall asks for 50–100 ms between requests
+    const part = [...(await upstream.fetchMtgProductIds(scryfallIds.slice(i, i + PER_REQUEST)))]
+    await db
+      .insert(magicProductIds)
+      .values(part.map(([scryfallId, productId]) => ({ scryfallId, productId })))
+      .onConflictDoNothing()
+    found.push(...part)
+  }
+  return found
+}
+
+/** Downloads the prices of all Magic cards. */
+export async function refreshMagicPrices() {
+  const { singles, sealed, prices } = await upstream.fetchCardmarket('MTG')
+  const rows = magicSingles(singles, sealed, prices)
+  for (let i = 0; i < rows.length; i += 5000) {
+    await db
+      .insert(magicProducts)
+      .values(rows.slice(i, i + 5000))
+      .onConflictDoUpdate({
+        target: magicProducts.id,
+        set: { nameKey: sql`excluded.name_key`, price: sql`excluded.price`, foilPrice: sql`excluded.foil_price` },
+        setWhere: sql`(${magicProducts.nameKey}, ${magicProducts.price}, ${magicProducts.foilPrice}) is distinct from (excluded.name_key, excluded.price, excluded.foil_price)`,
+      })
+  }
+  // Cards that Cardmarket did not have may be there by now.
+  await db.delete(magicProductIds).where(isNull(magicProductIds.productId))
+}

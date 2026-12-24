@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { condense, idToRemove, sortCards } from '../lib/cards'
+import { cheapest, condense, idToRemove, sortCards } from '../lib/cards'
 import type { OwnedCard } from '../lib/types'
 
 const owned = (id: string, name: string, collectorNumber: string, quantity = 0, favorite = false) =>
@@ -18,4 +18,11 @@ test('cards sort by number as people count, favourites first', () => {
   const cards = [owned('a', 'A', '10'), owned('b', 'B', '9'), owned('c', 'C', '11', 0, true)]
   expect(sortCards(cards, 'number').map((c) => c.id)).toEqual(['c', 'b', 'a'])
   expect(sortCards(cards, 'nameDesc').map((c) => c.id)).toEqual(['c', 'b', 'a'])
+})
+
+test('an entry for several versions costs what the cheapest does', () => {
+  const price = (amount: number, from = false) => ({ amount, from })
+  expect(cheapest([price(2)])).toEqual(price(2))
+  expect(cheapest([null, price(2), price(1)])).toEqual(price(1, true))
+  expect(cheapest([null])).toBeNull()
 })

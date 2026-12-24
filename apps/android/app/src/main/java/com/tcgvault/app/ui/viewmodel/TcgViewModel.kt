@@ -14,19 +14,25 @@ import com.tcgvault.app.data.model.ReleaseDateFilter
 import com.tcgvault.app.data.model.SetCategoryClassifier
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.AppUpdateInfo
+import com.tcgvault.app.data.remote.CardPrice
 import com.tcgvault.app.data.remote.GitHubUpdateChecker
+import com.tcgvault.app.data.remote.PriceRequest
+import com.tcgvault.app.data.repository.CardPrices
 import com.tcgvault.app.data.repository.TcgRepository
 import com.tcgvault.app.data.sync.AccountState
 import com.tcgvault.app.data.sync.SyncManager
 import com.tcgvault.app.data.sync.SyncStatus
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -228,6 +234,24 @@ class TcgViewModel(
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** What the entries of [ownedCards] cost, by card id; a condensed entry costs what its cheapest printing does. */
+    val ownedPrices: StateFlow<Map<String, CardPrice>> = ownedCards
+        .map { cards ->
+            val members = ownedVariantMembers
+            val game = cards.firstOrNull()?.card?.game ?: TcgGame.YUGIOH
+            game to cards.associate { entry ->
+                entry.card.id to (members[entry.card.id] ?: listOf(entry)).map { PriceRequest(it.card.id, it.card.name, foil = false) }
+            }
+        }
+        .distinctUntilChanged()
+        .flatMapLatest { (game, entries) ->
+            repository.prices.observe(game, entries.values.flatten()).map { prices ->
+                entries.mapNotNull { (id, printings) -> CardPrices.cheapest(printings.map(prices::get))?.let { id to it } }.toMap()
+            }
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     val stats: StateFlow<CollectionStats> = combine(repository.observeCollectionStats(), _uniqueCardsOnly) { stats, unique ->
         if (unique) UniqueCards.stats(stats) else stats

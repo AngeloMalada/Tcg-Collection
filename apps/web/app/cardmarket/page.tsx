@@ -2,11 +2,10 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { Icon } from '@/components/icons'
 import { ListMessage } from '@/components/open-list'
+import { Price } from '@/components/price'
 import { publicApi, read } from '@/lib/api'
 
 export const metadata: Metadata = { title: 'Cardmarket · TCG Collection', robots: { index: false } }
-
-const euros = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' })
 
 /** Leads to a card's page on Cardmarket, by way of a question when its set has several versions of it. */
 export default async function CardmarketPage({ searchParams }: PageProps<'/cardmarket'>) {
@@ -33,7 +32,7 @@ export default async function CardmarketPage({ searchParams }: PageProps<'/cardm
                   {[number && `V.${number}`, setName].filter(Boolean).join(' · ')}
                 </span>
               </span>
-              {price !== null && <span className="font-mono text-sm">{euros.format(price)}</span>}
+              <Price price={price === null ? null : { amount: price, from: false }} className="text-sm" />
               <Icon name="open" className="size-4 text-dim" />
             </a>
           </li>

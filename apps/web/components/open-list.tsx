@@ -13,6 +13,7 @@ import { CardRow, rowGrid } from './card-row'
 import { CardSheet } from './card-sheet'
 import { ActionLabel, actionButton, EmptyMessage, FoilBadge, ListBadge, Menu, SearchBar, Stepper } from './controls'
 import { ListForm } from './list-form'
+import { Price } from './price'
 import { BackBar } from './set-cards'
 import { toast } from './toast'
 import { useChange } from './use-change'
@@ -239,9 +240,9 @@ function OwnEntry({ list, entry, onOpen }: { list: List; entry: ListEntry; onOpe
   const owned = entry.ownedPrinting ?? entry.owned
   const [status, color] =
     list.type === 'TRADE' && quantity > owned
-      ? [`Own ${owned} · listing more than you own`, 'text-gold']
+      ? [owned > 0 ? `Own only ${owned}` : 'Not owned', 'text-gold']
       : owned > 0
-        ? [cardId ? `Own ${owned}` : `Own ${owned} (all versions)`, 'text-emerald']
+        ? [`Own ${owned}`, 'text-emerald']
         : ['Not owned', 'text-muted']
   return (
     <CardRow
@@ -252,7 +253,10 @@ function OwnEntry({ list, entry, onOpen }: { list: List; entry: ListEntry; onOpe
       details={
         <>
           <Printing entry={entry} game={list.game} />
-          <p className={`truncate text-xs ${color}`}>{status}</p>
+          <p className="flex items-baseline gap-2">
+            <Price price={entry.price} />
+            <span className={`truncate text-xs ${color}`}>{status}</span>
+          </p>
         </>
       }
     >
@@ -280,16 +284,21 @@ function TheirEntry(props: { list: List; entry: ListEntry; onOpen?: () => void; 
       details={
         <>
           <Printing entry={entry} game={list.game} />
-          {props.signedIn &&
-            (match > 0 ? (
-              <p className="truncate text-xs font-semibold" style={{ color: accent }}>
-                On your {list.type === 'TRADE' ? 'want' : 'trade'} lists ({match})
-              </p>
-            ) : (
-              <p className={`truncate text-xs ${entry.owned > 0 && list.type === 'WANT' ? 'text-gold' : 'text-muted'}`}>
-                {entry.owned > 0 ? `You own ${entry.owned}` : 'Not in your collection'}
-              </p>
-            ))}
+          <p className="flex items-baseline gap-2">
+            <Price price={entry.price} />
+            {props.signedIn &&
+              (match > 0 ? (
+                <span className="truncate text-xs font-semibold" style={{ color: accent }}>
+                  On your {list.type === 'TRADE' ? 'want' : 'trade'} lists ({match})
+                </span>
+              ) : (
+                <span
+                  className={`truncate text-xs ${entry.owned > 0 && list.type === 'WANT' ? 'text-gold' : 'text-muted'}`}
+                >
+                  {entry.owned > 0 ? `You own ${entry.owned}` : 'Not in your collection'}
+                </span>
+              ))}
+          </p>
         </>
       }
     >

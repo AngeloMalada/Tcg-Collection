@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../src/db.js'
 import app, { type AppType } from '../src/index.js'
+import { refreshMagicPrices } from '../src/prices.js'
 
 /** Canned answers of the card databases, by URL fragment. */
 const upstream: Record<string, unknown> = {
@@ -71,6 +72,22 @@ const upstream: Record<string, unknown> = {
   },
   'catalog/card-names': { data: ['Cat', 'Lightning Bolt', 'Sol Ring'] },
   'cards/11111111-1111-1111-1111-111111111111': { cardmarket_id: 795556, prices: { eur: '0.25' } },
+  'cards/collection': { data: [{ id: '11111111-1111-1111-1111-111111111111', cardmarket_id: 21 }] },
+  'products_singles_1.json': {
+    products: [
+      { idProduct: 21, name: 'Cat Collector', idExpansion: 5 },
+      { idProduct: 22, name: 'Cat Collector', idExpansion: 6 },
+      { idProduct: 23, name: 'Cat Collector', idExpansion: 7 },
+    ],
+  },
+  'products_nonsingles_1.json': { products: [{ idProduct: 3, name: "WCD 1996: Mark Justice's Deck", idExpansion: 7 }] },
+  'price_guide_1.json': {
+    priceGuides: [
+      { idProduct: 21, trend: 0.25, avg30: 0.3, low: 0.02, 'trend-foil': 2, 'avg30-foil': 2, 'low-foil': 1 },
+      { idProduct: 22, trend: 0.2, avg30: 0.2, low: 0.02 },
+      { idProduct: 23, trend: 0.1, avg30: 0.1, low: 0.02 },
+    ],
+  },
   'products_singles_3.json': {
     products: [
       { idProduct: 12, name: 'Destiny Draw', idExpansion: 2 },
@@ -108,7 +125,7 @@ const client = testClient(app as AppType)
 
 beforeAll(() => migrate(db, { migrationsFolder: './migrations' }))
 beforeEach(async () => {
-  await db.execute(sql`truncate users, sessions, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions`)
+  await db.execute(sql`truncate users, sessions, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids`)
   fetchMock.mockClear()
 })
 afterAll(() => db.$client.end())
@@ -548,4 +565,36 @@ test('the Cardmarket pages of a card', async () => {
   await db.execute(sql`insert into cards values (${id}, 'mtg:fdn', 'MTG', 'Cat Collector', '004', 'Uncommon', '', '', '', null)`)
   expect((await find(id)).versions.map((v) => v.url)).toEqual(['https://www.cardmarket.com/en/Magic/Products?idProduct=795556'])
   expect((await client.v1.catalog.cardmarket.$get({ query: { cardId: 'ygo:NO:1' } })).status).toBe(404)
+})
+
+test('collections and lists show what cards cost: that printing, or the cheapest version', async () => {
+  const yugi = await register()
+  await ok(await client.v1.catalog.sets.$get({ query: {} }))
+  await refreshMagicPrices()
+  const cat = 'mtg:fdn:11111111-1111-1111-1111-111111111111'
+  await db.execute(sql`insert into cards values
+    (${cat}, 'mtg:fdn', 'MTG', 'Cat Collector', '004', 'Uncommon', '', '', '', null),
+    ('ygo:DP:45809008', 'ygo:DP', 'YUGIOH', 'Destiny Draw', 'DP05-EN022', 'Rare', '', '', '', null)`)
+  for (const cardId of [cat, 'ygo:DP:45809008']) {
+    await ok(await client.v1.me.collection.$post({ json: { cardId, delta: 1 } }, yugi))
+  }
+  const owned = async (game: 'MTG' | 'YUGIOH') => (await ok(await client.v1.me.collection.$get({ query: { game } }, yugi))).cards[0]!.price
+  expect(await owned('MTG')).toEqual({ amount: 0.25, from: false })
+  // Sold in two rarities, and the collection does not know which one this is.
+  expect(await owned('YUGIOH')).toEqual({ amount: 0.1, from: true })
+
+  const id = await makeList(yugi, { public: true })
+  await ok(await addCard(yugi, id, null, 'Cat Collector'))
+  await ok(await addCard(yugi, id, cat, 'Cat Collector', 1, true))
+  const { entries } = await ok(await open(id))
+  // Not the one from a World Championship deck, which may not be played.
+  expect(entries.map((e) => e.price)).toEqual([{ amount: 0.2, from: true }, { amount: 2, from: false }])
+
+  const cards = [
+    { cardId: null, name: 'Destiny Draw', foil: false },
+    { cardId: 'custom:ygo:1:1', name: 'destiny draw', foil: false },
+    { cardId: null, name: 'No Such Card', foil: false },
+  ]
+  const { prices } = await ok(await client.v1.catalog.prices.$post({ json: { game: 'YUGIOH', cards } }))
+  expect(prices).toEqual([{ amount: 0.1, from: true }, { amount: 0.1, from: true }, null])
 })

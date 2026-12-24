@@ -87,7 +87,8 @@ data class ApiListEntry(
     val imageUrl: String? = null,
     /** Null for any version of the card, and for a printing whose details are missing. */
     val card: ApiCard? = null,
-    val cardId: String? = null
+    val cardId: String? = null,
+    val price: CardPrice? = null
 )
 
 @Serializable
@@ -109,6 +110,20 @@ private data class ScanRequest(val game: TcgGame, val lines: List<ApiTextLine>)
 
 @Serializable
 private data class Scanned(val printing: ApiPrinting? = null)
+
+/** What a card costs on Cardmarket in euros; [from] when that is the cheapest of several versions. */
+@Serializable
+data class CardPrice(val amount: Double, val from: Boolean)
+
+/** A card to know the price of: a printing, or any version of it when [cardId] is null. */
+@Serializable
+data class PriceRequest(val cardId: String?, val name: String, val foil: Boolean)
+
+@Serializable
+private data class PricesRequest(val game: TcgGame, val cards: List<PriceRequest>)
+
+@Serializable
+private data class PricesResponse(val prices: List<CardPrice?>)
 
 /** A page on Cardmarket for a card; see findOnCardmarket in apps/api/src/catalog.ts. */
 @Serializable
@@ -237,6 +252,10 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
     /** The id of the card whose printed code is in this text, or null. */
     suspend fun findCardByCode(game: TcgGame, lines: List<ApiTextLine>): String? =
         post<Scanned>("catalog/scan", json.encodeToString(ScanRequest(game, lines))).printing?.card?.id
+
+    /** The prices of up to 500 [cards] in the same order, null where unknown. */
+    suspend fun fetchPrices(game: TcgGame, cards: List<PriceRequest>): List<CardPrice?> =
+        post<PricesResponse>("catalog/prices", json.encodeToString(PricesRequest(game, cards))).prices
 
     /** Where Cardmarket sells this card. */
     suspend fun findOnCardmarket(cardId: String): MarketCard =

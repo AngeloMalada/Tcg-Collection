@@ -6,6 +6,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  real,
   text,
   timestamp,
   uniqueIndex,
@@ -173,6 +174,25 @@ export const marketProducts = pgTable('market_products', {
 export const marketExpansions = pgTable('market_expansions', {
   id: integer().primaryKey(),
   names: jsonb().$type<string[]>().notNull(),
+})
+
+/** The Magic singles on Cardmarket with their prices in euros. */
+export const magicProducts = pgTable(
+  'magic_products',
+  {
+    id: integer().primaryKey(),
+    /** Null for what is no answer to "any version of this card", see prices.ts. */
+    nameKey: text('name_key'),
+    price: real(),
+    foilPrice: real('foil_price'),
+  },
+  (t) => [index().on(t.nameKey)],
+)
+
+/** Which Cardmarket product a Magic card is, filled as prices are asked for. Null when it has none. */
+export const magicProductIds = pgTable('magic_product_ids', {
+  scryfallId: text('scryfall_id').primaryKey(),
+  productId: integer('product_id'),
 })
 
 export type SetRow = typeof sets.$inferSelect
