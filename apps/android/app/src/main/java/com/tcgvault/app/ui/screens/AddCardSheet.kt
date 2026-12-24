@@ -134,7 +134,7 @@ private fun SearchStep(
 
 /** A search field for card names and what it found. */
 @Composable
-internal fun CardNameSearchResults(
+private fun CardNameSearchResults(
     query: String,
     names: List<String>,
     isSearching: Boolean,
@@ -305,7 +305,7 @@ private fun VersionStep(
 
 /** One printing to choose from. */
 @Composable
-internal fun PrintingRow(printing: CardPrintingOption, selected: Boolean, onClick: () -> Unit) {
+private fun PrintingRow(printing: CardPrintingOption, selected: Boolean, onClick: () -> Unit) {
     val card = printing.card
     VersionRow(
         selected = selected,
@@ -393,7 +393,7 @@ private fun VersionRow(
 }
 
 @Composable
-internal fun SheetNote(text: String) {
+private fun SheetNote(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
@@ -403,7 +403,7 @@ internal fun SheetNote(text: String) {
 }
 
 @Composable
-internal fun SheetLoading(text: String) {
+private fun SheetLoading(text: String) {
     Row(
         modifier = Modifier.padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -1,20 +1,21 @@
 package com.tcgvault.app.ui.viewmodel
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
-import androidx.core.net.toUri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.tcgvault.app.data.local.TcgDatabase
-import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.ApiClient
 import com.tcgvault.app.data.remote.ApiTextLine
-import com.tcgvault.app.data.remote.ScanStatus
-import com.tcgvault.app.data.repository.CardPrintingOption
 import com.tcgvault.app.data.repository.TcgRepository
+import com.tcgvault.app.data.scan.CardTextReader
+import com.tcgvault.app.ui.screens.pictureInFrame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -33,7 +34,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 /** Scans against a real database and a small web server in place of the backend. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -46,16 +46,21 @@ class ScanViewModelTest {
     private val server = MockWebServer()
     private lateinit var viewModel: ScanViewModel
     private lateinit var repository: TcgRepository
+    private val main = UnconfinedTestDispatcher()
+    private var text = "NEW-EN001"
+    private val picture = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
 
     @Before
     fun start() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(main)
         server.start()
         repository = TcgRepository(db.tcgDao(), ApiClient(server.url("/").toString()))
         viewModel = ScanViewModel(
             repository,
-            reader = { listOf(ApiTextLine("Dark Magician", 1f, 2f, 3f)) },
-            photoDir = File(context.cacheDir, "scans")
+            reader = object : CardTextReader {
+                override suspend fun read(picture: Bitmap) = listOf(ApiTextLine(text, 1f, 2f, 3f))
+                override suspend fun read(photo: Uri) = listOf(ApiTextLine(text, 1f, 2f, 3f))
+            }
         )
     }
 
@@ -68,57 +73,68 @@ class ScanViewModelTest {
 
     private fun <T> Flow<T>.await(until: (T) -> Boolean): T = runBlocking { withTimeout(10_000) { first(until) } }
 
-    private fun answer(status: String, printing: String) = server.enqueue(
-        MockResponse().setBody("""{"name":"Dark Magician","status":"$status","note":null,"printing":$printing}""")
-    )
+    private fun answer(cardId: String?) {
+        val printing = cardId?.let {
+            """{"card":{"id":"$it","setId":"ygo:NEW","game":"YUGIOH","name":"Dark Magician","collectorNumber":"NEW-EN001",
+                "rarity":"","cardType":"","manaOrStats":"","description":"","imageUrl":null},
+                "setName":"Brand New","setCode":"NEW","releaseDate":""}"""
+        }
+        server.enqueue(MockResponse().setBody("""{"name":"","status":"ready","note":null,"printing":$printing}"""))
+    }
+
+    private fun look() {
+        viewModel.look(TcgGame.YUGIOH, picture)
+        runBlocking { withTimeout(10_000) { while (viewModel.state.value.isLooking && !viewModel.wantsPicture) delay(5) } }
+    }
 
     @Test
-    fun aCertainCardOpensByItselfAndNothingIsKept() {
-        answer("ready", """{"card":{"id":"ygo:NEW:1","setId":"ygo:NEW","game":"YUGIOH","name":"Dark Magician",
-            "collectorNumber":"NEW-EN001","rarity":"Common","cardType":"Monster","manaOrStats":"","description":"",
-            "imageUrl":null},"setName":"Brand New","setCode":"NEW","releaseDate":"2026-12-01"}""")
-        val photo = viewModel.newPhotoFile().apply { writeText("jpeg") }
-        viewModel.read(TcgGame.YUGIOH, photo.toUri())
-        assertEquals("ygo:NEW:1", viewModel.cardToOpen.await { it != null })
+    fun aCodeOpensItsCardOnceItWasReadTwice() {
+        viewModel.look(TcgGame.YUGIOH, picture) // not started: nothing happens
+        viewModel.start()
+        listOf("ygo:NEW:7", null, "ygo:NEW:1").forEach { // a misread digit, a blurred picture
+            answer(it)
+            look()
+            assertEquals(null, viewModel.cardToOpen.value)
+        }
+        answer("ygo:NEW:1")
+        look()
+        assertEquals("ygo:NEW:1", viewModel.cardToOpen.value)
+        assertFalse(viewModel.wantsPicture) // the card may still be in view
         val request = server.takeRequest().body.readUtf8()
-        assertTrue(request, request.contains("\"game\":\"YUGIOH\"") && request.contains("\"text\":\"Dark Magician\""))
-        assertEquals(null, viewModel.scan.value)
-        assertFalse(photo.exists())
+        assertTrue(request, request.contains("\"game\":\"YUGIOH\"") && request.contains("\"text\":\"NEW-EN001\""))
+        assertEquals(4, server.requestCount)
     }
 
     @Test
-    fun aFailedScanCanBeTriedAgainAndADoubtfulOneAsksForTheVersion() {
-        server.enqueue(MockResponse().setResponseCode(500))
+    fun lookingEndsAfterAWhileAndTextWithoutNumbersIsNotSent() {
+        text = "Dark Magician"
+        viewModel.start()
+        look()
+        main.scheduler.advanceTimeBy(20_000)
+        assertTrue(viewModel.state.value.isLooking)
+        main.scheduler.advanceTimeBy(5_001)
+        assertTrue(viewModel.state.value.message!!.startsWith("No code found"))
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun aPhotoIsReadOnce() {
+        answer("ygo:NEW:1")
         viewModel.read(TcgGame.YUGIOH, Uri.parse("content://photos/1"))
-        viewModel.scan.await { it?.result is ScanResult.Failed }
-
-        answer("version", "null")
-        viewModel.retry()
-        assertEquals("Dark Magician", viewModel.fix.await { it != null }?.name)
-        assertEquals(ScanStatus.VERSION, viewModel.scan.value?.found?.status)
-        assertEquals(null, viewModel.cardToOpen.value)
-
-        val card = TcgCardEntity(
-            id = "ygo:NEW:2", setId = "ygo:NEW", game = TcgGame.YUGIOH, name = "Dark Magician",
-            collectorNumber = "NEW-EN002", rarity = "", cardType = "", manaOrStats = "", description = "", imageUrl = null
-        )
-        viewModel.pickPrinting(CardPrintingOption(card, "Brand New", "NEW", ownedQuantity = 0))
-        assertEquals("ygo:NEW:2", viewModel.cardToOpen.value)
-        assertEquals(null, viewModel.fix.value)
-        assertEquals(null, viewModel.scan.value)
+        assertEquals("ygo:NEW:1", viewModel.cardToOpen.await { it != null })
+        answer(null)
+        viewModel.read(TcgGame.YUGIOH, Uri.parse("content://photos/2"))
+        assertEquals("No card code found on this photo.", viewModel.state.await { it.message?.startsWith("No") == true }.message)
+        server.enqueue(MockResponse().setResponseCode(500))
+        viewModel.read(TcgGame.YUGIOH, Uri.parse("content://photos/3"))
+        viewModel.state.await { it.message?.startsWith("Could not reach") == true }
     }
 
     @Test
-    fun aNewPhotoTakesThePlaceOfTheLast() {
-        server.enqueue(MockResponse().setResponseCode(500))
-        server.enqueue(MockResponse().setResponseCode(500))
-        val photo = viewModel.newPhotoFile().apply { writeText("jpeg") }
-        viewModel.read(TcgGame.YUGIOH, photo.toUri())
-        viewModel.read(TcgGame.MTG, Uri.parse("content://photos/2"))
-        assertFalse(photo.exists())
-        assertEquals(TcgGame.MTG, viewModel.scan.await { it?.result is ScanResult.Failed }?.game)
-        viewModel.discard()
-        assertEquals(null, viewModel.scan.value)
+    fun onlyWhatIsInsideTheFrameIsRead() {
+        // Taken sideways, as phone cameras do; the screen shows the middle square.
+        val frame = pictureInFrame(Bitmap.createBitmap(1920, 1440, Bitmap.Config.ARGB_8888), Rect(240, 0, 1680, 1440), 90)
+        assertEquals(1267 to 489, frame.width to frame.height)
     }
 
     @Test

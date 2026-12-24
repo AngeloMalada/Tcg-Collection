@@ -4,10 +4,10 @@ import { type Box, decode, findBoxes } from './ocr-math'
 /** Reads the text on photos, off the main thread. The photos stay in the browser. */
 
 export type TextLine = { text: string; x: number; y: number; height: number }
-export type Request = { id: number; photo?: ImageBitmap }
+export type Request = { id: number; photo?: ImageBitmap; lookSize?: number }
 export type Answer = { id: number; lines: TextLine[] } | { id: number; error: string }
 
-/** The longest side of the picture in which text is looked for; it is read at full resolution. */
+/** The longest side of the picture in which text is looked for, unless asked otherwise; it is read at full resolution. */
 const LOOK_SIZE = 1088
 const LINE_HEIGHT = 48
 const MAX_LINES = 60
@@ -54,9 +54,9 @@ async function run(session: ort.InferenceSession, input: ort.Tensor) {
   return { dims: output.dims, data: output.data as Float32Array }
 }
 
-async function read(photo: ImageBitmap): Promise<TextLine[]> {
+async function read(photo: ImageBitmap, lookSize = LOOK_SIZE): Promise<TextLine[]> {
   const { finder, reader, characters } = await models()
-  const scale = Math.min(1, LOOK_SIZE / Math.max(photo.width, photo.height))
+  const scale = Math.min(1, lookSize / Math.max(photo.width, photo.height))
   // The model wants multiples of 32.
   const width = Math.max(32, Math.round((photo.width * scale) / 32) * 32)
   const height = Math.max(32, Math.round((photo.height * scale) / 32) * 32)
@@ -82,11 +82,11 @@ async function read(photo: ImageBitmap): Promise<TextLine[]> {
 }
 
 let queue: Promise<unknown> = Promise.resolve()
-self.onmessage = ({ data: { id, photo } }: MessageEvent<Request>) => {
+self.onmessage = ({ data: { id, photo, lookSize } }: MessageEvent<Request>) => {
   queue = queue.then(async () => {
     let answer: Answer
     try {
-      if (photo) answer = { id, lines: await read(photo) }
+      if (photo) answer = { id, lines: await read(photo, lookSize) }
       else {
         await models()
         answer = { id, lines: [] }
