@@ -17,7 +17,7 @@ export function CardRow(props: {
   const { accent } = props
   return (
     <li
-      className="panel relative flex items-center gap-2.5 px-2.5 py-2"
+      className={`panel relative flex items-center gap-2.5 px-2.5 py-2 transition-colors ${props.onOpen ? 'hover:border-muted' : ''}`}
       style={accent ? { borderColor: `color-mix(in srgb, ${accent} 60%, transparent)` } : undefined}
     >
       <CardImage src={props.imageUrl} className="w-[42px] rounded-[5px]" fallback={<GameBadge game={props.game} />} />

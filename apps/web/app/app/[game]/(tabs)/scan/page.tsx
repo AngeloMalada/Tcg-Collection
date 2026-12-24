@@ -7,5 +7,9 @@ export const metadata: Metadata = { title: 'Scan' }
 export default async function ScanPage({ params }: PageProps<'/app/[game]/scan'>) {
   const { slug } = await gameFrom(params)
   await userApi()
-  return <Scanner key={slug} slug={slug} />
+  return (
+    <div className="enter">
+      <Scanner key={slug} slug={slug} />
+    </div>
+  )
 }

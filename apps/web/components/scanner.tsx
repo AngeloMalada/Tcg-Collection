@@ -184,15 +184,17 @@ export function Scanner({ slug }: { slug: GameSlug }) {
           camera === 'denied' || camera === 'missing' ? 'h-32' : 'aspect-square max-h-[52dvh] w-full'
         }`}
       >
-        <video ref={video} muted playsInline className={`size-full object-cover ${camera === 'on' ? '' : 'invisible'}`} />
+        <video ref={video} muted playsInline className={`size-full object-cover transition-opacity duration-300 ${camera === 'on' ? '' : 'opacity-0'}`} />
         {camera === 'on' ? (
           <span
             aria-hidden
-            className={`absolute inset-0 m-auto rounded-lg border-2 shadow-[0_0_0_100vmax_rgb(0_0_0/0.55)] ${
+            className={`absolute inset-0 m-auto rounded-lg border-2 shadow-[0_0_0_100vmax_rgb(0_0_0/0.55)] transition-colors ${
               status === 'idle' ? 'border-white/70' : 'border-accent'
             }`}
             style={{ width: `${FRAME.width * 100}%`, height: `${FRAME.height * 100}%` }}
-          />
+          >
+            {status === 'looking' && <span className="sweep absolute inset-x-3 top-1/2 h-0.5 rounded-full bg-accent" />}
+          </span>
         ) : (
           <p className="absolute inset-0 flex items-center justify-center p-8 text-center text-sm text-white/80">
             {camera === 'starting'
@@ -237,7 +239,7 @@ export function Scanner({ slug }: { slug: GameSlug }) {
             type="button"
             aria-label="Flashlight"
             aria-pressed={torch}
-            className={`flex size-11 items-center justify-center justify-self-end rounded-full ${torch ? 'bg-ink text-bg' : 'text-dim'}`}
+            className={`flex size-11 items-center justify-center justify-self-end rounded-full transition-colors ${torch ? 'bg-ink text-bg' : 'text-dim'}`}
             onClick={switchTorch}
           >
             <Icon name="flash" />

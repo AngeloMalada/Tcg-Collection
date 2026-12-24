@@ -65,7 +65,7 @@ export function OldSharedList({ lastGame }: { lastGame: GameSlug }) {
             <Spinner label="Looking up the cards on this list..." />
           </p>
         ) : (
-          <ul className={rowGrid}>
+          <ul className={`enter ${rowGrid}`}>
             {entries.map((entry, i) => (
               <CardRow
                 key={i}

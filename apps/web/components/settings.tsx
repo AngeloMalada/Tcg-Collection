@@ -6,6 +6,7 @@ import { signOut } from '@/lib/actions'
 import { saveSetting } from '@/lib/settings'
 import { useTheme } from './chrome'
 import { Switch } from './controls'
+import { crossfade } from './motion'
 
 export function Settings({ username, unique }: { username: string; unique: boolean }) {
   const router = useRouter()
@@ -42,7 +43,7 @@ export function Settings({ username, unique }: { username: string; unique: boole
           label="Light mode"
           description="Use the light colour theme."
           checked={theme === 'light'}
-          onChange={(on) => setTheme(on ? 'light' : 'dark')}
+          onChange={(on) => crossfade(() => setTheme(on ? 'light' : 'dark'))}
         />
       </Section>
     </div>

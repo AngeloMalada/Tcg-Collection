@@ -14,5 +14,9 @@ export default async function CatalogPage({ params }: PageProps<'/app/[game]/set
   ])
   // Thousands of descriptions would double the size of the page.
   const listed = precons.map(({ description: _, deckFileName: __, ...precon }) => precon)
-  return <Catalog key={slug} slug={slug} sets={sets} precons={listed} />
+  return (
+    <div className="enter">
+      <Catalog key={slug} slug={slug} sets={sets} precons={listed} />
+    </div>
+  )
 }

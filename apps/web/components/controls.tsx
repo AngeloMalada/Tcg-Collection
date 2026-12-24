@@ -7,6 +7,7 @@ import { GAMES, slugOf } from '@/lib/games'
 import { LIST_TYPES } from '@/lib/lists'
 import type { ListType } from '@/lib/types'
 import { Icon, type IconName } from './icons'
+import { pop, Rolling } from './motion'
 import { useChange } from './use-change'
 
 export function SearchBar(props: {
@@ -16,7 +17,7 @@ export function SearchBar(props: {
   autoFocus?: boolean
 }) {
   return (
-    <div className="flex h-[42px] w-full min-w-0 items-center gap-2 rounded-lg border border-border bg-surface px-3 focus-within:border-muted">
+    <div className="flex h-[42px] w-full min-w-0 items-center gap-2 rounded-lg border border-border bg-surface px-3 transition-colors focus-within:border-muted">
       <Icon name="search" className="size-[18px] text-muted" />
       <input
         type="text"
@@ -55,7 +56,7 @@ export function StepButton(props: {
       aria-label={props.label}
       disabled={props.disabled}
       onClick={props.onClick}
-      className={`flex size-8 shrink-0 items-center justify-center rounded-md ${colors}`}
+      className={`press flex size-8 shrink-0 items-center justify-center rounded-md ${colors}`}
     >
       <Icon name={props.icon} className="size-4" />
     </button>
@@ -74,7 +75,7 @@ export function Stepper(props: {
     <div role="group" aria-label={props.of} className="flex items-center gap-2">
       <StepButton icon="remove" label="Remove one" disabled={props.value <= 0} onClick={() => props.onStep(-1)} />
       <span className="min-w-4 text-center font-mono text-sm font-semibold" style={{ color: props.color }}>
-        {props.value}
+        <Rolling value={props.value} />
       </span>
       <StepButton icon="add" label="Add one" primary={props.primary ?? true} onClick={() => props.onStep(1)} />
     </div>
@@ -86,10 +87,13 @@ export function FavoriteButton(props: { type: 'set' | 'precon' | 'card'; id: str
   return (
     <button
       type="button"
-      className={`-m-1 flex size-8 shrink-0 items-center justify-center rounded-md ${favorite ? 'text-gold' : 'text-muted'}`}
+      className={`-m-1 flex size-8 shrink-0 items-center justify-center rounded-md transition-colors ${favorite ? 'text-gold' : 'text-muted'}`}
       aria-pressed={favorite}
       aria-label={`Favorite ${props.name}`}
-      onClick={() => change(!favorite, () => setFavorite(props.type, props.id, !favorite))}
+      onClick={(e) => {
+        if (!favorite) pop(e.currentTarget.firstElementChild)
+        change(!favorite, () => setFavorite(props.type, props.id, !favorite))
+      }}
     >
       <Icon name={favorite ? 'star' : 'starOutline'} className="size-[18px]" />
     </button>
@@ -125,7 +129,7 @@ export function ListBadge({ type }: { type: ListType }) {
 
 export function EmptyMessage({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="panel mt-5 p-6 text-center">
+    <div className="panel enter mt-5 p-6 text-center">
       <p className="font-medium">{title}</p>
       <p className="mt-1 text-sm text-muted">{children}</p>
     </div>
@@ -213,7 +217,7 @@ export function Menu(props: {
         <div
           role="menu"
           aria-label={props.label}
-          className={`absolute top-full z-30 mt-1 min-w-[max(100%,13rem)] rounded-lg border border-border bg-surface py-1 shadow-xl ${props.align === 'right' ? 'right-0' : 'left-0'}`}
+          className={`menu absolute top-full z-30 mt-1 min-w-[max(100%,13rem)] rounded-lg border border-border bg-surface py-1 shadow-xl ${props.align === 'right' ? 'right-0 origin-top-right' : 'left-0 origin-top-left'}`}
         >
           {props.items.map((item) => (
             <button
@@ -239,7 +243,7 @@ export function Menu(props: {
 
 /** One of the large buttons above a list. */
 export const actionButton = (primary = false) =>
-  `flex h-10 w-full items-center justify-center gap-1.5 rounded-lg text-sm font-medium disabled:opacity-40 ${primary ? 'bg-ink text-bg' : 'border border-border bg-surface'}`
+  `press flex h-10 w-full items-center justify-center gap-1.5 rounded-lg text-sm font-medium disabled:opacity-40 ${primary ? 'bg-ink text-bg' : 'border border-border bg-surface'}`
 
 export function ActionLabel({ icon, children }: { icon: IconName; children: ReactNode }) {
   return (

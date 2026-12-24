@@ -7,6 +7,7 @@ import { search } from '@tcg-collection/api/search'
 import type { OwnedSet, Precon } from '@/lib/types'
 import { CodeBadge, EmptyMessage, FavoriteButton, SearchBar } from './controls'
 import { Icon } from './icons'
+import { useGlide } from './motion'
 import { NewPrecon, PreconCard, PreconSheet } from './precons'
 import { useGrowing, useRemembered, useRememberedScroll } from './use-remembered'
 
@@ -34,6 +35,7 @@ export function Catalog(props: { slug: GameSlug; sets: OwnedSet[]; precons: Prec
   const [category, setCategory] = useRemembered(`${screen}:category`, CATEGORIES[slug][0]!)
   const [query, setQuery] = useRemembered(`${screen}:query`, '')
   const [openId, setOpenId] = useState<string>()
+  const glide = useGlide()
   const [creating, setCreating] = useState(false)
   useRememberedScroll(`${screen}:scroll`)
 
@@ -85,7 +87,7 @@ export function Catalog(props: { slug: GameSlug; sets: OwnedSet[]; precons: Prec
       {rows.length === 0 ? (
         <EmptyMessage title="No matching sets or precons">Try a different search or category.</EmptyMessage>
       ) : (
-        <ul className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-3">
+        <ul ref={glide} className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-3">
           {visible.map((row) =>
             row.type === 'set' ? (
               <SetCard key={row.set.id} slug={slug} set={row.set} />
@@ -101,7 +103,7 @@ export function Catalog(props: { slug: GameSlug; sets: OwnedSet[]; precons: Prec
                     {row.count}
                     <button
                       type="button"
-                      className="flex h-8 items-center gap-1 rounded-md border border-border bg-raised px-2 font-sans text-xs font-medium text-ink normal-case"
+                      className="press flex h-8 items-center gap-1 rounded-md border border-border bg-raised px-2 font-sans text-xs font-medium text-ink normal-case"
                       onClick={() => setCreating(true)}
                     >
                       <Icon name="add" className="size-3.5" />
@@ -125,7 +127,7 @@ function SetCard({ slug, set }: { slug: GameSlug; set: OwnedSet }) {
   const progress = set.cardCount > 0 ? Math.min(1, set.collected / set.cardCount) : 0
   const type = set.setType.replaceAll('_', ' ')
   return (
-    <li className={`panel relative px-3 py-2.5 ${set.favorite ? 'border-gold/55' : ''}`}>
+    <li className={`panel relative px-3 py-2.5 transition-colors hover:border-muted ${set.favorite ? 'border-gold/55' : ''}`}>
       <div className="flex items-center gap-2 text-xs text-muted">
         <CodeBadge>{set.code}</CodeBadge>
         <span className="font-mono">{set.releaseDate.slice(0, 4)}</span>

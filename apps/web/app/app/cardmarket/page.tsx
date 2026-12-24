@@ -17,7 +17,7 @@ export default async function CardmarketPage({ searchParams }: PageProps<'/app/c
   const { name, versions, searchUrl } = await read(Promise.resolve(res))
   if (versions.length < 2) redirect(versions[0]?.url ?? searchUrl)
   return (
-    <main className="mx-auto max-w-md px-4 py-8">
+    <main className="enter mx-auto max-w-md px-4 py-8">
       <h1 className="text-xl font-semibold">Which version do you have?</h1>
       <p className="mt-1 text-sm text-dim">
         Cardmarket sells {versions.length} versions of {name} from this set.
@@ -25,7 +25,7 @@ export default async function CardmarketPage({ searchParams }: PageProps<'/app/c
       <ul className="mt-5 grid grid-cols-1 gap-2">
         {versions.map(({ url, setName, number, rarity, price }) => (
           <li key={url}>
-            <a href={url} className="panel flex items-center gap-3 px-4 py-3">
+            <a href={url} className="panel flex items-center gap-3 px-4 py-3 transition-colors hover:border-muted">
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">{rarity ?? (number ? `Version ${number}` : name)}</span>
                 <span className="block truncate text-xs text-muted">

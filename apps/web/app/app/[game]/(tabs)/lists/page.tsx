@@ -7,5 +7,9 @@ export const metadata: Metadata = { title: 'Lists' }
 export default async function ListsPage({ params }: PageProps<'/app/[game]/lists'>) {
   const { slug, game } = await gameFrom(params)
   const lists = await read((await userApi()).me.lists.$get({ query: { game } }))
-  return <Lists slug={slug} {...lists} />
+  return (
+    <div className="enter">
+      <Lists slug={slug} {...lists} />
+    </div>
+  )
 }

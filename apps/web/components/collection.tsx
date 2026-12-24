@@ -8,6 +8,7 @@ import type { CardPrice, Collection as CollectionData } from '@/lib/types'
 import { CardRow, rowGrid } from './card-row'
 import { CardSheet, Rarity } from './card-sheet'
 import { EmptyMessage, FavoriteButton, SearchBar, Stepper } from './controls'
+import { Rolling, useGlide } from './motion'
 import { Price } from './price'
 import { besideSearch, SortMenu } from './sort-menu'
 import { useQuantity } from './use-change'
@@ -20,6 +21,7 @@ export function Collection({ slug, collection, unique }: { slug: GameSlug; colle
   const [query, setQuery] = useRemembered(`collection:${slug}:query`, '')
   const [sort, setSort] = useRemembered<EntrySort | 'recent'>('collection:sort', 'recent')
   const [openId, setOpenId] = useState<string>()
+  const glide = useGlide()
   const wanted = useDeferredValue(query)
   const condensed = (cards: CollectionData['cards']): ShownCard[] => (unique ? condense(cards) : cards)
   const found = condensed(search(collection.cards, wanted, (c) => [c.name, c.setName, c.setCode]))
@@ -33,14 +35,14 @@ export function Collection({ slug, collection, unique }: { slug: GameSlug; colle
   return (
     <>
       <dl className="panel mb-2.5 grid grid-cols-3 divide-x divide-border py-3 text-center font-mono">
-        {[
+        {([
           ['Total cards', stats.copies],
           ['Unique', unique ? stats.uniqueNames : stats.unique],
           ['Precons', stats.precons],
-        ].map(([label, value]) => (
+        ] as const).map(([label, value]) => (
           <div key={label}>
             <dt className="text-xs text-muted uppercase">{label}</dt>
-            <dd className="mt-0.5 text-xl font-semibold">{value}</dd>
+            <dd className="mt-0.5 text-xl font-semibold"><Rolling value={value} /></dd>
           </div>
         ))}
       </dl>
@@ -62,7 +64,7 @@ export function Collection({ slug, collection, unique }: { slug: GameSlug; colle
           <EmptyMessage title="No matching cards">Nothing in your collection matches “{wanted.trim()}”.</EmptyMessage>
         )
       ) : (
-        <ul className={rowGrid}>
+        <ul ref={glide} className={rowGrid}>
           {visible.map((card) => (
             <OwnedRow key={card.id} card={card} price={priceOf(card)} onOpen={() => setOpenId(card.id)} />
           ))}
