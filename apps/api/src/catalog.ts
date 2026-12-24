@@ -2,6 +2,7 @@ import { and, asc, countDistinct, desc, eq, getTableColumns, inArray, sql, sum }
 import { categoryFor, isUniversesBeyond } from './categories.js'
 import { db } from './db.js'
 import { cardNames, type CardRow, cards, type Game, preconCards, type PreconRow, precons, type SetRow, sets } from './schema.js'
+import * as scan from './scan.js'
 import { search } from './search.js'
 import * as upstream from './upstream.js'
 
@@ -206,18 +207,23 @@ async function refreshNames(game: Game): Promise<string[]> {
   return names
 }
 
+async function allNames(game: Game): Promise<string[]> {
+  const [stored] = await db.select().from(cardNames).where(eq(cardNames.game, game))
+  return stored?.names ?? (await refreshNames(game).catch((err) => (console.error(err), [])))
+}
+
 /** Card names that match [query], best first. Words may be left out, cut short or misspelled. */
 export async function searchNames(game: Game, query: string): Promise<string[]> {
-  const [stored] = await db.select().from(cardNames).where(eq(cardNames.game, game))
-  const names = stored?.names ?? (await refreshNames(game).catch((err) => (console.error(err), [])))
-  const found = search(names, query, (name) => [name]).slice(0, 40)
+  const found = search(await allNames(game), query, (name) => [name]).slice(0, 40)
   if (found.length > 0) return found
   // Perhaps a card that is newer than our names.
   return game === 'MTG' ? upstream.searchMtgNames(query) : upstream.searchYugiohNames(query)
 }
 
+export type Printing = { card: CardRow; setName: string; setCode: string; releaseDate: string }
+
 /** Every printing of the card called [name], newest first. */
-export async function findPrintings(game: Game, name: string) {
+export async function findPrintings(game: Game, name: string): Promise<Printing[]> {
   const found = game === 'MTG' ? await upstream.fetchMtgPrintings(name) : await yugiohPrintings(name)
   const unique = [...new Map(found.map((c) => [c.id, c])).values()]
   if (unique.length === 0) return []
@@ -371,4 +377,120 @@ export async function nameLines(game: Game, lines: SharedLine[]) {
       imageUrl: card?.imageUrl ?? null,
     }
   })
+}
+
+// --- Scanning ---
+
+export type Scanned = {
+  /** Empty when nothing on the photo looks like a card. */
+  name: string
+  /**
+   * `ready` when card and printing are certain, `version` when the printing has to be picked, and
+   * `review` when the name is a guess.
+   */
+  status: 'ready' | 'version' | 'review'
+  /** Why it needs a look, for the user. */
+  note: string | null
+  printing: Printing | null
+}
+
+/** Below this the title is a guess. */
+const SURE = 80
+
+/** Works out which card has these lines of text on it, and which printing of it. */
+export async function identify(game: Game, lines: scan.Line[]): Promise<Scanned> {
+  const title = scan.matchTitle(game, lines, await allNames(game))
+  const sure = title.confidence >= SURE
+  // Magic cards only show a set and a number, and that takes the whole set to look up.
+  let numbered = game === 'YUGIOH' || !sure ? await printingsByNumber(game, lines) : []
+
+  const same = numbered.find((p) => p.card.name === title.name)
+  if (same) return { name: title.name, status: 'ready', note: null, printing: same }
+
+  const passcodeName = game === 'YUGIOH' ? await nameByPasscode(lines) : null
+  if (passcodeName && numbered.some((p) => p.card.name === passcodeName)) {
+    numbered = numbered.filter((p) => p.card.name === passcodeName)
+  }
+  const names = [...new Set([...numbered.map((p) => p.card.name), ...(passcodeName ? [passcodeName] : [])])]
+  const byNumber = names
+    .map((name) => ({ name, similarity: scan.titleSimilarity(name, lines) }))
+    .sort((a, b) => b.similarity - a.similarity)[0]
+  const printingOf = async (name: string) => {
+    const printing = numbered.find((p) => p.card.name === name)
+    if (printing) return printing
+    // Without the printings, the name is still worth having.
+    const all = await findPrintings(game, name).catch((err) => (console.error(`No printings of ${name}:`, err), []))
+    return pickPrinting(game, lines, all)
+  }
+
+  if (byNumber && (byNumber.name === title.name || byNumber.similarity >= 75)) {
+    const printing = await printingOf(byNumber.name)
+    return { name: byNumber.name, status: printing ? 'ready' : 'version', note: null, printing }
+  }
+  if (sure) {
+    const printing = await printingOf(title.name)
+    if (byNumber) {
+      const note = `The number on the card belongs to ${byNumber.name}.`
+      return { name: title.name, status: 'review', note, printing }
+    }
+    return { name: title.name, status: printing ? 'ready' : 'version', note: null, printing }
+  }
+  if (byNumber) {
+    const note = 'Found by its number; the title could not be read.'
+    return { name: byNumber.name, status: 'review', note, printing: await printingOf(byNumber.name) }
+  }
+  if (title.confidence < 50) return { name: '', status: 'review', note: 'No card found on this photo.', printing: null }
+  const printing = await printingOf(title.name)
+  return { name: title.name, status: 'review', note: 'The title was hard to read.', printing }
+}
+
+/** The printings whose set and number are on the card. */
+async function printingsByNumber(game: Game, lines: scan.Line[]): Promise<Printing[]> {
+  const codes = scan.printedCodes(lines)
+  const setCodes = game === 'YUGIOH' ? codes.map((c) => c.set) : scan.printedSets(lines)
+  if (setCodes.length === 0) return []
+  const known = await db
+    .select()
+    .from(sets)
+    .where(and(eq(sets.game, game), inArray(sql`upper(${sets.code})`, setCodes)))
+    .limit(3)
+  const wanted = new Set(
+    game === 'YUGIOH' ? codes.map((c) => `${c.set}-${c.number}`) : scan.printedNumbers(lines),
+  )
+  const keyOf = game === 'YUGIOH' ? scan.codeKey : scan.plainNumber
+  const found: Printing[] = []
+  for (const { id } of known) {
+    const opened = await getSetWithCards(id).catch((err) => (console.error(`Could not load ${id}:`, err), null))
+    if (!opened) continue
+    const { name: setName, code: setCode, releaseDate } = opened.set
+    for (const card of opened.cards) {
+      if (wanted.has(keyOf(card.collectorNumber))) found.push({ card, setName, setCode, releaseDate })
+    }
+  }
+  return found
+}
+
+async function nameByPasscode(lines: scan.Line[]): Promise<string | null> {
+  for (const passcode of scan.printedPasscodes(lines).slice(0, 2)) {
+    const name = await upstream.fetchYugiohNameByPasscode(passcode).catch((err) => (console.error(err), null))
+    if (name) return name
+  }
+  return null
+}
+
+/** Which of a card's printings the photo shows, or null if that is not clear. */
+function pickPrinting(game: Game, lines: scan.Line[], printings: Printing[]): Printing | null {
+  if (printings.length === 1) return printings[0]!
+  if (game === 'YUGIOH') {
+    // The number was not found as it was read, so take the one of this card that is most like it.
+    const read = scan.printedCodes(lines).map((c) => `${c.set}-${c.number}`)
+    const likeness = (p: Printing) => Math.max(0, ...read.map((c) => scan.ratio(c, scan.codeKey(p.card.collectorNumber))))
+    return scan.clearBest(printings, likeness, 80) ?? null
+  }
+  const setCodes = new Set(scan.printedSets(lines))
+  const inSet = printings.filter((p) => setCodes.has(p.setCode.toUpperCase()))
+  if (inSet.length === 1) return inSet[0]!
+  const numbers = new Set(scan.printedNumbers(lines))
+  const numbered = inSet.filter((p) => numbers.has(scan.plainNumber(p.card.collectorNumber)))
+  return numbered.length === 1 ? numbered[0]! : null
 }

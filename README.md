@@ -24,6 +24,10 @@ Both apps have the same screens, and open each other's card lists.
 - **Android** keeps working on its own database, signed in or not, and syncs when it starts, comes to the front, or
   something changes. If the same item was changed in two places, the change that reaches the server last wins. When a
   phone with its own collection joins an account, the higher count of each card is kept.
+- **Scanning.** Both apps read the text on a photo of a card on the device, and send only that text to
+  `POST /v1/catalog/scan`. The API works out the card from its name, set code, number or passcode, and says whether it
+  is sure (`apps/api/src/scan.ts`). Android reads with ML Kit. The web app runs PP-OCR in a worker; its models, about
+  30 MB, are copied from `node_modules` to `apps/web/public/ocr` before `dev` and `build`, and load on the first scan.
 - **Web** talks to the API from the Next.js server only. The session token is in an httpOnly cookie.
 
 ## Run it locally

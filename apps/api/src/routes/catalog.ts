@@ -12,6 +12,13 @@ export const sharedListSchema = z.object({
   /** A line may lack its name when it says which printing it is. */
   lines: z.array(z.object({ name: text, setCode: text.nullable(), collectorNumber: text.nullable() })).max(2000),
 })
+/** The text on a photo of one card, see scan.ts. */
+export const scanSchema = z.object({
+  game: gameSchema,
+  lines: z
+    .array(z.object({ text: z.string().max(300), x: z.number(), y: z.number(), height: z.number().min(0) }))
+    .max(100),
+})
 const byGame = validate('query', z.object({ game: gameSchema.optional() }))
 
 /** The same for everybody, so Vercel's CDN may keep it; the device itself always revalidates. */
@@ -77,4 +84,8 @@ export const catalogRoutes = new Hono()
       { entries: named.map((l) => ({ ...l, imageUrl: l.imageUrl ?? images.get(nameKey(l.name)) ?? null })) },
       200,
     )
+  })
+  .post('/scan', validate('json', scanSchema), async (c) => {
+    const { game, lines } = c.req.valid('json')
+    return c.json(await catalog.identify(game, lines), 200)
   })

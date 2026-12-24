@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from 'react'
 import { changeList, findPrintings, searchNames } from '@/lib/actions'
-import { GAMES, type GameSlug } from '@/lib/games'
+import { type Game, GAMES, type GameSlug } from '@/lib/games'
 import { LIST_TYPES } from '@/lib/lists'
 import type { ListSummary, Printing } from '@/lib/types'
 import { CardImage } from './card-sheet'
@@ -16,10 +16,22 @@ type TargetList = Pick<ListSummary, 'id' | 'name' | 'type'>
 
 /** Adds any card to a list: search by name, then pick any version or one printing, foil or not, and how many. */
 export function AddCard({ slug, list, onClose }: { slug: GameSlug; list: TargetList; onClose: () => void }) {
-  const { game, name: gameName } = GAMES[slug]
-  const [query, setQuery] = useState('')
-  const [results, setResults] = useState<{ query: string; names: string[] | null }>()
+  const { name: gameName } = GAMES[slug]
   const [name, setName] = useState<string>()
+  if (name) return <PickVersion slug={slug} list={list} name={name} onBack={() => setName(undefined)} onClose={onClose} />
+  return (
+    <Dialog title={`Add to ${list.name}`} onClose={onClose}>
+      <p className="mb-3 text-sm text-muted">Search any {gameName} card. Typos and partial names are fine.</p>
+      <NameSearch slug={slug} onPick={setName} />
+    </Dialog>
+  )
+}
+
+/** Finds a card of the game by name. */
+export function NameSearch({ slug, initial = '', onPick }: { slug: GameSlug; initial?: string; onPick: (name: string) => void }) {
+  const { game } = GAMES[slug]
+  const [query, setQuery] = useState(initial)
+  const [results, setResults] = useState<{ query: string; names: string[] | null }>()
   const wanted = query.trim()
 
   useEffect(() => {
@@ -37,11 +49,9 @@ export function AddCard({ slug, list, onClose }: { slug: GameSlug; list: TargetL
     }
   }, [game, wanted])
 
-  if (name) return <PickVersion slug={slug} list={list} name={name} onBack={() => setName(undefined)} onClose={onClose} />
   const note = 'py-3 text-sm text-muted'
   return (
-    <Dialog title={`Add to ${list.name}`} onClose={onClose}>
-      <p className="mb-3 text-sm text-muted">Search any {gameName} card. Typos and partial names are fine.</p>
+    <>
       <SearchBar value={query} onChange={setQuery} placeholder="Card name..." autoFocus />
       <div className="mt-2 min-h-72">
         {wanted.length < 2 ? (
@@ -60,38 +70,42 @@ export function AddCard({ slug, list, onClose }: { slug: GameSlug; list: TargetL
               key={n}
               type="button"
               className="block min-h-11 w-full truncate rounded-md px-2 text-left hover:bg-raised"
-              onClick={() => setName(n)}
+              onClick={() => onPick(n)}
             >
               {n}
             </button>
           ))
         )}
       </div>
-    </Dialog>
+    </>
   )
 }
 
-function PickVersion(props: { slug: GameSlug; list: TargetList; name: string; onBack: () => void; onClose: () => void }) {
-  const { name, list } = props
-  const { game, foil: foilName } = GAMES[props.slug]
-  const [printings, setPrintings] = useState<Printing[]>()
-  const [failed, setFailed] = useState(false)
-  /** Null for any version. */
-  const [chosen, setChosen] = useState<Printing | null>(null)
-  const [foil, setFoil] = useState(false)
-  const [quantity, setQuantity] = useState(1)
-  const [saving, startSaving] = useTransition()
-
+/** Every printing of a card; undefined until they are here, and none if that failed. */
+export function usePrintings(game: Game, name: string) {
+  const [found, setFound] = useState<{ name: string; printings: Printing[] }>()
   useEffect(() => {
     let current = true
     findPrintings(game, name).then(
-      (found) => current && setPrintings(found),
-      () => current && setFailed(true),
+      (printings) => current && setFound({ name, printings }),
+      () => current && setFound({ name, printings: [] }),
     )
     return () => {
       current = false
     }
   }, [game, name])
+  return found?.name === name ? found.printings : undefined
+}
+
+function PickVersion(props: { slug: GameSlug; list: TargetList; name: string; onBack: () => void; onClose: () => void }) {
+  const { name, list } = props
+  const { game, foil: foilName } = GAMES[props.slug]
+  const printings = usePrintings(game, name)
+  /** Null for any version. */
+  const [chosen, setChosen] = useState<Printing | null>(null)
+  const [foil, setFoil] = useState(false)
+  const [quantity, setQuantity] = useState(1)
+  const [saving, startSaving] = useTransition()
 
   const add = () =>
     startSaving(async () => {
@@ -130,27 +144,22 @@ function PickVersion(props: { slug: GameSlug; list: TargetList; name: string; on
           owned={printings?.reduce((sum, p) => sum + p.owned, 0) ?? 0}
           onSelect={() => setChosen(null)}
         />
-        {printings?.map((printing) => {
-          const { card, setName, setCode, releaseDate, owned } = printing
-          return (
-            <Version
-              key={card.id}
-              slug={props.slug}
-              selected={chosen === printing}
-              imageUrl={card.imageUrl}
-              title={setName}
-              subtitle={[`${setCode} #${card.collectorNumber}`, card.rarity, releaseDate.slice(0, 4)].filter(Boolean).join(' · ')}
-              owned={owned}
-              onSelect={() => setChosen(printing)}
-            />
-          )
-        })}
-        {!printings && !failed && (
+        {printings?.map((printing) => (
+          <PrintingOption
+            key={printing.card.id}
+            slug={props.slug}
+            printing={printing}
+            owned={printing.owned}
+            selected={chosen === printing}
+            onSelect={() => setChosen(printing)}
+          />
+        ))}
+        {!printings && (
           <p className="py-2">
             <Spinner label="Finding printings..." />
           </p>
         )}
-        {(failed || printings?.length === 0) && (
+        {printings?.length === 0 && (
           <p className="py-2 text-sm text-muted">No printings found. You can still add it as any version.</p>
         )}
       </div>
@@ -173,6 +182,28 @@ function PickVersion(props: { slug: GameSlug; list: TargetList; name: string; on
         </div>
       </div>
     </Dialog>
+  )
+}
+
+/** One printing to choose from. */
+export function PrintingOption(props: {
+  slug: GameSlug
+  printing: Omit<Printing, 'owned'>
+  owned: number
+  selected: boolean
+  onSelect: () => void
+}) {
+  const { card, setName, setCode, releaseDate } = props.printing
+  return (
+    <Version
+      slug={props.slug}
+      selected={props.selected}
+      imageUrl={card.imageUrl}
+      title={setName}
+      subtitle={[`${setCode} #${card.collectorNumber}`, card.rarity, releaseDate.slice(0, 4)].filter(Boolean).join(' · ')}
+      owned={props.owned}
+      onSelect={props.onSelect}
+    />
   )
 }
 
