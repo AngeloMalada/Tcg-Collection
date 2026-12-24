@@ -1,5 +1,5 @@
 import { yugiohPreconType } from './categories.js'
-import type { Price, Product } from './cardmarket.js'
+import type { MagicPrice, Product } from './cardmarket.js'
 import type { CardRow, Game } from './schema.js'
 
 /*
@@ -43,9 +43,16 @@ class UpstreamError extends Error {
   }
 }
 
-async function getJson(url: string): Promise<Json> {
+/** Posts [body] if there is one. */
+async function getJson(url: string, body?: unknown): Promise<Json> {
   const res = await fetch(url, {
-    headers: { 'User-Agent': 'TcgCollectionTracker/2.0', Accept: 'application/json' },
+    method: body ? 'POST' : 'GET',
+    headers: {
+      'User-Agent': 'TcgCollectionTracker/2.0',
+      Accept: 'application/json',
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(30_000),
   })
   if (!res.ok) throw new UpstreamError(res.status, url)
@@ -215,6 +222,15 @@ export async function fetchMtgProduct(scryfallId: string): Promise<{ id: number;
   return c?.cardmarket_id ? { id: c.cardmarket_id, price: price || null } : null
 }
 
+/** The Cardmarket products of up to 75 cards by Scryfall id, null for those it does not have. */
+export async function fetchMtgProductIds(scryfallIds: string[]): Promise<Map<string, number | null>> {
+  const { data } = await getJson('https://api.scryfall.com/cards/collection', {
+    identifiers: scryfallIds.map((id) => ({ id })),
+  })
+  const found = new Map<string, number>(data.map((c: Json) => [c.id, c.cardmarket_id]))
+  return new Map(scryfallIds.map((id) => [id, found.get(id) ?? null]))
+}
+
 export async function fetchMtgNames(): Promise<string[]> {
   return (await getJson('https://api.scryfall.com/catalog/card-names')).data
 }
@@ -337,8 +353,9 @@ export async function searchYugiohNames(query: string): Promise<string[]> {
 // --- Cardmarket ---
 
 /** Everything Cardmarket publishes about Yu-Gi-Oh! (its game number 3): about 35 MB, renewed daily. */
-export async function fetchYugiohProducts(): Promise<{ singles: Product[]; sealed: Product[]; prices: Price[] }> {
-  const get = (path: string) => getJson(`https://downloads.s3.cardmarket.com/productCatalog/${path}_3.json`)
+export async function fetchCardmarket(game: Game): Promise<{ singles: Product[]; sealed: Product[]; prices: MagicPrice[] }> {
+  const get = (path: string) =>
+    getJson(`https://downloads.s3.cardmarket.com/productCatalog/${path}_${game === 'MTG' ? 1 : 3}.json`)
   const [singles, sealed, prices] = await Promise.all([
     get('productList/products_singles'),
     get('productList/products_nonsingles'),

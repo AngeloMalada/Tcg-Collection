@@ -268,8 +268,8 @@ async function yugiohPrintings(name: string): Promise<{ card: CardRow; setName: 
 
 // --- Cardmarket ---
 
-async function refreshMarket() {
-  const { singles, sealed, prices } = await upstream.fetchYugiohProducts()
+export async function refreshMarket() {
+  const { singles, sealed, prices } = await upstream.fetchCardmarket('YUGIOH')
   const expansions = [...expansionNames(sealed)].map(([id, names]) => ({ id, names }))
   for (const part of chunk(expansions)) {
     await db

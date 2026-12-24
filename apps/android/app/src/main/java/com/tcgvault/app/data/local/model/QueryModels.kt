@@ -7,6 +7,7 @@ import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.data.local.entity.TcgSetEntity
 import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.remote.PriceRequest
 
 data class SetWithProgress(
     @Embedded val set: TcgSetEntity,
@@ -89,6 +90,8 @@ data class CardListItem(
     val foilQuantity: Int
 ) {
     val isAnyVersion: Boolean get() = card == null
+
+    fun toPriceRequest() = PriceRequest(entryKey.takeUnless { it.startsWith("any:") }, cardName, foil)
 
     /** The printing in the shape the shared card detail sheet expects, or null for "any version". */
     fun asCardWithCollection(): CardWithCollection? = card?.let {

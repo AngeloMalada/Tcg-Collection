@@ -22,6 +22,7 @@ import * as lists from '../lists.js'
 import { cardsById, cardStates, customCards, setNames } from '../lists.js'
 import type { CardRow, Game } from '../schema.js'
 import { parseDecklist } from '../names.js'
+import { findPrices } from '../prices.js'
 import { validate } from '../validate.js'
 import { gameSchema } from './catalog.js'
 
@@ -136,6 +137,11 @@ export const meRoutes = new Hono<AuthEnv>()
     ])
     const missing = [...owned.keys()].filter((id) => !cards.has(id))
     if (missing.length > 0) waitUntil(catalog.loadMissingCards(missing))
+    const shown = [...owned]
+      .sort(([, a], [, b]) => b.updatedAt - a.updatedAt)
+      .flatMap(([id]) => cards.get(id) ?? [])
+      .filter((card) => card.game === game)
+    const prices = await findPrices(game, shown.map(({ id, name }) => ({ cardId: id, name, foil: false })))
     const sum = (counts: number[]) => counts.reduce((total, n) => total + n, 0)
     return c.json(
       {
@@ -149,12 +155,8 @@ export const meRoutes = new Hono<AuthEnv>()
           uniqueNames: new Set([...owned.keys()].map((id) => `${catalog.setIdOfCard(id)}|${cards.get(id)?.name ?? id}`)).size,
           precons: sum([...precons.values()].map((p) => p.count)),
         },
-        cards: [...owned]
-          .sort(([, a], [, b]) => b.updatedAt - a.updatedAt)
-          .flatMap(([id]) => {
-            const card = cards.get(id)
-            return card?.game === game ? [{ ...card, ...setName(card.setId), ...stateOf(id) }] : []
-          })
+        cards: shown
+          .map((card, i) => ({ ...card, ...setName(card.setId), ...stateOf(card.id), price: prices[i]! }))
           .sort((a, b) => Number(b.favorite) - Number(a.favorite)),
       },
       200,

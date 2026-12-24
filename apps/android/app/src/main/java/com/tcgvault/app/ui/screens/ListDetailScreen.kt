@@ -57,11 +57,14 @@ import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.model.cardCount
 import com.tcgvault.app.data.remote.ApiCard
 import com.tcgvault.app.data.remote.ApiList
+import com.tcgvault.app.data.remote.CardPrice
+import com.tcgvault.app.data.remote.PriceRequest
 import com.tcgvault.app.ui.components.AnimatedCounterText
 import com.tcgvault.app.ui.components.CardDetailBottomSheet
 import com.tcgvault.app.ui.components.CardListActions
 import com.tcgvault.app.ui.components.FoilBadge
 import com.tcgvault.app.ui.components.GameBadge
+import com.tcgvault.app.ui.components.PriceText
 import com.tcgvault.app.ui.components.QuantityStepButton
 import com.tcgvault.app.ui.components.VaultSearchBar
 import com.tcgvault.app.ui.components.cardListAccent
@@ -81,6 +84,8 @@ import com.tcgvault.app.ui.viewmodel.TheirCard
 @Composable
 fun ListDetailScreen(
     state: OpenListState,
+    /** Of the user's own cards, as far as known. */
+    prices: Map<PriceRequest, CardPrice>,
     detailCard: CardWithCollection?,
     onBack: () -> Unit,
     onAddCard: () -> Unit,
@@ -145,6 +150,7 @@ fun ListDetailScreen(
                 ) { item, modifier ->
                     OwnRow(
                         item = item,
+                        price = prices[item.toPriceRequest()],
                         type = list.type,
                         onClick = item.card?.let { card -> { ownCardId = card.id } },
                         onAdjust = { onAdjustItem(item, it) },
@@ -332,6 +338,7 @@ private fun TradeSummary(theirType: CardListType, cards: List<TheirCard>) {
 @Composable
 private fun OwnRow(
     item: CardListItem,
+    price: CardPrice?,
     type: CardListType,
     onClick: (() -> Unit)?,
     onAdjust: (Int) -> Unit,
@@ -340,8 +347,7 @@ private fun OwnRow(
     val card = item.card
     val (status, color) = when {
         type == CardListType.TRADE && item.listQuantity > item.ownedQuantity ->
-            "Own ${item.ownedQuantity} · listing more than you own" to VaultGold
-        item.ownedQuantity > 0 && card == null -> "Own ${item.ownedQuantity} (all versions)" to VaultEmerald
+            (if (item.ownedQuantity > 0) "Own only ${item.ownedQuantity}" else "Not owned") to VaultGold
         item.ownedQuantity > 0 -> "Own ${item.ownedQuantity}" to VaultEmerald
         else -> "Not owned" to TextMuted
     }
@@ -351,6 +357,7 @@ private fun OwnRow(
         game = item.game,
         printing = if (card == null) "Any version" else "${item.setCode.orEmpty()} · #${card.collectorNumber}",
         foil = item.foil,
+        price = price,
         status = status,
         statusColor = color,
         onClick = onClick,
@@ -404,6 +411,7 @@ private fun TheirRow(card: TheirCard, type: CardListType, game: TcgGame, onClick
             else -> "Any version"
         },
         foil = entry.foil,
+        price = entry.price,
         status = status,
         statusColor = color,
         highlight = accent.takeIf { match.isMatch },
@@ -427,6 +435,7 @@ private fun EntryRow(
     game: TcgGame,
     printing: String,
     foil: Boolean,
+    price: CardPrice?,
     status: String,
     statusColor: Color,
     onClick: (() -> Unit)?,
@@ -492,14 +501,18 @@ private fun EntryRow(
                         FoilBadge(game = game)
                     }
                 }
-                Text(
-                    text = status,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (highlight != null) FontWeight.SemiBold else FontWeight.Normal,
-                    color = statusColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    price?.let { PriceText(it, Modifier.alignByBaseline()) }
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (highlight != null) FontWeight.SemiBold else FontWeight.Normal,
+                        color = statusColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.alignByBaseline()
+                    )
+                }
             }
             trailing()
         }

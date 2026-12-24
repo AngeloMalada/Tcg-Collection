@@ -3,6 +3,7 @@ import * as catalog from './catalog.js'
 import { db } from './db.js'
 import { type ItemData, type ItemKind, readItems } from './items.js'
 import { countBy, nameKey } from './names.js'
+import { findPrices } from './prices.js'
 import { type CardRow, type Game, listFollows, listShares, userItems, users } from './schema.js'
 
 /*
@@ -224,7 +225,7 @@ async function viewerState(userId: string, game: Game) {
 /** The cards on a list, by name, with what [viewerId] owns, wants and trades of them. */
 export async function listEntries(list: List, viewerId: string | undefined) {
   const entries = [...(await readItems(list.ownerId, 'list_card')).values()].filter((e) => e.listId === list.id)
-  const [cards, setName, printings, viewer] = await Promise.all([
+  const [cards, setName, printings, viewer, prices] = await Promise.all([
     cardsById(
       list.ownerId,
       entries.flatMap((e) => e.cardId ?? []),
@@ -235,10 +236,14 @@ export async function listEntries(list: List, viewerId: string | undefined) {
       entries.filter((e) => !e.cardId).map((e) => e.cardName),
     ),
     viewerId ? viewerState(viewerId, list.game) : undefined,
+    findPrices(
+      list.game,
+      entries.map(({ cardId, cardName: name, foil }) => ({ cardId, name, foil })),
+    ),
   ])
   const images = new Map(printings.filter((p) => p.imageUrl).map((p) => [nameKey(p.name), p.imageUrl]))
   return entries
-    .map(({ entryKey, foil, cardId, cardName, quantity }) => {
+    .map(({ entryKey, foil, cardId, cardName, quantity }, i) => {
       const row = cardId ? cards.get(cardId) : undefined
       const name = nameKey(cardName)
       return {
@@ -248,6 +253,7 @@ export async function listEntries(list: List, viewerId: string | undefined) {
         cardName,
         quantity,
         imageUrl: cardId ? (row?.imageUrl ?? null) : (images.get(name) ?? null),
+        price: prices[i]!,
         /** The printing on the list, or null for any version. */
         card: row
           ? { ...row, ...setName(row.setId), ...(viewer?.stateOf(row.id) ?? { quantity: 0, favorite: false }) }

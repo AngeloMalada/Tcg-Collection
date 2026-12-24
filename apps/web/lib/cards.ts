@@ -1,5 +1,5 @@
 import type { Game } from './games'
-import type { OwnedCard } from './types'
+import type { CardPrice, OwnedCard } from './types'
 
 /** A card as shown; [versions] when it stands for several printings ("Unique cards only"). */
 export type ShownCard = OwnedCard & { versions?: OwnedCard[] }
@@ -21,6 +21,13 @@ export function condense(cards: OwnedCard[]): ShownCard[] {
     const base = versions.toSorted(byNumber)[0]!
     return { ...base, quantity: versions.reduce((sum, v) => sum + v.quantity, 0), versions }
   })
+}
+
+/** The cheapest of [prices], for an entry that stands for all of them. */
+export function cheapest(prices: (CardPrice | null)[]): CardPrice | null {
+  const known = prices.filter((p) => p !== null)
+  if (known.length === 0) return null
+  return { amount: Math.min(...known.map((p) => p.amount)), from: prices.length > 1 || known[0]!.from }
 }
 
 /** Which printing to take a copy from: the one shown if it is owned, else the highest-numbered owned one. */

@@ -44,11 +44,13 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.tcgvault.app.data.local.model.CardWithCollection
 import com.tcgvault.app.data.local.model.CollectionStats
+import com.tcgvault.app.data.remote.CardPrice
 import com.tcgvault.app.ui.components.AnimatedCounterText
 import com.tcgvault.app.ui.components.CardDetailBottomSheet
 import com.tcgvault.app.ui.components.CardListActions
 import com.tcgvault.app.ui.components.FavoriteStarButton
 import com.tcgvault.app.ui.components.GameBadge
+import com.tcgvault.app.ui.components.PriceText
 import com.tcgvault.app.ui.components.QuantityStepButton
 import com.tcgvault.app.ui.components.VaultSearchBar
 import com.tcgvault.app.ui.components.rarityColor
@@ -67,6 +69,8 @@ import com.tcgvault.app.ui.theme.VaultSurfaceElevated
 fun CollectionScreen(
     stats: CollectionStats,
     ownedCards: List<CardWithCollection>,
+    /** By card id, as far as known. */
+    prices: Map<String, CardPrice>,
     query: String,
     onQueryChange: (String) -> Unit,
     onAdjustQuantity: (String, Int) -> Unit,
@@ -163,6 +167,7 @@ fun CollectionScreen(
                 items(ownedCards, key = { it.card.id }) { item ->
                     OwnedCardRow(
                         item = item,
+                        price = prices[item.card.id],
                         onClick = { selectedCardId = item.card.id },
                         onAdjust = { delta -> onAdjustQuantity(item.card.id, delta) },
                         onToggleFavorite = { onToggleCardFavorite(item.card.id) },
@@ -214,6 +219,7 @@ private fun MetricCell(
 @Composable
 private fun OwnedCardRow(
     item: CardWithCollection,
+    price: CardPrice?,
     onClick: () -> Unit,
     onAdjust: (Int) -> Unit,
     onToggleFavorite: () -> Unit,
@@ -283,14 +289,18 @@ private fun OwnedCardRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = card.rarity,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = rarityColor(card.game, card.rarity),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    price?.let { PriceText(it, Modifier.alignByBaseline()) }
+                    Text(
+                        text = card.rarity,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = rarityColor(card.game, card.rarity),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.alignByBaseline()
+                    )
+                }
             }
 
             Row(

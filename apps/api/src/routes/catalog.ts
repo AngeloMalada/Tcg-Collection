@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import * as catalog from '../catalog.js'
 import { nameKey } from '../names.js'
+import { findPrices } from '../prices.js'
 import { validate } from '../validate.js'
 
 const HOUR = 3600
@@ -18,6 +19,12 @@ export const scanSchema = z.object({
   lines: z
     .array(z.object({ text: z.string().max(300), x: z.number(), y: z.number(), height: z.number().min(0) }))
     .max(100),
+})
+export const pricesSchema = z.object({
+  game: gameSchema,
+  cards: z
+    .array(z.object({ cardId: z.string().max(500).nullable(), name: z.string().max(500), foil: z.boolean() }))
+    .max(500),
 })
 const byGame = validate('query', z.object({ game: gameSchema.optional() }))
 
@@ -90,6 +97,11 @@ export const catalogRoutes = new Hono()
     if (!found) return c.json({ error: 'No such card.' }, 404)
     c.header('Cache-Control', cacheFor(6))
     return c.json(found, 200)
+  })
+  /** What cards cost on Cardmarket, in the given order; null when that is not known (yet). */
+  .post('/prices', validate('json', pricesSchema), async (c) => {
+    const { game, cards } = c.req.valid('json')
+    return c.json({ prices: await findPrices(game, cards) }, 200)
   })
   .post('/scan', validate('json', scanSchema), async (c) => {
     const { game, lines } = c.req.valid('json')

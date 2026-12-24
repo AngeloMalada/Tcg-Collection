@@ -7,6 +7,7 @@ import { nameKey } from './names.js'
 
 export type Product = { idProduct: number; name: string; idExpansion: number }
 export type Price = { idProduct: number; trend: number | null; avg30: number | null; low: number | null }
+export type MagicPrice = Price & Partial<Record<'trend-foil' | 'avg30-foil' | 'low-foil', number | null>>
 
 /** A product as stored: its id, the id of its expansion and its price in euros. */
 export type MarketProduct = { id: number; expansion: number; price: number | null }
@@ -23,9 +24,15 @@ export function expansionNames(sealed: Product[]): Map<number, string[]> {
   return new Map([...names].map(([id, all]) => [id, [...all]]))
 }
 
+/** The trend price, unless it is missing or a glitch: a few are a hundredth of what the card sells for. */
+function fairPrice(trend?: number | null, average?: number | null, low?: number | null): number | null {
+  const isGlitch = trend && average && Math.max(trend / average, average / trend) > 5
+  return (isGlitch ? average : trend) || average || low || null
+}
+
 /** The singles by the name they are looked up with, in the order Cardmarket numbers versions. */
 export function productsByName(singles: Product[], prices: Price[]): Map<string, MarketProduct[]> {
-  const priceOf = new Map(prices.map((p) => [p.idProduct, p.trend || p.avg30 || p.low || null]))
+  const priceOf = new Map(prices.map((p) => [p.idProduct, fairPrice(p.trend, p.avg30, p.low)]))
   const found = new Map<string, MarketProduct[]>()
   for (const { idProduct: id, name, idExpansion: expansion } of singles.toSorted((a, b) => a.idProduct - b.idProduct)) {
     const key = marketKey(name)
@@ -49,6 +56,34 @@ const FILLER = new Set(['box', 'set', 'volume', 'booster', 'mini', 'the', 'tcg',
 /** Not the English print, which is the one in our catalog. */
 const FOREIGN = /\((?:Japanese|OCG|Korean|Chinese|SDP)\b/i
 const isNumber = (word: string) => /^\d+$/.test(word)
+
+/** Whether an expansion has no English print. Those that Cardmarket does not name may have one. */
+export const isForeign = (names: string[] | undefined) => names !== undefined && names.every((name) => FOREIGN.test(name))
+
+/** Our catalog knows some sets by the name of a promo or reprint with the same code. */
+const REPRINT = /(?: Premiere! promotional card| Sneak Peek Participation Cards?|: Super Edition| \(25th Anniversary Edition\))$/i
+export const originalSetName = (setName: string) => setName.replace(REPRINT, '')
+
+/** Magic products that look like a card but may not be played, and would often be its cheapest version. */
+const NOT_PLAYABLE = /^(?:WCD|Pro Tour 1996|Collectors' Edition|International Edition|30th Anniversary Edition|Oversized)\b/
+
+/** Magic singles as stored (see schema.ts). */
+export function magicSingles(singles: Product[], sealed: Product[], prices: MagicPrice[]) {
+  const notPlayable = new Set(sealed.filter((p) => NOT_PLAYABLE.test(p.name)).map((p) => p.idExpansion))
+  const priceOf = new Map(prices.map((p) => [p.idProduct, p]))
+  return singles.map(({ idProduct: id, name, idExpansion }) => {
+    const p = priceOf.get(id)
+    const isFoilOnly = !p?.trend && !!p?.['trend-foil']
+    return {
+      id,
+      // Without a trend price it is too rare to compare, or an oversized card in a normal expansion.
+      nameKey: notPlayable.has(idExpansion) || !(p?.trend || isFoilOnly) ? null : marketKey(name.replace(' / ', ' // ')),
+      price: isFoilOnly ? null : fairPrice(p?.trend, p?.avg30, p?.low),
+      // Cards without a foil version have foil prices too, from sales that were listed wrongly.
+      foilPrice: isFoilOnly || p?.['low-foil'] ? fairPrice(p?.['trend-foil'], p?.['avg30-foil'], p?.['low-foil']) : null,
+    }
+  })
+}
 
 /** How well an expansion's name fits a set's, 0–100. */
 function fit(set: string, expansion: string): number {
