@@ -1,4 +1,3 @@
-import type { Game } from './games'
 import type { ListEntry, ListType } from './types'
 
 /** Want reads gold (something to hunt for), trade reads emerald (something on offer). */
@@ -11,13 +10,9 @@ export const LIST_TYPES: Record<ListType, { name: string; explanation: string; a
 export const countCards = (entries: { quantity: number }[]) => entries.reduce((sum, e) => sum + e.quantity, 0)
 export const cards = (count: number) => `${count} card${count === 1 ? '' : 's'}`
 
-const GAME_NAMES: Record<Game, string> = { MTG: 'Magic: The Gathering', YUGIOH: 'Yu-Gi-Oh!' }
-
-/** "My wants · Magic: The Gathering", then "2x Lightning Bolt [M10 #146]" and so on, for pasting into a chat. */
-export function listAsText(list: { name: string; game: Game }, entries: ListEntry[]): string {
-  const rows = entries.map(({ quantity, cardName, card, foil }) => {
-    const printing = card ? ` [${card.setCode} #${card.collectorNumber}]` : ''
-    return `${quantity}x ${cardName}${printing}${foil ? (list.game === 'YUGIOH' ? ' *Holo*' : ' *Foil*') : ''}`
-  })
-  return [`${list.name} · ${GAME_NAMES[list.game]}`, ...rows].join('\n')
+/** "2x Lightning Bolt" and so on, one line per card whatever its versions, for pasting elsewhere. */
+export function listAsText(entries: Pick<ListEntry, 'cardName' | 'quantity'>[]): string {
+  const copies = new Map<string, number>()
+  for (const { cardName, quantity } of entries) copies.set(cardName, (copies.get(cardName) ?? 0) + quantity)
+  return [...copies].map(([name, quantity]) => `${quantity}x ${name}`).join('\n')
 }

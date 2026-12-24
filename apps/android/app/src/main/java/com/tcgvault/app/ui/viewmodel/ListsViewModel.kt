@@ -10,7 +10,7 @@ import com.tcgvault.app.data.local.model.CardListWithCount
 import com.tcgvault.app.data.local.model.CardOnList
 import com.tcgvault.app.data.local.model.CardWithCollection
 import com.tcgvault.app.data.model.CardListType
-import com.tcgvault.app.data.model.ListLine
+import com.tcgvault.app.data.model.ListedCard
 import com.tcgvault.app.data.model.OwnedMetaDeck
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.model.TradeMatch
@@ -75,12 +75,8 @@ sealed interface OpenListState {
 
     /** The name of the list and its cards as text, one per line. */
     fun asText(): Pair<String, String>? = when (this) {
-        is Own -> list.name to listAsText(list.name, list.game, items.map {
-            ListLine(it.listQuantity, it.cardName, it.card?.let { _ -> it.setCode }, it.card?.collectorNumber, it.foil)
-        })
-        is Theirs -> list.name to listAsText(list.name, list.game, cards.map { (it) ->
-            ListLine(it.quantity, it.cardName, it.card?.setCode, it.card?.collectorNumber, it.foil)
-        })
+        is Own -> list.name to listAsText(items.map { ListedCard(it.cardName, it.listQuantity) })
+        is Theirs -> list.name to listAsText(cards.map { (it) -> ListedCard(it.cardName, it.quantity) })
         else -> null
     }
 

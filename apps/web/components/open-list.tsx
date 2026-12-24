@@ -88,7 +88,7 @@ export function OpenList({ slug, list, entries, signedIn }: { slug: GameSlug } &
         {
           key: 'text',
           label: 'Share as text',
-          onSelect: () => share(listAsText(list, entries), 'List copied as text.'),
+          onSelect: () => share(listAsText(entries), 'List copied as text.'),
         },
       ]}
     >

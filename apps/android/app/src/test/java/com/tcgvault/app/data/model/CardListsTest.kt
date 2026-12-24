@@ -20,10 +20,13 @@ class CardListsTest {
     @Test
     fun listsAreWrittenAsText() {
         assertEquals(
-            "My wants · Magic: The Gathering\n2x Lightning Bolt [M10 #146]\n1x Sol Ring *Foil*",
+            "3x Dark City at Midnight\n2x Destiny HERO - Doom Overlord",
             listAsText(
-                "My wants", TcgGame.MTG,
-                listOf(ListLine(2, "Lightning Bolt", "M10", "146"), ListLine(1, "Sol Ring", foil = true))
+                listOf(
+                    ListedCard("Dark City at Midnight", 2),
+                    ListedCard("Destiny HERO - Doom Overlord", 2),
+                    ListedCard("Dark City at Midnight", 1) // another version
+                )
             )
         )
     }
