@@ -50,6 +50,7 @@ const upstream: Record<string, unknown> = {
         id: 45809008, name: 'Destiny Draw', type: 'Spell Card',
         card_sets: [
           { set_name: 'Structure Deck: Blue-Eyes', set_code: 'SDBE-EN020', set_rarity: 'Common' },
+          { set_name: "Duelist's Pack", set_code: 'DP-EN023', set_rarity: 'Ultimate Rare' },
           { set_name: "Duelist's Pack", set_code: 'DP-EN023', set_rarity: 'Rare' },
         ],
       },
@@ -69,6 +70,28 @@ const upstream: Record<string, unknown> = {
     ],
   },
   'catalog/card-names': { data: ['Cat', 'Lightning Bolt', 'Sol Ring'] },
+  'cards/11111111-1111-1111-1111-111111111111': { cardmarket_id: 795556, prices: { eur: '0.25' } },
+  'products_singles_3.json': {
+    products: [
+      { idProduct: 12, name: 'Destiny Draw', idExpansion: 2 },
+      { idProduct: 11, name: 'Destiny Draw', idExpansion: 2 },
+      { idProduct: 13, name: 'Destiny Draw', idExpansion: 3 },
+      { idProduct: 14, name: 'Destiny Draw', idExpansion: 4 },
+    ],
+  },
+  'products_nonsingles_3.json': {
+    products: [
+      { idProduct: 1, name: "Duelist's Pack Booster", idExpansion: 2 },
+      { idProduct: 2, name: 'Blue-Eyes Structure Deck', idExpansion: 3 },
+      { idProduct: 3, name: "Duelist's Pack (Japanese) Booster", idExpansion: 4 },
+    ],
+  },
+  'price_guide_3.json': {
+    priceGuides: [
+      { idProduct: 11, trend: 0.1, avg30: 0.2, low: 0.02 },
+      { idProduct: 12, trend: null, avg30: 5.5, low: 3 },
+    ],
+  },
   'api/v7/cardinfo.php': {
     data: ['Destiny HERO - Doom Lord', 'Destiny HERO - Doom Overlord', 'Overlord Exchange', 'Destiny Draw', 'Blue-Eyes White Dragon'].map((name) => ({ name })),
   },
@@ -85,7 +108,7 @@ const client = testClient(app as AppType)
 
 beforeAll(() => migrate(db, { migrationsFolder: './migrations' }))
 beforeEach(async () => {
-  await db.execute(sql`truncate users, sessions, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names`)
+  await db.execute(sql`truncate users, sessions, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions`)
   fetchMock.mockClear()
 })
 afterAll(() => db.$client.end())
@@ -504,4 +527,29 @@ test('a scanned card is identified by its title, set code and passcode', async (
   expect(await scan('MTG', 'Cat', 'Creature', 'C 0007', 'FDN • EN')).toEqual(['Cat', 'ready', 'mtg:fdn:cat'])
   expect(await scan('MTG', 'Cat', 'Creature')).toEqual(['Cat', 'version', undefined])
   expect(await scan('MTG', 'Hund und mehr', 'R 0008', 'FDN • DE')).toEqual(['Dog', 'review', 'mtg:fdn:dog'])
+})
+
+test('the Cardmarket pages of a card', async () => {
+  const find = async (cardId: string) => ok(await client.v1.catalog.cardmarket.$get({ query: { cardId } }))
+  await ok(await client.v1.catalog.sets.$get({ query: {} }))
+  await ok(await client.v1.catalog.printings.$get({ query: { game: 'YUGIOH', name: 'Destiny Draw' } }))
+  const site = 'https://www.cardmarket.com/en/YuGiOh/Products'
+
+  // Several versions in one set, named after the rarities they are sold in.
+  expect(await find('ygo:DP:45809008')).toEqual({
+    name: 'Destiny Draw',
+    searchUrl: `${site}/Search?searchString=Destiny%20Draw`,
+    versions: [
+      { url: `${site}?idProduct=11`, setName: "Duelist's Pack", number: 1, rarity: 'Rare', price: 0.1 },
+      { url: `${site}?idProduct=12`, setName: "Duelist's Pack", number: 2, rarity: 'Ultimate Rare', price: 5.5 },
+    ],
+  })
+  expect((await find('ygo:SDBE:45809008')).versions).toEqual([
+    { url: `${site}?idProduct=13`, setName: 'Structure Deck: Blue-Eyes', number: null, rarity: 'Common', price: null },
+  ])
+
+  const id = 'mtg:fdn:11111111-1111-1111-1111-111111111111'
+  await db.execute(sql`insert into cards values (${id}, 'mtg:fdn', 'MTG', 'Cat Collector', '004', 'Uncommon', '', '', '', null)`)
+  expect((await find(id)).versions.map((v) => v.url)).toEqual(['https://www.cardmarket.com/en/Magic/Products?idProduct=795556'])
+  expect((await client.v1.catalog.cardmarket.$get({ query: { cardId: 'ygo:NO:1' } })).status).toBe(404)
 })

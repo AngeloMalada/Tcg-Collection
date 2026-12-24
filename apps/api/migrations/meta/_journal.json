@@ -15,6 +15,13 @@
       "when": 1798068775249,
       "tag": "0001_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798102346676,
+      "tag": "0002_cardmarket",
+      "breakpoints": true
     }
   ]
 }

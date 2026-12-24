@@ -26,6 +26,7 @@ import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.ApiClient
 import com.tcgvault.app.data.remote.ApiPrinting
 import com.tcgvault.app.data.remote.ApiTextLine
+import com.tcgvault.app.data.remote.MarketCard
 import com.tcgvault.app.data.remote.ScanStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -213,6 +214,9 @@ class TcgRepository(
         val found = api.identifyCard(game, lines.take(100).map { it.copy(text = it.text.take(300)) })
         return ScannedCard(found.name, found.status, found.note, found.printing?.toOption())
     }
+
+    /** Where Cardmarket sells this card. Needs a connection. */
+    suspend fun findOnCardmarket(cardId: String): MarketCard = api.findOnCardmarket(cardId)
 
     /** Adds copies of a printing that may not be in the local catalog yet. */
     suspend fun addToCollection(printing: CardPrintingOption, quantity: Int) {

@@ -10,6 +10,7 @@ import type { Printing } from '@/lib/types'
 import { NameSearch, PrintingOption, usePrintings } from './add-card'
 import { CardRow, rowGrid } from './card-row'
 import { Rarity } from './card-sheet'
+import { CardmarketLink } from './cardmarket-link'
 import { actionButton, EmptyMessage, GameBadge, Spinner, Stepper } from './controls'
 import { Dialog } from './dialog'
 import { Icon } from './icons'
@@ -50,11 +51,24 @@ export function Scanner({ slug }: { slug: GameSlug }) {
           Fill the frame with one {GAMES[slug].name} card and take a photo. Its name, set and number are read from it.
         </EmptyMessage>
       ) : (
-        <ul className={rowGrid}>
-          {scans.map((scan) => (
-            <ScanRow key={scan.id} slug={slug} scan={scan} busy={adding} onOpen={() => setOpenId(scan.id)} />
-          ))}
-        </ul>
+        <>
+          <div className="mt-4 flex items-center justify-between">
+            <h2 className="text-sm text-dim">Not in your collection yet</h2>
+            <button
+              type="button"
+              className="px-1 py-1.5 text-sm text-dim"
+              disabled={adding}
+              onClick={() => scans.forEach((scan) => removeScan(slug, scan.id))}
+            >
+              Clear all
+            </button>
+          </div>
+          <ul className={rowGrid}>
+            {scans.map((scan) => (
+              <ScanRow key={scan.id} slug={slug} scan={scan} busy={adding} onOpen={() => setOpenId(scan.id)} />
+            ))}
+          </ul>
+        </>
       )}
       {copies > 0 && (
         <div className="sticky bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-10 mt-4 flex justify-center">
@@ -89,10 +103,13 @@ function ScanRow(props: { slug: GameSlug; scan: Scan; busy: boolean; onOpen: () 
       onOpen={found && !busy ? onOpen : undefined}
       details={
         settled ? (
-          <p className="flex gap-1.5 truncate">
-            <span className="mono truncate">#{settled.card.collectorNumber}</span>
-            <Rarity card={settled.card} />
-          </p>
+          <>
+            <p className="flex gap-1.5 truncate">
+              <span className="mono truncate">#{settled.card.collectorNumber}</span>
+              <Rarity card={settled.card} />
+            </p>
+            <CardmarketLink cardId={settled.card.id} className="relative z-1 py-1 text-xs" />
+          </>
         ) : (
           <p className="text-xs text-muted">
             {scan.status === 'failed'
@@ -241,6 +258,8 @@ function Camera({ onPhoto }: { onPhoto: (photo: Blob) => void }) {
   const files = useRef<HTMLInputElement>(null)
   const [state, setState] = useState<CameraState>('starting')
   const [flash, setFlash] = useState(0)
+  /** Whether the flashlight is on; undefined when there is none, or the browser cannot switch it. */
+  const [torch, setTorch] = useState<boolean>()
 
   useEffect(() => {
     let stream: MediaStream | undefined
@@ -256,6 +275,7 @@ function Camera({ onPhoto }: { onPhoto: (photo: Blob) => void }) {
         video.current!.srcObject = stream
         await video.current!.play()
         setState('on')
+        if ('torch' in (stream.getVideoTracks()[0]!.getCapabilities?.() ?? {})) setTorch(false)
       } catch (err) {
         if (!left) setState(err instanceof DOMException && err.name === 'NotAllowedError' ? 'denied' : 'missing')
       }
@@ -267,6 +287,17 @@ function Camera({ onPhoto }: { onPhoto: (photo: Blob) => void }) {
     }
   }, [])
 
+  const switchTorch = async () => {
+    const [track] = (video.current!.srcObject as MediaStream).getVideoTracks()
+    try {
+      // Not in TypeScript's types yet.
+      await track!.applyConstraints({ advanced: [{ torch: !torch } as MediaTrackConstraintSet] })
+      setTorch(!torch)
+    } catch (err) {
+      console.error(err)
+      toast('The flashlight could not be switched.')
+    }
+  }
   const shoot = () => {
     const from = video.current!
     // Only what is on the screen: the video is cropped to fill its box.
@@ -328,6 +359,17 @@ function Camera({ onPhoto }: { onPhoto: (photo: Blob) => void }) {
           disabled={state !== 'on'}
           onClick={shoot}
         />
+        {torch !== undefined && state === 'on' && (
+          <button
+            type="button"
+            aria-label="Flashlight"
+            aria-pressed={torch}
+            className={`flex size-11 items-center justify-center justify-self-end rounded-full ${torch ? 'bg-ink text-bg' : 'text-dim'}`}
+            onClick={switchTorch}
+          >
+            <Icon name="flash" />
+          </button>
+        )}
         <input
           ref={files}
           type="file"

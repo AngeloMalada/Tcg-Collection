@@ -6,6 +6,7 @@ import { changeList, findOnLists } from '@/lib/actions'
 import { rarityColor, type ShownCard } from '@/lib/cards'
 import { slugOf } from '@/lib/games'
 import { LIST_TYPES } from '@/lib/lists'
+import { CardmarketLink } from './cardmarket-link'
 import { FavoriteButton, GameBadge, ListBadge, Spinner, Stepper } from './controls'
 import { Dialog } from './dialog'
 import { Reload, useChange, useQuantity } from './use-change'
@@ -57,6 +58,7 @@ export function CardSheet({ card, onClose }: { card: ShownCard; onClose: () => v
             <Rarity card={card} />
             <span>· {card.setName}</span>
           </p>
+          <CardmarketLink cardId={card.id} className="mt-1 justify-self-start py-1 text-sm" />
         </div>
       </div>
       {card.description && (

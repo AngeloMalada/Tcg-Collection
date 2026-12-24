@@ -79,7 +79,7 @@ class ScanViewModel(
     private val reading = Mutex()
 
     init {
-        photoDir.deleteRecursively() // left over from when the app was last closed
+        photoDir.deleteRecursively() // in case the app was stopped before it could
     }
 
     fun dismissMessage() {
@@ -130,6 +130,13 @@ class ScanViewModel(
     fun discard(scan: Scan) {
         _scans.update { all -> all.filter { it.id != scan.id } }
         if (scan.photo.scheme == "file") scan.photo.toFile().delete() // ours; chosen photos stay
+    }
+
+    /** Forgets every scanned card of [game] and its photo. */
+    fun discardAll(game: TcgGame) = _scans.value.filter { it.game == game }.forEach(::discard)
+
+    override fun onCleared() {
+        photoDir.deleteRecursively()
     }
 
     /** Taking away the last copy discards the card. */

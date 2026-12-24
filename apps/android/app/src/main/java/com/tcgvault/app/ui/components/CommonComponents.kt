@@ -589,6 +589,7 @@ fun CardDetailBottomSheet(
                             )
                         }
                     }
+                    CardmarketLink(card.id)
                 }
             }
 

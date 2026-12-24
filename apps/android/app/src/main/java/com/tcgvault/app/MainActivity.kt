@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.tcgvault.app.ui.components.CardmarketSheet
 import com.tcgvault.app.ui.components.FloatingNavBar
 import com.tcgvault.app.ui.components.FloatingNavBarBottomMargin
 import com.tcgvault.app.ui.components.FloatingNavBarHeight
@@ -62,6 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -84,6 +86,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.tcgvault.app.ui.components.CardListActions
+import com.tcgvault.app.ui.components.LocalOpenOnCardmarket
 import com.tcgvault.app.ui.components.TopLeftGameSelector
 import com.tcgvault.app.data.sync.AccountState
 import com.tcgvault.app.ui.screens.AccountSettings
@@ -112,6 +115,7 @@ import com.tcgvault.app.ui.theme.VaultSurface
 import com.tcgvault.app.ui.theme.VaultSurfaceElevated
 import com.tcgvault.app.ui.viewmodel.ListsViewModel
 import com.tcgvault.app.ui.viewmodel.OpenListState
+import com.tcgvault.app.ui.viewmodel.CardmarketViewModel
 import com.tcgvault.app.ui.viewmodel.ScanViewModel
 import com.tcgvault.app.ui.viewmodel.TcgViewModel
 import com.tcgvault.app.data.model.ListLink
@@ -148,21 +152,25 @@ class MainActivity : ComponentActivity() {
                         onUniqueCardsOnlyPersisted = app::saveUniqueCardsOnly
                     )
                 )
-                TcgVaultRoot(
-                    viewModel = vm,
-                    listsViewModel = viewModel(
-                        factory = ListsViewModel.Factory(app.repository, app.syncManager, app.api)
-                    ),
-                    scanViewModel = viewModel(factory = ScanViewModel.Factory(app)),
-                    linkedListId = linkedListId.value,
-                    onLinkedListOpened = { linkedListId.value = null },
-                    lightMode = lightMode,
-                    onToggleLightMode = {
-                        lightMode = !lightMode
-                        app.saveLightMode(lightMode)
-                    },
-                    takeAccountInvitation = app::takeAccountInvitation
-                )
+                val cardmarket: CardmarketViewModel = viewModel(factory = CardmarketViewModel.Factory(app))
+                CompositionLocalProvider(LocalOpenOnCardmarket provides cardmarket::find) {
+                    TcgVaultRoot(
+                        viewModel = vm,
+                        listsViewModel = viewModel(
+                            factory = ListsViewModel.Factory(app.repository, app.syncManager, app.api)
+                        ),
+                        scanViewModel = viewModel(factory = ScanViewModel.Factory(app)),
+                        cardmarketViewModel = cardmarket,
+                        linkedListId = linkedListId.value,
+                        onLinkedListOpened = { linkedListId.value = null },
+                        lightMode = lightMode,
+                        onToggleLightMode = {
+                            lightMode = !lightMode
+                            app.saveLightMode(lightMode)
+                        },
+                        takeAccountInvitation = app::takeAccountInvitation
+                    )
+                }
             }
         }
     }
@@ -199,6 +207,7 @@ private fun TcgVaultRoot(
     viewModel: TcgViewModel,
     listsViewModel: ListsViewModel,
     scanViewModel: ScanViewModel,
+    cardmarketViewModel: CardmarketViewModel,
     linkedListId: String?,
     onLinkedListOpened: () -> Unit,
     lightMode: Boolean,
@@ -242,6 +251,8 @@ private fun TcgVaultRoot(
     val addCard by listsViewModel.addCard.collectAsState()
     val listsMessage by listsViewModel.message.collectAsState()
     val cardLists = remember { CardListActions(listsViewModel::listsOf, listsViewModel::adjustCardOnList) }
+
+    val market by cardmarketViewModel.state.collectAsState()
 
     val scans by scanViewModel.scans.collectAsState()
     val fixScan by scanViewModel.fix.collectAsState()
@@ -459,6 +470,7 @@ private fun TcgVaultRoot(
                         onPhoto = { scanViewModel.add(selectedGame, it) },
                         onRetry = scanViewModel::retry,
                         onDiscard = scanViewModel::discard,
+                        onDiscardAll = { scanViewModel.discardAll(selectedGame) },
                         onChangeQuantity = scanViewModel::changeQuantity,
                         onFix = scanViewModel::openFix,
                         onAddAll = { scanViewModel.addToCollection(selectedGame) },
@@ -602,6 +614,8 @@ private fun TcgVaultRoot(
             onDismiss = listsViewModel::closeAddCard
         )
     }
+
+    market?.let { CardmarketSheet(it, onDismiss = cardmarketViewModel::close) }
 
     fixScan?.let { state ->
         FixScanSheet(

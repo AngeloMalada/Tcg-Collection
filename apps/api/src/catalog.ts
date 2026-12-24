@@ -1,7 +1,8 @@
 import { and, asc, countDistinct, desc, eq, getTableColumns, inArray, sql, sum } from 'drizzle-orm'
 import { categoryFor, isUniversesBeyond } from './categories.js'
+import { expansionNames, marketKey, productsByName, productsInSet, raritiesInOrder } from './cardmarket.js'
 import { db } from './db.js'
-import { cardNames, type CardRow, cards, type Game, preconCards, type PreconRow, precons, type SetRow, sets } from './schema.js'
+import { cardNames, type CardRow, cards, type Game, marketExpansions, marketProducts, preconCards, type PreconRow, precons, type SetRow, sets } from './schema.js'
 import * as scan from './scan.js'
 import { search } from './search.js'
 import * as upstream from './upstream.js'
@@ -95,6 +96,7 @@ export async function refreshCatalog() {
     }),
     refreshNames('MTG'),
     refreshNames('YUGIOH'),
+    refreshMarket(),
   ])
   const errors = results.filter((r) => r.status === 'rejected').map((r) => String(r.reason))
   for (const error of errors) console.error('Catalog refresh:', error)
@@ -224,7 +226,8 @@ export type Printing = { card: CardRow; setName: string; setCode: string; releas
 
 /** Every printing of the card called [name], newest first. */
 export async function findPrintings(game: Game, name: string): Promise<Printing[]> {
-  const found = game === 'MTG' ? await upstream.fetchMtgPrintings(name) : await yugiohPrintings(name)
+  const found =
+    game === 'MTG' ? await upstream.fetchMtgPrintings(name) : (await yugiohPrintings(name)).map((p) => p.card)
   const unique = [...new Map(found.map((c) => [c.id, c])).values()]
   if (unique.length === 0) return []
   await upsertCards(unique) // so lists and collections can show them
@@ -242,7 +245,8 @@ export async function findPrintings(game: Game, name: string): Promise<Printing[
     .sort((a, b) => b.releaseDate.localeCompare(a.releaseDate) || a.setCode.localeCompare(b.setCode))
 }
 
-async function yugiohPrintings(name: string): Promise<CardRow[]> {
+/** With the name of the set as printed: several can share the code that is in the card's id. */
+async function yugiohPrintings(name: string): Promise<{ card: CardRow; setName: string }[]> {
   const printings = await upstream.fetchYugiohPrintings(name)
   if (printings.length === 0) return []
   const prefixOf = (number: string) => number.split('-')[0]!.toUpperCase()
@@ -258,8 +262,99 @@ async function yugiohPrintings(name: string): Promise<CardRow[]> {
   return printings.map(({ passcode, setName, ...card }) => {
     const prefix = prefixOf(card.collectorNumber)
     const code = (candidates.find((s) => s.name === setName) ?? candidates.find((s) => s.code === prefix))?.code ?? prefix
-    return { ...card, id: `ygo:${code}:${passcode}`, setId: `ygo:${code}` }
+    return { card: { ...card, id: `ygo:${code}:${passcode}`, setId: `ygo:${code}` }, setName }
   })
+}
+
+// --- Cardmarket ---
+
+async function refreshMarket() {
+  const { singles, sealed, prices } = await upstream.fetchYugiohProducts()
+  const expansions = [...expansionNames(sealed)].map(([id, names]) => ({ id, names }))
+  for (const part of chunk(expansions)) {
+    await db
+      .insert(marketExpansions)
+      .values(part)
+      .onConflictDoUpdate({ target: marketExpansions.id, set: { names: sql`excluded.names` } })
+  }
+  const products = [...productsByName(singles, prices)].map(([nameKey, products]) => ({ nameKey, products }))
+  for (const part of chunk(products, 2000)) {
+    await db
+      .insert(marketProducts)
+      .values(part)
+      .onConflictDoUpdate({
+        target: marketProducts.nameKey,
+        set: { products: sql`excluded.products` },
+        setWhere: sql`${marketProducts.products} is distinct from excluded.products`,
+      })
+  }
+}
+
+/** Everything called [name] on Cardmarket, and what the expansions of those products are called. */
+async function marketProductsOf(name: string) {
+  const find = () => db.select().from(marketProducts).where(eq(marketProducts.nameKey, marketKey(name)))
+  let [row] = await find()
+  if (!row && (await db.$count(marketProducts)) === 0) {
+    await refreshMarket() // the first question, before any daily refresh
+    ;[row] = await find()
+  }
+  const products = row?.products ?? []
+  const rows = await db
+    .select()
+    .from(marketExpansions)
+    .where(inArray(marketExpansions.id, [...new Set(products.map((p) => p.expansion))]))
+  return { products, expansions: new Map(rows.map((r) => [r.id, r.names])) }
+}
+
+/** A product on Cardmarket that a card may be. */
+export type MarketVersion = {
+  url: string
+  /** Null for Magic, where the card is certain. */
+  setName: string | null
+  /** The N of Cardmarket's "V.N", when it sells several versions from this set. */
+  number: number | null
+  /** Null when Cardmarket's list does not tell. */
+  rarity: string | null
+  /** The trend price in euros. */
+  price: number | null
+}
+
+/** The pages on Cardmarket for a card of ours, and a search for it in case there are none. */
+export async function findOnCardmarket(cardId: string) {
+  let card = (await getCards([cardId])).get(cardId)
+  if (!card) {
+    await loadMissingCards([cardId])
+    card = (await getCards([cardId])).get(cardId)
+  }
+  if (!card) return null
+  const site = `https://www.cardmarket.com/en/${card.game === 'MTG' ? 'Magic' : 'YuGiOh'}/Products`
+  const versions = card.game === 'MTG' ? await mtgVersions(card, site) : await yugiohVersions(card, site)
+  return { name: card.name, searchUrl: `${site}/Search?searchString=${encodeURIComponent(card.name)}`, versions }
+}
+
+async function mtgVersions(card: CardRow, site: string): Promise<MarketVersion[]> {
+  const product = await upstream.fetchMtgProduct(card.id.slice(card.id.lastIndexOf(':') + 1))
+  if (!product) return []
+  return [{ url: `${site}?idProduct=${product.id}`, setName: null, number: null, rarity: card.rarity, price: product.price }]
+}
+
+async function yugiohVersions(card: CardRow, site: string): Promise<MarketVersion[]> {
+  const [{ products, expansions }, printings] = await Promise.all([marketProductsOf(card.name), yugiohPrintings(card.name)])
+  const raritiesBySet = new Map<string, string[]>()
+  for (const { card: printed, setName } of printings) {
+    if (printed.id === card.id) raritiesBySet.set(setName, [...(raritiesBySet.get(setName) ?? []), printed.rarity])
+  }
+  const versions = new Map<string, MarketVersion>()
+  for (const [setName, rarities] of raritiesBySet) {
+    const inSet = productsInSet(products, expansions, setName)
+    const rarityOf = raritiesInOrder(rarities, inSet.length)
+    inSet.forEach(({ id, price }, i) => {
+      const url = `${site}?idProduct=${id}`
+      if (versions.has(url)) return
+      versions.set(url, { url, setName, number: inSet.length > 1 ? i + 1 : null, rarity: rarityOf[i]!, price })
+    })
+  }
+  return [...versions.values()]
 }
 
 /** The set part of a card id: `ygo:LOB:89631139` belongs to `ygo:LOB`. */

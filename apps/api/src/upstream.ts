@@ -1,8 +1,10 @@
 import { yugiohPreconType } from './categories.js'
+import type { Price, Product } from './cardmarket.js'
 import type { CardRow, Game } from './schema.js'
 
 /*
- * Reads the public card databases: Scryfall and MTGJSON for Magic, YGOPRODeck for Yu-Gi-Oh!.
+ * Reads the public card databases: Scryfall and MTGJSON for Magic, YGOPRODeck for Yu-Gi-Oh!, and
+ * Cardmarket's product list.
  * Ids must stay exactly as they are here: users' collections refer to cards by them, including
  * collections built by app versions that read these databases directly.
  */
@@ -206,6 +208,13 @@ export async function searchMtgNames(query: string): Promise<string[]> {
   return [...new Set<string>([...(fuzzy ? [fuzzy.name] : []), ...(autocomplete?.data ?? [])])]
 }
 
+/** The Cardmarket product of a card and its price in euros, null when Cardmarket does not have it. */
+export async function fetchMtgProduct(scryfallId: string): Promise<{ id: number; price: number | null } | null> {
+  const c = await findJson(`https://api.scryfall.com/cards/${encodeURIComponent(scryfallId)}`)
+  const price = Number(c?.prices?.eur ?? c?.prices?.eur_foil)
+  return c?.cardmarket_id ? { id: c.cardmarket_id, price: price || null } : null
+}
+
 export async function fetchMtgNames(): Promise<string[]> {
   return (await getJson('https://api.scryfall.com/catalog/card-names')).data
 }
@@ -322,4 +331,17 @@ export async function fetchYugiohNameByPasscode(passcode: string): Promise<strin
 export async function searchYugiohNames(query: string): Promise<string[]> {
   const root = await findJson(`${YGO}/cardinfo.php?fname=${encodeURIComponent(query)}&num=40&offset=0`)
   return (root?.data ?? []).map((c: Json) => c.name)
+}
+
+// --- Cardmarket ---
+
+/** Everything Cardmarket publishes about Yu-Gi-Oh! (its game number 3): about 35 MB, renewed daily. */
+export async function fetchYugiohProducts(): Promise<{ singles: Product[]; sealed: Product[]; prices: Price[] }> {
+  const get = (path: string) => getJson(`https://downloads.s3.cardmarket.com/productCatalog/${path}_3.json`)
+  const [singles, sealed, prices] = await Promise.all([
+    get('productList/products_singles'),
+    get('productList/products_nonsingles'),
+    get('priceGuide/price_guide'),
+  ])
+  return { singles: singles.products, sealed: sealed.products, prices: prices.priceGuides }
 }

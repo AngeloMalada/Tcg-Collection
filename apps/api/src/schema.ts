@@ -11,6 +11,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
+import type { MarketProduct } from './cardmarket.js'
 
 export type Game = 'YUGIOH' | 'MTG'
 
@@ -159,6 +160,18 @@ export const preconCards = pgTable(
 /** The names of all cards of a game, for searching them. */
 export const cardNames = pgTable('card_names', {
   game: text().$type<Game>().primaryKey(),
+  names: jsonb().$type<string[]>().notNull(),
+})
+
+/** The Yu-Gi-Oh! singles on Cardmarket, by card name (see cardmarket.ts). */
+export const marketProducts = pgTable('market_products', {
+  nameKey: text('name_key').primaryKey(),
+  products: jsonb().$type<MarketProduct[]>().notNull(),
+})
+
+/** What Cardmarket may call each of its Yu-Gi-Oh! expansions. */
+export const marketExpansions = pgTable('market_expansions', {
+  id: integer().primaryKey(),
   names: jsonb().$type<string[]>().notNull(),
 })
 

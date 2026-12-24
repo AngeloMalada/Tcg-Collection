@@ -85,6 +85,12 @@ export const catalogRoutes = new Hono()
       200,
     )
   })
+  .get('/cardmarket', validate('query', z.object({ cardId: z.string().min(1).max(200) })), async (c) => {
+    const found = await catalog.findOnCardmarket(c.req.valid('query').cardId)
+    if (!found) return c.json({ error: 'No such card.' }, 404)
+    c.header('Cache-Control', cacheFor(6))
+    return c.json(found, 200)
+  })
   .post('/scan', validate('json', scanSchema), async (c) => {
     const { game, lines } = c.req.valid('json')
     return c.json(await catalog.identify(game, lines), 200)
