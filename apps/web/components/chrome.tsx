@@ -80,7 +80,7 @@ export function ThemeToggle() {
   )
 }
 
-/** The floating bar at the bottom; the open tab shows its name. Scanning, in the middle, stands out. */
+/** The floating bar at the bottom. Scanning, in the middle, stands out. */
 export function NavBar({ slug }: { slug: GameSlug }) {
   const tab = useTab()
   return (
@@ -94,14 +94,13 @@ export function NavBar({ slug }: { slug: GameSlug }) {
           href={`/${slug}/${key}`}
           aria-label={name}
           aria-current={key === tab ? 'page' : undefined}
-          className={`group flex h-12 grow items-center justify-center rounded-full px-3 text-sm font-semibold transition-colors ${
+          className={`flex h-12 flex-1 items-center justify-center rounded-full transition-colors ${
             key === 'scan'
               ? 'bg-accent text-[light-dark(#fff,#09090b)]'
               : 'text-muted hover:text-ink aria-[current]:bg-accent/16 aria-[current]:text-accent'
           }`}
         >
           <Icon name={icon} className="size-[22px]" />
-          <span className="hidden pl-2 min-[350px]:group-aria-[current]:inline">{name}</span>
         </Link>
       ))}
     </nav>
