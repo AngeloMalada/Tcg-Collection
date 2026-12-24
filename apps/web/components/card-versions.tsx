@@ -31,7 +31,7 @@ export function CardVersions(props: { game: Game; name: string; signedIn: boolea
   }
   return (
     <Dialog title={name} onClose={props.onClose}>
-      <p className="mb-3 text-sm text-muted">Any version will do. Choose one to see its details.</p>
+      <p className="mb-3 text-sm text-muted">Choose a version to see its details.</p>
       {printings ? (
         <ul className="grid grid-cols-1 gap-1.5">
           {printings.map((printing) => (

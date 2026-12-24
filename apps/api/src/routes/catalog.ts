@@ -27,6 +27,7 @@ export const pricesSchema = z.object({
     .array(z.object({ cardId: z.string().max(500).nullable(), name: z.string().max(500), foil: z.boolean() }))
     .max(500),
 })
+export const searchSchema = z.object({ game: gameSchema, q: z.string().trim().min(2).max(100) })
 const byGame = validate('query', z.object({ game: gameSchema.optional() }))
 
 /** The same for everybody, so Vercel's CDN may keep it; the device itself always revalidates. */
@@ -64,7 +65,7 @@ export const catalogRoutes = new Hono()
   })
   .get(
     '/search',
-    validate('query', z.object({ game: gameSchema, q: z.string().trim().min(2).max(100) })),
+    validate('query', searchSchema),
     async (c) => {
       const { game, q } = c.req.valid('query')
       const names = await catalog.searchNames(game, q)
@@ -72,6 +73,13 @@ export const catalogRoutes = new Hono()
       return c.json({ names }, 200)
     },
   )
+  /** Like /search, with a picture of each card. */
+  .get('/cards', validate('query', searchSchema), async (c) => {
+    const { game, q } = c.req.valid('query')
+    const { cards, complete } = await catalog.searchCards(game, q)
+    if (complete) c.header('Cache-Control', cacheFor(24))
+    return c.json({ cards }, 200)
+  })
   .get(
     '/printings',
     validate('query', z.object({ game: gameSchema, name: z.string().trim().min(1).max(200) })),

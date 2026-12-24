@@ -2,20 +2,27 @@
 
 import Link from 'next/link'
 import { useDeferredValue, useState } from 'react'
-import { CATEGORIES, type GameSlug } from '@/lib/games'
+import { CATEGORIES, GAMES, type GameSlug } from '@/lib/games'
+import { searchCards } from '@/lib/actions'
 import { search } from '@tcg-collection/api/search'
-import type { OwnedSet, Precon, Ranking } from '@/lib/types'
-import { CodeBadge, EmptyMessage, FavoriteButton, SearchBar } from './controls'
+import type { FoundCard, OwnedSet, Precon, Ranking } from '@/lib/types'
+import { CardImage } from './card-sheet'
+import { CardVersions } from './card-versions'
+import { CodeBadge, EmptyMessage, FavoriteButton, GameBadge, SearchBar, Spinner } from './controls'
 import { Icon } from './icons'
 import { ArchetypeCard, MetaCredit } from './meta'
 import { useGlide } from './motion'
 import { NewPrecon, PreconCard, PreconSheet } from './precons'
 import { useGrowing, useRemembered, useRememberedScroll } from './use-remembered'
+import { useSearch } from './use-search'
 
+const CARDS = 'Cards'
 const UNIVERSES_BEYOND = 'Universes Beyond'
 const PRECONS = 'Precons'
 const META = 'Meta'
 const ALL = 'All'
+
+const EMPTY: Record<string, string> = { [CARDS]: 'No matching cards', [META]: 'No matching decks', [PRECONS]: 'No matching precons' }
 
 const order = (sets: OwnedSet[]) =>
   sets.toSorted(
@@ -28,6 +35,7 @@ const order = (sets: OwnedSet[]) =>
 type Row =
   | { type: 'heading'; name: string; count: number }
   | { type: 'preconHeading'; name: string; count: number }
+  | { type: 'card'; card: FoundCard }
   | { type: 'set'; set: OwnedSet }
   | { type: 'precon'; precon: Precon }
   | { type: 'archetype'; archetype: Ranking['archetypes'][number]; rank: number }
@@ -44,11 +52,14 @@ export function Catalog(props: {
   const [category, setCategory] = useRemembered(`${screen}:category`, CATEGORIES[slug][0]!)
   const [query, setQuery] = useRemembered(`${screen}:query`, '')
   const [openId, setOpenId] = useState<string>()
+  const [openCard, setOpenCard] = useState<string>()
   const glide = useGlide()
   const [creating, setCreating] = useState(false)
   useRememberedScroll(`${screen}:scroll`)
 
   const wanted = useDeferredValue(query)
+  const { game, name: gameName } = GAMES[slug]
+  const cards = useSearch(game, query, searchCards)
   const sets = order(search(props.sets, wanted, (s) => [s.name, s.code]))
   const precons = search(props.precons, wanted, (p) => [p.name, p.category, p.setCode])
   const ranked = (ranking?.archetypes ?? []).map((archetype, i) => ({ archetype, rank: i + 1 }))
@@ -61,12 +72,13 @@ export function Catalog(props: {
   const beyond = { name: UNIVERSES_BEYOND, sets: sets.filter((s) => s.universesBeyond) }
   const beyondPrecons = precons.filter((p) => p.universesBeyond)
 
-  const pills: [string, number][] = [
+  const pills: [string, number | undefined][] = [
+    [CARDS, cards.found?.length],
     ...groups.map((g): [string, number] => [g.name, g.sets.length]),
     ...(slug === 'mtg' ? [[UNIVERSES_BEYOND, beyond.sets.length + beyondPrecons.length] as [string, number]] : []),
     [PRECONS, precons.length],
     ...(ranking ? [[META, archetypes.length] as [string, number]] : []),
-    [ALL, sets.length + precons.length],
+    [ALL, sets.length + precons.length + (cards.found?.length ?? 0)],
   ]
 
   const isBeyond = category === UNIVERSES_BEYOND
@@ -82,6 +94,12 @@ export function Catalog(props: {
     rows.push({ type: 'preconHeading', name, count: shownPrecons.length })
     rows.push(...shownPrecons.map((precon) => ({ type: 'precon' as const, precon })))
   }
+  // Below the sets with the same name, wherever sets are shown.
+  const showsCards = category !== META && category !== PRECONS
+  if (showsCards && cards.found?.length) {
+    rows.push({ type: 'heading', name: CARDS, count: cards.found.length })
+    rows.push(...cards.found.map((card) => ({ type: 'card' as const, card })))
+  }
   if (category === META) {
     rows.push(...archetypes.map((a) => ({ type: 'archetype' as const, ...a })))
   }
@@ -90,23 +108,35 @@ export function Catalog(props: {
 
   return (
     <>
-      <SearchBar value={query} onChange={setQuery} placeholder="Search sets, precons, or codes..." />
+      <SearchBar value={query} onChange={setQuery} placeholder="Search cards, sets, or precons..." />
       <div role="group" aria-label="Category" className="pills mt-2.5">
         {pills.map(([name, count]) => (
           <button key={name} type="button" className="pill" aria-pressed={name === category} onClick={() => setCategory(name)}>
             {name}
-            <span className="font-mono opacity-65">{count}</span>
+            {count !== undefined && <span className="font-mono opacity-65">{count}</span>}
           </button>
         ))}
       </div>
       {category === META && ranking && <MetaCredit ranking={ranking} />}
       {rows.length === 0 ? (
-        <EmptyMessage title={category === META ? 'No matching decks' : 'No matching sets or precons'}>Try a different search or category.</EmptyMessage>
+        showsCards && cards.searching ? (
+          <p className="mt-6 flex justify-center">
+            <Spinner label="Searching cards..." />
+          </p>
+        ) : category === CARDS && !cards.enough ? (
+          <EmptyMessage title={`Search every ${gameName} card`}>Type at least two letters of its name.</EmptyMessage>
+        ) : showsCards && cards.found === null ? (
+          <EmptyMessage title="Card search is not available">Please try again in a moment.</EmptyMessage>
+        ) : (
+          <EmptyMessage title={EMPTY[category] ?? 'No matching cards or sets'}>Try a different search or category.</EmptyMessage>
+        )
       ) : (
         <ul ref={glide} className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-3">
           {visible.map((row) =>
             row.type === 'archetype' ? (
               <ArchetypeCard key={row.archetype.name} {...row} total={ranking!.total} />
+            ) : row.type === 'card' ? (
+              <CardRow key={`card:${row.card.name}`} card={row.card} slug={slug} onOpen={() => setOpenCard(row.card.name)} />
             ) : row.type === 'set' ? (
               <SetCard key={row.set.id} slug={slug} set={row.set} />
             ) : row.type === 'precon' ? (
@@ -136,8 +166,35 @@ export function Catalog(props: {
       )}
       <div ref={end} />
       {open && <PreconSheet precon={open} onClose={() => setOpenId(undefined)} />}
+      {openCard && (
+        <CardVersions
+          game={game}
+          name={openCard}
+          signedIn
+          onClose={() => {
+            setOpenCard(undefined)
+            cards.refresh() // the copies may have changed
+          }}
+        />
+      )}
       {creating && <NewPrecon slug={slug} onClose={() => setCreating(false)} />}
     </>
+  )
+}
+
+/** A card in any version. */
+function CardRow({ slug, card, onOpen }: { slug: GameSlug; card: FoundCard; onOpen: () => void }) {
+  return (
+    <li className="panel grid transition-colors hover:border-muted">
+      <button type="button" className="flex min-w-0 items-center gap-3 px-2.5 py-2 text-left" onClick={onOpen}>
+        <CardImage src={card.imageUrl} className="w-[42px] rounded-[5px]" fallback={<GameBadge game={GAMES[slug].game} />} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold">{card.name}</span>
+          <span className="mt-0.5 block truncate text-xs text-muted">{card.cardType}</span>
+        </span>
+        {card.owned > 0 && <span className="shrink-0 text-xs text-emerald">Own {card.owned}</span>}
+      </button>
+    </li>
   )
 }
 

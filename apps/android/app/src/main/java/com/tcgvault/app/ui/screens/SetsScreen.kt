@@ -48,7 +48,10 @@ import com.tcgvault.app.data.local.model.PreconWithSummary
 import com.tcgvault.app.data.local.model.SetWithProgress
 import com.tcgvault.app.data.model.SetCategoryClassifier
 import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.model.TradeMatcher
+import com.tcgvault.app.data.remote.FoundCard
 import com.tcgvault.app.data.remote.MetaRanking
+import com.tcgvault.app.data.repository.CardSearch
 import com.tcgvault.app.ui.components.FavoriteStarButton
 import com.tcgvault.app.ui.components.VaultSearchBar
 import com.tcgvault.app.ui.theme.MonoFont
@@ -74,6 +77,10 @@ fun SetsScreen(
     activePreconCards: List<PreconCardDetail>,
     isLoadingPreconCards: Boolean,
     addingPreconId: String?,
+    cardSearch: CardSearch,
+    /** Copies of any version, by [TradeMatcher.normalizeName]. */
+    ownedByName: Map<String, Int>,
+    onOpenCard: (name: String) -> Unit,
     query: String,
     isSyncing: Boolean,
     onSelectCategory: (String?) -> Unit,
@@ -136,7 +143,7 @@ fun SetsScreen(
     val visibleSetGroups = remember(groupedSets, selectedCategory, universesBeyondSets) {
         when (selectedCategory) {
             null -> groupedSets
-            SetCategoryClassifier.PRECONS_CATEGORY -> emptyList()
+            SetCategoryClassifier.CARDS_CATEGORY, SetCategoryClassifier.PRECONS_CATEGORY -> emptyList()
             SetCategoryClassifier.UNIVERSES_BEYOND_CATEGORY ->
                 if (universesBeyondSets.isNotEmpty()) {
                     listOf(SetCategoryClassifier.UNIVERSES_BEYOND_CATEGORY to universesBeyondSets)
@@ -147,6 +154,11 @@ fun SetsScreen(
         }
     }
 
+    val isCards = selectedCategory == SetCategoryClassifier.CARDS_CATEGORY
+    // Below the sets with the same name, wherever sets are shown.
+    val showsCards = !isMeta && selectedCategory != SetCategoryClassifier.PRECONS_CATEGORY
+    val visibleCards = if (showsCards) cardSearch.cards else emptyList()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -156,15 +168,24 @@ fun SetsScreen(
         VaultSearchBar(
             query = query,
             onQueryChange = onQueryChange,
-            placeholder = "Search sets, precons, or codes..."
+            placeholder = "Search cards, sets, or precons..."
         )
 
-        if (groupedSets.isNotEmpty() || precons.isNotEmpty() || isMeta) {
+        if (groupedSets.isNotEmpty() || precons.isNotEmpty() || isMeta || isCards || query.isNotBlank()) {
             Spacer(modifier = Modifier.height(10.dp))
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
+                item(key = SetCategoryClassifier.CARDS_CATEGORY) {
+                    CategoryPill(
+                        label = "Cards",
+                        count = cardSearch.cards.size.takeIf { cardSearch.query.isNotEmpty() },
+                        selected = isCards,
+                        onClick = { onSelectCategory(SetCategoryClassifier.CARDS_CATEGORY) }
+                    )
+                }
+
                 items(groupedSets, key = { it.first }) { (category, itemsInCategory) ->
                     CategoryPill(
                         label = category,
@@ -208,7 +229,7 @@ fun SetsScreen(
                 item(key = "ALL") {
                     CategoryPill(
                         label = "All",
-                        count = sets.size + precons.size,
+                        count = sets.size + precons.size + cardSearch.cards.size,
                         selected = selectedCategory == null,
                         onClick = { onSelectCategory(null) }
                     )
@@ -220,7 +241,8 @@ fun SetsScreen(
 
         if (isMeta) {
             MetaRankingList(ranking, query, onOpenArchetype, onLoadRanking, bottomContentPadding)
-        } else if (!showPreconsSection && visibleSetGroups.isEmpty()) {
+        } else if (!showPreconsSection && visibleSetGroups.isEmpty() && visibleCards.isEmpty()) {
+            val (title, note) = emptyMessage(selectedGame, isCards, showsCards, query, cardSearch, isSyncing)
             Surface(
                 color = VaultSurface,
                 shape = RoundedCornerShape(8.dp),
@@ -234,13 +256,13 @@ fun SetsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = if (isSyncing) "Syncing catalog…" else "No matching sets or precons",
+                        text = title,
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Try a different search or category.",
+                        text = note,
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextMuted
                     )
@@ -350,6 +372,19 @@ fun SetsScreen(
                         )
                     }
                 }
+
+                if (visibleCards.isNotEmpty()) {
+                    item(key = "header:cards") { CardsHeader(visibleCards.size, cardSearch.offline) }
+                    items(visibleCards, key = { "card:${it.name}" }) { card ->
+                        FoundCardRow(
+                            card = card,
+                            game = selectedGame,
+                            owned = ownedByName[TradeMatcher.normalizeName(card.name)] ?: 0,
+                            onClick = { onOpenCard(card.name) },
+                            modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
+                        )
+                    }
+                }
             }
         }
     }
@@ -378,6 +413,63 @@ fun SetsScreen(
                 showCreatePreconDialog = false
             }
         )
+    }
+}
+
+/** What to say, and a hint, when there is nothing to show. */
+private fun emptyMessage(
+    game: TcgGame,
+    isCards: Boolean,
+    showsCards: Boolean,
+    query: String,
+    search: CardSearch,
+    isSyncing: Boolean
+): Pair<String, String> = when {
+    isCards && query.trim().length < 2 -> "Search every ${game.displayName} card" to "Type at least two letters of its name."
+    showsCards && search.isSearching -> "Searching cards…" to "In every set, also those you have not opened."
+    showsCards && search.offline -> "Nothing found on this device" to "Connect to the internet to search every card."
+    isCards -> "No matching cards" to "Try a different search or category."
+    isSyncing -> "Syncing catalog…" to "Try a different search or category."
+    else -> "No matching cards or sets" to "Try a different search or category."
+}
+
+@Composable
+private fun CardsHeader(count: Int, offline: Boolean) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = if (offline) "CARDS ON THIS DEVICE" else "CARDS",
+            fontFamily = MonoFont,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = TextMuted
+        )
+        Text("$count", fontFamily = MonoFont, style = MaterialTheme.typography.labelMedium, color = TextMuted)
+    }
+}
+
+/** A card in any version. */
+@Composable
+private fun FoundCardRow(card: FoundCard, game: TcgGame, owned: Int, onClick: () -> Unit, modifier: Modifier) {
+    Panel(modifier, onClick) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Art(card.imageUrl, game)
+            Column(modifier = Modifier.weight(1f)) {
+                Title(card.name)
+                Detail(card.cardType, TextMuted)
+            }
+            if (owned > 0) {
+                Text("Own $owned", style = MaterialTheme.typography.labelMedium, color = VaultEmerald)
+            }
+        }
     }
 }
 

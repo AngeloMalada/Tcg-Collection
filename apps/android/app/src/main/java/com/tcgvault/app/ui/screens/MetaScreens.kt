@@ -371,7 +371,7 @@ private fun Header(title: String, subtitle: String?, color: Color, onBack: () ->
 }
 
 @Composable
-private fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+internal fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Surface(
         modifier = modifier
@@ -386,7 +386,7 @@ private fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, 
 }
 
 @Composable
-private fun Art(imageUrl: String?) {
+internal fun Art(imageUrl: String?, game: TcgGame = TcgGame.YUGIOH) {
     Box(
         modifier = Modifier
             .size(width = 42.dp, height = 58.dp)
@@ -394,13 +394,13 @@ private fun Art(imageUrl: String?) {
             .background(VaultSurfaceElevated),
         contentAlignment = Alignment.Center
     ) {
-        if (imageUrl.isNullOrBlank()) GameBadge(TcgGame.YUGIOH)
+        if (imageUrl.isNullOrBlank()) GameBadge(game)
         else AsyncImage(imageUrl, contentDescription = null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
     }
 }
 
 @Composable
-private fun Title(text: String, modifier: Modifier = Modifier) = Text(
+internal fun Title(text: String, modifier: Modifier = Modifier) = Text(
     text = text,
     modifier = modifier,
     style = MaterialTheme.typography.titleMedium,
@@ -411,7 +411,7 @@ private fun Title(text: String, modifier: Modifier = Modifier) = Text(
 )
 
 @Composable
-private fun Detail(text: String, color: Color) = Text(
+internal fun Detail(text: String, color: Color) = Text(
     text = text,
     style = MaterialTheme.typography.bodyMedium,
     color = color,

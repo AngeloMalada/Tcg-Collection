@@ -32,7 +32,7 @@ fun VersionsSheet(versions: CardVersions, onSelect: (CardPrintingOption) -> Unit
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
-                SheetNote("Any version will do. Choose one to see its details.")
+                SheetNote("Choose a version to see its details.")
             }
             when {
                 versions.printings == null -> item(key = "loading") { SheetLoading("Finding versions...") }

@@ -28,6 +28,8 @@ import com.tcgvault.app.data.remote.ApiClient
 import com.tcgvault.app.data.remote.ApiPrinting
 import com.tcgvault.app.data.remote.ApiTextLine
 import com.tcgvault.app.data.remote.MarketCard
+import com.tcgvault.app.data.remote.FoundCard
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -203,6 +205,27 @@ class TcgRepository(
         val ranked = FuzzySearch.filter(merged, trimmed) { listOf(it) }
         val unranked = merged.filter { it !in ranked } // online matches the local matcher can't explain
         return CardNameSearch((ranked + unranked).take(40), online = remote.isSuccess)
+    }
+
+    /** Cards of any version by name, best match first. Without a connection, those on this device. */
+    suspend fun searchCards(game: TcgGame, query: String): CardSearch {
+        val wanted = query.trim()
+        if (wanted.length < 2) return CardSearch()
+        return try {
+            CardSearch(wanted, api.searchCards(game, wanted.take(100)))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            val names = withContext(Dispatchers.Default) {
+                FuzzySearch.filter(dao.getCardNames(game), wanted) { listOf(it) }.take(40)
+            }
+            val byName = dao.getCardsByNames(game, names).groupBy { it.name }
+            val cards = names.mapNotNull { name ->
+                val printings = byName[name] ?: return@mapNotNull null
+                FoundCard(name, printings.first().cardType, printings.firstNotNullOfOrNull { it.imageUrl })
+            }
+            CardSearch(wanted, cards, offline = true)
+        }
     }
 
     /** Every printing of [name]: the local catalog, plus the server's when online. Newest sets first. */
@@ -462,6 +485,14 @@ class TcgRepository(
 }
 
 /** Card names found by the "Add card" search; [online] is false when the online search failed. */
+data class CardSearch(
+    val query: String = "",
+    val cards: List<FoundCard> = emptyList(),
+    val isSearching: Boolean = false,
+    /** Only cards on this device could be searched. */
+    val offline: Boolean = false
+)
+
 data class CardNameSearch(val names: List<String>, val online: Boolean)
 
 /** Two digits, which may have been read as letters. */
