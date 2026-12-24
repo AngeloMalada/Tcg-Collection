@@ -22,22 +22,11 @@ object ListLink {
     fun listIdIn(url: String): String? = link.find(url)?.groupValues?.get(1)?.lowercase()
 }
 
-/** One row of a list written as text. No printing means any version will do. */
-data class ListLine(
-    val quantity: Int,
-    val name: String,
-    val setCode: String? = null,
-    val collectorNumber: String? = null,
-    val foil: Boolean = false
-)
-
-/** "My wants · Magic: The Gathering", then "2x Lightning Bolt [M10 #146]" and so on, for pasting into a chat. */
-fun listAsText(name: String, game: TcgGame, lines: List<ListLine>): String =
-    (listOf("$name · ${game.displayName}") + lines.map { line ->
-        val printing = if (line.setCode != null) " [${line.setCode} #${line.collectorNumber}]" else ""
-        val foil = if (!line.foil) "" else if (game == TcgGame.YUGIOH) " *Holo*" else " *Foil*"
-        "${line.quantity}x ${line.name}$printing$foil"
-    }).joinToString("\n")
+/** "2x Lightning Bolt" and so on, one line per card whatever its versions, for pasting elsewhere. */
+fun listAsText(cards: List<ListedCard>): String = cards
+    .groupBy({ it.name }, { it.quantity })
+    .map { (name, quantities) -> "${quantities.sum()}x $name" }
+    .joinToString("\n")
 
 object TradeMatcher {
     /** Lower-cases and unifies punctuation so "Ash Blossom & Joyous Spring" written different ways still matches. */
