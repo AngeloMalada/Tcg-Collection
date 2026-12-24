@@ -4,6 +4,10 @@
     <!-- The backend (card catalog, account sync), card images and GitHub Release update checks -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Scanning cards. Without a camera, photos can still be chosen. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+
     <application
         android:name=".TcgVaultApp"
         android:allowBackup="true"

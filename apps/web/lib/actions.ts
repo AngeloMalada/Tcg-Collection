@@ -5,6 +5,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { publicApi, read, SESSION_COOKIE, userApi } from './api'
 import type { Game, GameSlug } from './games'
+import type { TextLine } from './ocr'
 import type { SharedLine } from './shared-list'
 import type { ListType } from './types'
 
@@ -126,6 +127,11 @@ export async function createPrecon(precon: {
 }
 
 // --- Lookups for things that open on top of a page ---
+
+/** Which card a photo shows, by the text on it. */
+export async function identifyCard(game: Game, lines: TextLine[]) {
+  return read(publicApi.catalog.scan.$post({ json: { game, lines } }))
+}
 
 export async function searchNames(game: Game, q: string) {
   return (await read(publicApi.catalog.search.$get({ query: { game, q } }))).names

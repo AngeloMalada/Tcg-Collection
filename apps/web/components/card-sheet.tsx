@@ -24,7 +24,7 @@ export function CardImage(props: { src: string | null | undefined; className: st
   )
 }
 
-export function Rarity({ card }: { card: ShownCard }) {
+export function Rarity({ card }: { card: Pick<ShownCard, 'game' | 'rarity'> }) {
   return (
     <span className="truncate text-xs font-medium" style={{ color: rarityColor(card.game, card.rarity) }}>
       {card.rarity}

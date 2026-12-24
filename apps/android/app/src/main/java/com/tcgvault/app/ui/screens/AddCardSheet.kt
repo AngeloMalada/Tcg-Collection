@@ -129,27 +129,40 @@ private fun SearchStep(
         color = TextMuted
     )
     Spacer(modifier = Modifier.height(12.dp))
+    CardNameSearchResults(state.query, state.names, state.isSearching, state.offline, onQueryChange, onSelectName)
+}
+
+/** A search field for card names and what it found. */
+@Composable
+internal fun CardNameSearchResults(
+    query: String,
+    names: List<String>,
+    isSearching: Boolean,
+    offline: Boolean,
+    onQueryChange: (String) -> Unit,
+    onSelectName: (String) -> Unit
+) {
     VaultSearchBar(
-        query = state.query,
+        query = query,
         onQueryChange = onQueryChange,
         placeholder = "Card name..."
     )
     Spacer(modifier = Modifier.height(8.dp))
 
     when {
-        state.query.trim().length < 2 -> SheetNote("Type at least two letters.")
-        state.isSearching && state.names.isEmpty() -> SheetLoading("Searching...")
-        state.names.isEmpty() -> SheetNote(
-            if (state.offline) "No cards found offline. Connect to the internet to search every card."
-            else "No cards match \"${state.query.trim()}\"."
+        query.trim().length < 2 -> SheetNote("Type at least two letters.")
+        isSearching && names.isEmpty() -> SheetLoading("Searching...")
+        names.isEmpty() -> SheetNote(
+            if (offline) "No cards found offline. Connect to the internet to search every card."
+            else "No cards match \"${query.trim()}\"."
         )
         else -> {
-            if (state.offline) SheetNote("Offline: showing cards from sets you've opened.")
+            if (offline) SheetNote("Offline: showing cards from sets you've opened.")
             LazyColumn(
                 modifier = Modifier.heightIn(max = 460.dp),
                 contentPadding = PaddingValues(vertical = 4.dp)
             ) {
-                items(state.names, key = { it }) { name ->
+                items(names, key = { it }) { name ->
                     Text(
                         text = name,
                         style = MaterialTheme.typography.bodyLarge,
@@ -220,18 +233,7 @@ private fun VersionStep(
             item(key = "none") { SheetNote("No printings found. You can still add it as any version.") }
         }
         items(state.printings, key = { it.card.id }) { printing ->
-            val card = printing.card
-            VersionRow(
-                selected = selectedId == card.id,
-                imageUrl = card.imageUrl,
-                game = game,
-                title = printing.setName,
-                subtitle = listOf("${printing.setCode} #${card.collectorNumber}", card.rarity, printing.releaseDate.take(4))
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · "),
-                owned = printing.ownedQuantity,
-                onClick = { selectedId = card.id }
-            )
+            PrintingRow(printing, selected = selectedId == printing.card.id, onClick = { selectedId = printing.card.id })
         }
     }
 
@@ -299,6 +301,23 @@ private fun VersionStep(
             Text("Add to list", fontWeight = FontWeight.SemiBold)
         }
     }
+}
+
+/** One printing to choose from. */
+@Composable
+internal fun PrintingRow(printing: CardPrintingOption, selected: Boolean, onClick: () -> Unit) {
+    val card = printing.card
+    VersionRow(
+        selected = selected,
+        imageUrl = card.imageUrl,
+        game = card.game,
+        title = printing.setName,
+        subtitle = listOf("${printing.setCode} #${card.collectorNumber}", card.rarity, printing.releaseDate.take(4))
+            .filter { it.isNotBlank() }
+            .joinToString(" · "),
+        owned = printing.ownedQuantity,
+        onClick = onClick
+    )
 }
 
 @Composable
@@ -374,7 +393,7 @@ private fun VersionRow(
 }
 
 @Composable
-private fun SheetNote(text: String) {
+internal fun SheetNote(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
@@ -384,7 +403,7 @@ private fun SheetNote(text: String) {
 }
 
 @Composable
-private fun SheetLoading(text: String) {
+internal fun SheetLoading(text: String) {
     Row(
         modifier = Modifier.padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

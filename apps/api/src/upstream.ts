@@ -315,6 +315,10 @@ export async function fetchYugiohNames(): Promise<string[]> {
   return (await getJson(`${YGO}/cardinfo.php`)).data.map((c: Json) => c.name)
 }
 
+export async function fetchYugiohNameByPasscode(passcode: string): Promise<string | null> {
+  return (await findJson(`${YGO}/cardinfo.php?id=${Number(passcode)}`))?.data?.[0]?.name ?? null
+}
+
 export async function searchYugiohNames(query: string): Promise<string[]> {
   const root = await findJson(`${YGO}/cardinfo.php?fname=${encodeURIComponent(query)}&num=40&offset=0`)
   return (root?.data ?? []).map((c: Json) => c.name)

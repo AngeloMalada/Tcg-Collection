@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
@@ -93,6 +94,8 @@ import com.tcgvault.app.ui.screens.ListsScreen
 import com.tcgvault.app.ui.screens.AddCardSheet
 import com.tcgvault.app.ui.screens.ListDetailScreen
 import com.tcgvault.app.ui.screens.ListFormSheet
+import com.tcgvault.app.ui.screens.FixScanSheet
+import com.tcgvault.app.ui.screens.ScanScreen
 import com.tcgvault.app.ui.screens.SetDetailScreen
 import com.tcgvault.app.ui.screens.SetsScreen
 import com.tcgvault.app.ui.screens.SettingsScreen
@@ -109,6 +112,7 @@ import com.tcgvault.app.ui.theme.VaultSurface
 import com.tcgvault.app.ui.theme.VaultSurfaceElevated
 import com.tcgvault.app.ui.viewmodel.ListsViewModel
 import com.tcgvault.app.ui.viewmodel.OpenListState
+import com.tcgvault.app.ui.viewmodel.ScanViewModel
 import com.tcgvault.app.ui.viewmodel.TcgViewModel
 import com.tcgvault.app.data.model.ListLink
 import com.tcgvault.app.data.model.cardCount
@@ -149,6 +153,7 @@ class MainActivity : ComponentActivity() {
                     listsViewModel = viewModel(
                         factory = ListsViewModel.Factory(app.repository, app.syncManager, app.api)
                     ),
+                    scanViewModel = viewModel(factory = ScanViewModel.Factory(app)),
                     linkedListId = linkedListId.value,
                     onLinkedListOpened = { linkedListId.value = null },
                     lightMode = lightMode,
@@ -184,6 +189,7 @@ class MainActivity : ComponentActivity() {
 private enum class TopLevelTab(val route: String, val label: String, val icon: ImageVector) {
     SETS("sets", "Catalog", Icons.Default.Layers),
     COLLECTION("collection", "Collection", Icons.Default.CollectionsBookmark),
+    SCAN("scan", "Scan", Icons.Default.PhotoCamera),
     LISTS("lists", "Lists", Icons.Default.SwapHoriz),
     SETTINGS("settings", "Settings", Icons.Default.Settings)
 }
@@ -192,6 +198,7 @@ private enum class TopLevelTab(val route: String, val label: String, val icon: I
 private fun TcgVaultRoot(
     viewModel: TcgViewModel,
     listsViewModel: ListsViewModel,
+    scanViewModel: ScanViewModel,
     linkedListId: String?,
     onLinkedListOpened: () -> Unit,
     lightMode: Boolean,
@@ -236,6 +243,10 @@ private fun TcgVaultRoot(
     val listsMessage by listsViewModel.message.collectAsState()
     val cardLists = remember { CardListActions(listsViewModel::listsOf, listsViewModel::adjustCardOnList) }
 
+    val scans by scanViewModel.scans.collectAsState()
+    val fixScan by scanViewModel.fix.collectAsState()
+    val scanMessage by scanViewModel.message.collectAsState()
+
     val account by viewModel.account.collectAsState()
     val syncStatus by viewModel.syncStatus.collectAsState()
     val accountForm by viewModel.accountForm.collectAsState()
@@ -257,6 +268,13 @@ private fun TcgVaultRoot(
         listsMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)
             listsViewModel.dismissMessage()
+        }
+    }
+
+    LaunchedEffect(scanMessage) {
+        scanMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            scanViewModel.dismissMessage()
         }
     }
 
@@ -282,7 +300,7 @@ private fun TcgVaultRoot(
 
     val showChrome = TopLevelTab.entries.any { it.route == currentRoute }
     val navItems = remember {
-        TopLevelTab.entries.map { FloatingNavItem(key = it.route, label = it.label, icon = it.icon) }
+        TopLevelTab.entries.map { FloatingNavItem(it.route, it.label, it.icon, prominent = it == TopLevelTab.SCAN) }
     }
 
     Scaffold(
@@ -433,6 +451,21 @@ private fun TcgVaultRoot(
                     )
                 }
 
+                composable(TopLevelTab.SCAN.route) {
+                    ScanScreen(
+                        game = selectedGame,
+                        scans = scans.filter { it.game == selectedGame },
+                        newPhotoFile = scanViewModel::newPhotoFile,
+                        onPhoto = { scanViewModel.add(selectedGame, it) },
+                        onRetry = scanViewModel::retry,
+                        onDiscard = scanViewModel::discard,
+                        onChangeQuantity = scanViewModel::changeQuantity,
+                        onFix = scanViewModel::openFix,
+                        onAddAll = { scanViewModel.addToCollection(selectedGame) },
+                        bottomContentPadding = floatingBarClearance
+                    )
+                }
+
                 composable(TopLevelTab.LISTS.route) {
                     LaunchedEffect(account) { listsViewModel.refreshOthers() }
                     ListsScreen(
@@ -567,6 +600,17 @@ private fun TcgVaultRoot(
             onBack = listsViewModel::backToAddCardResults,
             onAdd = listsViewModel::addCardToList,
             onDismiss = listsViewModel::closeAddCard
+        )
+    }
+
+    fixScan?.let { state ->
+        FixScanSheet(
+            state = state,
+            onQueryChange = scanViewModel::updateFixQuery,
+            onSelectName = scanViewModel::selectFixName,
+            onSearch = scanViewModel::searchFix,
+            onPick = scanViewModel::pickPrinting,
+            onDismiss = scanViewModel::closeFix
         )
     }
 

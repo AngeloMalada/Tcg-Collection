@@ -51,6 +51,8 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            // The text reader for scanning has 10 MB of native code per architecture, and phones are ARM.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             if (keystorePropsFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -113,10 +115,16 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.coil.compose)
 
+    // Scanning cards: the camera, and reading text on the device
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.mlkit.text.recognition)
+
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
     debugImplementation(libs.androidx.ui.tooling)
 }
 

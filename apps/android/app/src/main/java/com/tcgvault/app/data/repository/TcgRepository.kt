@@ -24,6 +24,9 @@ import com.tcgvault.app.data.model.MyCards
 import com.tcgvault.app.data.model.TradeMatcher
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.ApiClient
+import com.tcgvault.app.data.remote.ApiPrinting
+import com.tcgvault.app.data.remote.ApiTextLine
+import com.tcgvault.app.data.remote.ScanStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -199,10 +202,42 @@ class TcgRepository(
         }
         val remoteOptions = runCatching { api.fetchPrintings(game, name) }.getOrDefault(emptyList())
             .filter { it.card.id !in localIds }
-            .map { CardPrintingOption(it.card.toEntity(), it.setName, it.setCode, ownedQuantity = 0, it.releaseDate) }
+            .map { it.toOption() }
         return (localOptions + remoteOptions)
             .sortedWith(compareByDescending<CardPrintingOption> { it.releaseDate }.thenBy { it.setCode }.thenBy { it.card.collectorNumber })
     }
+
+    /** Which card a photo with these lines of text shows. Needs a connection. */
+    suspend fun identifyCard(game: TcgGame, lines: List<ApiTextLine>): ScannedCard {
+        // The limits of the server; no card has more text than that.
+        val found = api.identifyCard(game, lines.take(100).map { it.copy(text = it.text.take(300)) })
+        return ScannedCard(found.name, found.status, found.note, found.printing?.toOption())
+    }
+
+    /** Adds copies of a printing that may not be in the local catalog yet. */
+    suspend fun addToCollection(printing: CardPrintingOption, quantity: Int) {
+        val card = printing.card
+        // The collection only shows cards whose set is known.
+        dao.insertSetsIgnore(
+            listOf(
+                TcgSetEntity(
+                    id = card.setId,
+                    game = card.game,
+                    code = printing.setCode,
+                    name = printing.setName,
+                    releaseDate = printing.releaseDate,
+                    cardCount = 1,
+                    setType = "",
+                    cardsLoaded = false
+                )
+            )
+        )
+        saveCard(card)
+        dao.adjustCardQuantity(card.id, quantity)
+    }
+
+    private fun ApiPrinting.toOption() =
+        CardPrintingOption(card.toEntity(), setName, setCode, ownedQuantity = 0, releaseDate)
 
     suspend fun toggleSetFavorite(setId: String) {
         dao.toggleSetFavorite(setId)
@@ -434,7 +469,15 @@ class TcgRepository(
 /** Card names found by the "Add card" search; [online] is false when the online search failed. */
 data class CardNameSearch(val names: List<String>, val online: Boolean)
 
-/** One printing offered when adding a card to a list. */
+/** What a photo was taken for; [name] is empty when that is unknown, [note] says why it needs a look. */
+data class ScannedCard(
+    val name: String,
+    val status: ScanStatus,
+    val note: String?,
+    val printing: CardPrintingOption?
+)
+
+/** One printing to choose from. */
 data class CardPrintingOption(
     val card: TcgCardEntity,
     val setName: String,

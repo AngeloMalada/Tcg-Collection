@@ -43,6 +43,25 @@ const upstream: Record<string, unknown> = {
       },
     ],
   },
+  'cardinfo.php?id=89631139': { data: [{ name: 'Blue-Eyes White Dragon' }] },
+  'cardinfo.php?name=Destiny%20Draw': {
+    data: [
+      {
+        id: 45809008, name: 'Destiny Draw', type: 'Spell Card',
+        card_sets: [
+          { set_name: 'Structure Deck: Blue-Eyes', set_code: 'SDBE-EN020', set_rarity: 'Common' },
+          { set_name: "Duelist's Pack", set_code: 'DP-EN023', set_rarity: 'Rare' },
+        ],
+      },
+    ],
+  },
+  'q=%21%22Cat%22': {
+    data: [
+      { id: 'cat', set: 'fdn', name: 'Cat', collector_number: '7' },
+      { id: 'cat2', set: 'fdn', name: 'Cat', collector_number: '300' },
+      { id: 'cat3', set: 'blb', name: 'Cat', collector_number: '7' },
+    ],
+  },
   'cards/search?q=set%3Afdn': {
     data: [
       { id: 'cat', name: 'Cat', collector_number: '7', rarity: 'common', type_line: 'Creature', mana_cost: '{W}', power: '1', toughness: '1' },
@@ -51,7 +70,7 @@ const upstream: Record<string, unknown> = {
   },
   'catalog/card-names': { data: ['Cat', 'Lightning Bolt', 'Sol Ring'] },
   'api/v7/cardinfo.php': {
-    data: ['Destiny HERO - Doom Lord', 'Destiny HERO - Doom Overlord', 'Overlord Exchange', 'Destiny Draw'].map((name) => ({ name })),
+    data: ['Destiny HERO - Doom Lord', 'Destiny HERO - Doom Overlord', 'Overlord Exchange', 'Destiny Draw', 'Blue-Eyes White Dragon'].map((name) => ({ name })),
   },
 }
 const fetchMock = vi.fn(async (input: string | URL) => {
@@ -461,4 +480,28 @@ test('the catalog refresh needs the cron secret', async () => {
   expect((await app.request('/cron/refresh-catalog')).status).toBe(401)
   const ok = await app.request('/cron/refresh-catalog', { headers: { Authorization: 'Bearer cron-secret' } })
   expect(ok.status).toBe(200)
+})
+
+test('a scanned card is identified by its title, set code and passcode', async () => {
+  await client.v1.catalog.sets.$get({ query: {} })
+  const scan = async (game: 'YUGIOH' | 'MTG', ...texts: string[]) => {
+    const lines = texts.map((text, i) => ({ text, x: 0, y: i * 10, height: 8 }))
+    const { name, status, printing } = await ok(await client.v1.catalog.scan.$post({ json: { game, lines } }))
+    return [name, status, printing?.card.id]
+  }
+  const blueEyes = 'Blue-Eyes White Dragon'
+  expect(await scan('YUGIOH', 'BLUE-EYES WHlTE DRAGON', 'SDBE-DE001')).toEqual([blueEyes, 'ready', BLUE_EYES])
+  // A German card: the title says nothing, the number does.
+  expect(await scan('YUGIOH', 'Weissglut', 'SDBE-DE001')).toEqual([blueEyes, 'review', BLUE_EYES])
+  expect((await scan('YUGIOH', 'Weissglut', '89631139')).slice(0, 2)).toEqual([blueEyes, 'review'])
+  // Title and number contradict each other.
+  expect((await scan('YUGIOH', 'Destiny Draw', 'SDBE-EN001')).slice(0, 2)).toEqual(['Destiny Draw', 'review'])
+  expect(await scan('YUGIOH', 'Destiny Draw')).toEqual(['Destiny Draw', 'version', undefined])
+  // Misread, but only one of the card's numbers comes close.
+  expect(await scan('YUGIOH', 'Destiny Draw', 'SOBE-EN020')).toEqual(['Destiny Draw', 'ready', 'ygo:SDBE:45809008'])
+  expect(await scan('YUGIOH', '???')).toEqual(['', 'review', undefined])
+
+  expect(await scan('MTG', 'Cat', 'Creature', 'C 0007', 'FDN • EN')).toEqual(['Cat', 'ready', 'mtg:fdn:cat'])
+  expect(await scan('MTG', 'Cat', 'Creature')).toEqual(['Cat', 'version', undefined])
+  expect(await scan('MTG', 'Hund und mehr', 'R 0008', 'FDN • DE')).toEqual(['Dog', 'review', 'mtg:fdn:dog'])
 })

@@ -8,6 +8,7 @@ import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.TcgGame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -98,6 +99,32 @@ private data class People(val people: List<String>)
 /** A card printing found by name, with the set it belongs to. */
 @Serializable
 data class ApiPrinting(val card: ApiCard, val setName: String, val setCode: String, val releaseDate: String)
+
+/** A line of text on a photo of a card: its left edge, vertical middle and height. */
+@Serializable
+data class ApiTextLine(val text: String, val x: Float, val y: Float, val height: Float)
+
+@Serializable
+private data class ScanRequest(val game: TcgGame, val lines: List<ApiTextLine>)
+
+@Serializable
+enum class ScanStatus {
+    /** Card and printing are certain. */
+    @SerialName("ready") READY,
+    /** The printing has to be picked. */
+    @SerialName("version") VERSION,
+    /** The name is a guess. */
+    @SerialName("review") REVIEW
+}
+
+/** Which card a photo shows; [name] is empty when that is unknown. */
+@Serializable
+data class ApiScanned(
+    val name: String,
+    val status: ScanStatus,
+    val note: String? = null,
+    val printing: ApiPrinting? = null
+)
 
 @Serializable
 data class ApiCard(
@@ -207,6 +234,10 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
         get<PrintingsResponse>("catalog", "printings") {
             addQueryParameter("game", game.name).addQueryParameter("name", name)
         }.printings
+
+    /** Works out which card has these lines of text on it. */
+    suspend fun identifyCard(game: TcgGame, lines: List<ApiTextLine>): ApiScanned =
+        post("catalog/scan", json.encodeToString(ScanRequest(game, lines)))
 
     // --- Account ---
 

@@ -34,18 +34,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tcgvault.app.ui.theme.SubtleBorder
 import com.tcgvault.app.ui.theme.TextMuted
+import com.tcgvault.app.ui.theme.VaultBackground
 import com.tcgvault.app.ui.theme.VaultSurfaceElevated
 
 data class FloatingNavItem(
     val key: String,
     val label: String,
-    val icon: ImageVector
+    val icon: ImageVector,
+    /** Always filled with the accent colour. */
+    val prominent: Boolean = false
 )
 
 /** Height of the pill itself, excluding outer margins and system insets. */
@@ -66,6 +71,10 @@ fun FloatingNavBar(
     onSelect: (FloatingNavItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Five tabs only just fit on small phones, and with large text the label does not.
+    val width = LocalConfiguration.current.screenWidthDp
+    val tabPadding = if (width >= 420) 20.dp else 12.dp
+    val showLabel = width / LocalDensity.current.fontScale >= 350
     Surface(
         modifier = modifier.height(FloatingNavBarHeight),
         shape = CircleShape,
@@ -83,6 +92,8 @@ fun FloatingNavBar(
                     item = item,
                     selected = item.key == selectedKey,
                     accent = accent,
+                    padding = tabPadding,
+                    showLabel = showLabel,
                     onClick = { onSelect(item) }
                 )
             }
@@ -95,15 +106,25 @@ private fun FloatingNavTab(
     item: FloatingNavItem,
     selected: Boolean,
     accent: Color,
+    padding: Dp,
+    showLabel: Boolean,
     onClick: () -> Unit
 ) {
     val background by animateColorAsState(
-        targetValue = if (selected) accent.copy(alpha = 0.16f) else Color.Transparent,
+        targetValue = when {
+            item.prominent -> accent
+            selected -> accent.copy(alpha = 0.16f)
+            else -> Color.Transparent
+        },
         animationSpec = tween(220),
         label = "navTabBg"
     )
     val tint by animateColorAsState(
-        targetValue = if (selected) accent else TextMuted,
+        targetValue = when {
+            item.prominent -> VaultBackground
+            selected -> accent
+            else -> TextMuted
+        },
         animationSpec = tween(220),
         label = "navTabTint"
     )
@@ -119,7 +140,7 @@ private fun FloatingNavTab(
                 role = Role.Tab,
                 onClick = onClick
             )
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = padding),
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -130,7 +151,7 @@ private fun FloatingNavTab(
                 modifier = Modifier.size(22.dp)
             )
             AnimatedVisibility(
-                visible = selected,
+                visible = selected && showLabel,
                 enter = fadeIn(tween(180)) + expandHorizontally(
                     spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)
                 ),
