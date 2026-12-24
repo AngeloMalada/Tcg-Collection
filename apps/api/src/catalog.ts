@@ -415,8 +415,13 @@ export async function identify(game: Game, lines: scan.Line[]): Promise<Scanned>
   const byNumber = names
     .map((name) => ({ name, similarity: scan.titleSimilarity(name, lines) }))
     .sort((a, b) => b.similarity - a.similarity)[0]
-  const printingOf = async (name: string) =>
-    numbered.find((p) => p.card.name === name) ?? pickPrinting(game, lines, await findPrintings(game, name))
+  const printingOf = async (name: string) => {
+    const printing = numbered.find((p) => p.card.name === name)
+    if (printing) return printing
+    // Without the printings, the name is still worth having.
+    const all = await findPrintings(game, name).catch((err) => (console.error(`No printings of ${name}:`, err), []))
+    return pickPrinting(game, lines, all)
+  }
 
   if (byNumber && (byNumber.name === title.name || byNumber.similarity >= 75)) {
     const printing = await printingOf(byNumber.name)
