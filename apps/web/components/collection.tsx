@@ -3,7 +3,7 @@
 import { useDeferredValue, useState } from 'react'
 import { condense, type ShownCard } from '@/lib/cards'
 import type { GameSlug } from '@/lib/games'
-import { search } from '@/lib/search'
+import { search } from '@tcg-collection/api/search'
 import type { Collection as CollectionData } from '@/lib/types'
 import { CardRow, rowGrid } from './card-row'
 import { CardSheet, Rarity } from './card-sheet'

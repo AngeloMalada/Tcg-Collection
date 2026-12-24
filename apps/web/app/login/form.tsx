@@ -4,14 +4,10 @@ import { useActionState, useState } from 'react'
 import { actionButton } from '@/components/controls'
 import { authenticate } from '@/lib/actions'
 
-export function LoginForm() {
+/** [next] is where to go afterwards. */
+export function LoginForm({ next }: { next: string }) {
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [state, submit, busy] = useActionState(authenticate.bind(null, mode), {})
-  // Kept by the browser when a friend's list was opened without being signed in.
-  const submitWithHash = (form: FormData) => {
-    form.set('hash', window.location.hash)
-    submit(form)
-  }
   const registering = mode === 'register'
 
   return (
@@ -22,7 +18,8 @@ export function LoginForm() {
           ? 'There is no password reset, so keep your password somewhere safe.'
           : 'Use the same account as in the Android app.'}
       </p>
-      <form action={submitWithHash} className="mt-6 grid gap-4">
+      <form action={submit} className="mt-6 grid gap-4">
+        <input type="hidden" name="next" value={next} />
         <label className="field-label">
           Username
           <input

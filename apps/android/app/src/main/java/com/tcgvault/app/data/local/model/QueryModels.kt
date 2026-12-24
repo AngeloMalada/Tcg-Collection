@@ -1,6 +1,7 @@
 package com.tcgvault.app.data.local.model
 
 import androidx.room.Embedded
+import com.tcgvault.app.data.local.entity.CardListEntity
 import com.tcgvault.app.data.local.entity.PreconDeckEntity
 import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.data.local.entity.TcgSetEntity
@@ -61,13 +62,21 @@ data class CollectionStats(
     val setsStarted: Int = 0
 )
 
+/** One of the user's lists with the number of copies on it. */
+data class CardListWithCount(@Embedded val list: CardListEntity, val cards: Int)
+
+/** One of the user's lists with how many copies of a certain card are on it. */
+data class CardOnList(val id: String, val name: String, val type: CardListType, val quantity: Int)
+
+/** Copies of the card called [name], over all printings. */
+data class NameCount(val name: String, val quantity: Int)
+
 /**
- * A want or trade list entry: a specific printing ([card] set) or any version of [cardName]
+ * An entry of one of the user's lists: a specific printing ([card] set) or any version of [cardName]
  * ([card] null), with how many the user owns for context.
  */
 data class CardListItem(
     val entryKey: String,
-    val listType: CardListType,
     val foil: Boolean,
     val listQuantity: Int,
     val cardName: String,
@@ -90,13 +99,5 @@ data class CardListItem(
             setName = setName.orEmpty(),
             setCode = setCode.orEmpty()
         )
-    }
-}
-
-/** How many of one card are on each of the user's lists. */
-data class CardListQuantities(val want: Int = 0, val trade: Int = 0) {
-    fun of(type: CardListType): Int = when (type) {
-        CardListType.WANT -> want
-        CardListType.TRADE -> trade
     }
 }

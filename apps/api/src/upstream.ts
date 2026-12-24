@@ -206,6 +206,10 @@ export async function searchMtgNames(query: string): Promise<string[]> {
   return [...new Set<string>([...(fuzzy ? [fuzzy.name] : []), ...(autocomplete?.data ?? [])])]
 }
 
+export async function fetchMtgNames(): Promise<string[]> {
+  return (await getJson('https://api.scryfall.com/catalog/card-names')).data
+}
+
 // --- Yu-Gi-Oh! ---
 
 const YGO = 'https://db.ygoprodeck.com/api/v7'
@@ -305,6 +309,10 @@ export async function fetchYugiohPrintings(name: string) {
     collectorNumber: string
     rarity: string
   })[]
+}
+
+export async function fetchYugiohNames(): Promise<string[]> {
+  return (await getJson(`${YGO}/cardinfo.php`)).data.map((c: Json) => c.name)
 }
 
 export async function searchYugiohNames(query: string): Promise<string[]> {

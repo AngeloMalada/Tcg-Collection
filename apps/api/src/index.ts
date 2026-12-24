@@ -5,6 +5,7 @@ import { HTTPException } from 'hono/http-exception'
 import { auth } from './auth.js'
 import { refreshCatalog } from './catalog.js'
 import { catalogRoutes } from './routes/catalog.js'
+import { listRoutes } from './routes/lists.js'
 import { meRoutes } from './routes/me.js'
 
 const app = new Hono()
@@ -33,6 +34,7 @@ const routes = app
   .get('/', (c) => c.json({ name: 'TCG Collection API' }, 200))
   .route('/v1/auth', auth)
   .route('/v1/catalog', catalogRoutes)
+  .route('/v1/lists', listRoutes)
   .route('/v1/me', meRoutes)
 
 export type AppType = typeof routes

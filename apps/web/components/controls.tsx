@@ -4,16 +4,10 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { setFavorite } from '@/lib/actions'
 import type { Game } from '@/lib/games'
 import { GAMES, slugOf } from '@/lib/games'
+import { LIST_TYPES } from '@/lib/lists'
 import type { ListType } from '@/lib/types'
 import { Icon, type IconName } from './icons'
 import { useChange } from './use-change'
-
-/** Want reads gold (something to hunt for), trade reads emerald (something on offer). */
-export const LISTS: Record<ListType, { name: string; short: string; accent: string }> = {
-  WANT: { name: 'Want list', short: 'Want', accent: 'var(--gold)' },
-  TRADE: { name: 'Trade list', short: 'Trade', accent: 'var(--emerald)' },
-}
-export const LIST_TYPES = Object.keys(LISTS) as ListType[]
 
 export function SearchBar(props: {
   value: string
@@ -115,6 +109,16 @@ export function FoilBadge({ game }: { game: Game }) {
   return (
     <span className="rounded border border-[#a78bfa]/40 bg-[#a78bfa]/12 px-1.5 font-mono text-[11px] font-semibold text-[light-dark(#7c3aed,#c4b5fd)]">
       {GAMES[slugOf(game)].foil.toUpperCase()}
+    </span>
+  )
+}
+
+/** What a list is for. */
+export function ListBadge({ type }: { type: ListType }) {
+  const { name, accent } = LIST_TYPES[type]
+  return (
+    <span className="font-mono text-xs font-semibold uppercase" style={{ color: accent }}>
+      {name}
     </span>
   )
 }

@@ -1,7 +1,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { eq, sql } from 'drizzle-orm'
-import { Hono } from 'hono'
+import { type Context, Hono } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { z } from 'zod'
 import { db } from './db.js'
@@ -39,22 +39,25 @@ async function createSession(userId: string): Promise<string> {
 
 export type AuthEnv = { Variables: { user: { id: string; username: string }; tokenHash: string } }
 
-export const requireUser = createMiddleware<AuthEnv>(async (c, next) => {
+/** The user whose session token came with the request, if there is one. */
+export async function findUser(c: Context) {
   const token = c.req.header('Authorization')?.match(/^Bearer (.+)$/)?.[1]
-  if (token) {
-    const tokenHash = hashToken(token)
-    const [user] = await db
-      .select({ id: users.id, username: users.username })
-      .from(sessions)
-      .innerJoin(users, eq(users.id, sessions.userId))
-      .where(eq(sessions.tokenHash, tokenHash))
-    if (user) {
-      c.set('user', user)
-      c.set('tokenHash', tokenHash)
-      return next()
-    }
-  }
-  return c.json({ error: 'Please sign in again.' }, 401)
+  if (!token) return undefined
+  const tokenHash = hashToken(token)
+  const [user] = await db
+    .select({ id: users.id, username: users.username })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(eq(sessions.tokenHash, tokenHash))
+  return user && { user, tokenHash }
+}
+
+export const requireUser = createMiddleware<AuthEnv>(async (c, next) => {
+  const session = await findUser(c)
+  if (!session) return c.json({ error: 'Please sign in again.' }, 401)
+  c.set('user', session.user)
+  c.set('tokenHash', session.tokenHash)
+  return next()
 })
 
 const username = z.string().trim().toLowerCase()

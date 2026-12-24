@@ -6,6 +6,8 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.tcgvault.app.data.local.entity.CollectionEntryEntity
+import com.tcgvault.app.data.model.CardListType
+import com.tcgvault.app.data.model.TcgGame
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -18,24 +20,84 @@ import org.robolectric.annotation.Config
 @Config(sdk = [33], application = Application::class)
 class MigrationTest {
 
-    @Test
-    fun collectionsSurviveTheUpdateThatAddsAccounts() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val name = "tcg_vault_local.db"
-        Room.databaseBuilder(context, TcgDatabase::class.java, name).build().apply {
-            tcgDao().upsertCollectionEntry(CollectionEntryEntity("mtg:lea:1", 4))
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val name = "migration.db"
+
+    private fun open() = Room.databaseBuilder(context, TcgDatabase::class.java, name)
+        .addMigrations(*TcgDatabase.MIGRATIONS)
+        .allowMainThreadQueries()
+        .build()
+
+    /** A database with [prepare]d data, as version 6 of the app would have left it. */
+    private fun version6(prepare: SQLiteDatabase.() -> Unit) {
+        open().apply {
+            runBlocking { tcgDao().upsertCollectionEntry(CollectionEntryEntity("mtg:lea:1", 4)) }
             close()
         }
-        // Version 5 was the same without the sync tables.
         SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use {
-            it.execSQL("DROP TABLE sync_items")
-            it.execSQL("DROP TABLE sync_state")
-            it.version = 5
+            it.execSQL("DROP TABLE card_lists")
+            it.execSQL("DROP TABLE card_list_cards")
+            it.execSQL(
+                "CREATE TABLE `card_list_entries` (`entryKey` TEXT NOT NULL, `listType` TEXT NOT NULL, " +
+                    "`foil` INTEGER NOT NULL, `cardId` TEXT, `cardName` TEXT NOT NULL, `game` TEXT NOT NULL, " +
+                    "`quantity` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`entryKey`, `listType`, `foil`))"
+            )
+            it.execSQL(
+                "INSERT INTO card_list_entries VALUES " +
+                    "('mtg:lea:1', 'WANT', 0, 'mtg:lea:1', 'Opt', 'MTG', 3, 10), " +
+                    "('any:MTG:ponder', 'WANT', 1, NULL, 'Ponder', 'MTG', 1, 11), " +
+                    "('any:YUGIOH:kuriboh', 'TRADE', 0, NULL, 'Kuriboh', 'YUGIOH', 2, 12)"
+            )
+            it.version = 6
+            it.prepare()
         }
+    }
 
-        val migrated = TcgDatabase.getInstance(context) // throws if the tables do not match the entities
+    @Test
+    fun collectionsSurviveTheUpdateThatAddsAccounts() = runBlocking {
+        // Version 5 was the same without the sync tables.
+        version6 {
+            execSQL("DROP TABLE sync_items")
+            execSQL("DROP TABLE sync_state")
+            version = 5
+        }
+        val migrated = open() // throws if the tables do not match the entities
         assertEquals(4, migrated.tcgDao().getCollectionEntry("mtg:lea:1")?.quantity)
         assertNull(migrated.syncDao().getState())
+        migrated.close()
+    }
+
+    @Test
+    fun theWantAndTradeListsBecomeListsOfTheirOwn() = runBlocking {
+        version6 { }
+        val migrated = open()
+        val lists = migrated.syncDao().getLists().associateBy { it.name }
+        assertEquals(setOf("Want list", "Trade list"), lists.keys)
+        assertEquals(TcgGame.MTG to CardListType.WANT, lists.getValue("Want list").run { game to type })
+        val cards = migrated.syncDao().getListCards()
+        assertEquals(setOf("Opt", "Ponder"), cards.filter { it.listId == lists["Want list"]?.id }.map { it.cardName }.toSet())
+        assertEquals(listOf(2), cards.filter { it.listId == lists["Trade list"]?.id }.map { it.quantity })
+        migrated.close()
+    }
+
+    @Test
+    fun listsOfAnAccountGetTheIdsTheBackendGaveThem() = runBlocking {
+        version6 {
+            execSQL("INSERT INTO sync_state VALUES (1, '11111111-2222-3333-4444-555555555555', 'ash', 8)")
+            execSQL(
+                "INSERT INTO sync_items VALUES ('list', 'WANT|false|mtg:lea:1', '{\"entryKey\":\"mtg:lea:1\"," +
+                    "\"listType\":\"WANT\",\"foil\":false,\"cardId\":\"mtg:lea:1\",\"cardName\":\"Opt\"," +
+                    "\"game\":\"MTG\",\"quantity\":2,\"updatedAt\":9}', 1)"
+            )
+        }
+        val migrated = open()
+        val want = migrated.syncDao().getLists().single { it.type == CardListType.WANT }
+        assertEquals("c2df7c0d-863d-161e-2050-279b4a49998e", want.id)
+        assertEquals(0, migrated.syncDao().getState()?.rev)
+        val synced = migrated.syncDao().getSyncItems().associateBy { it.kind }
+        assertEquals(setOf("card_list", "list_card"), synced.keys)
+        assertEquals("${want.id}|false|mtg:lea:1", synced["list_card"]?.key)
         migrated.close()
     }
 }

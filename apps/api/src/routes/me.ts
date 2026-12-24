@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { waitUntil } from '@vercel/functions'
 import { Hono } from 'hono'
+import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
 import { type AuthEnv, requireUser } from '../auth.js'
 import * as catalog from '../catalog.js'
@@ -10,55 +11,19 @@ import {
   changeSchema,
   collectionChanges,
   type ItemData,
-  listKey,
+  listCardKey,
+  listSettings,
   mutateItems,
   readItems,
   syncItems,
 } from '../items.js'
-import type { Tx } from '../db.js'
+import { db, type Tx } from '../db.js'
+import * as lists from '../lists.js'
+import { cardsById, cardStates, customCards, setNames } from '../lists.js'
 import type { CardRow, Game } from '../schema.js'
-import { countBy, nameKey, parseDecklist } from '../names.js'
+import { parseDecklist } from '../names.js'
 import { validate } from '../validate.js'
-import { gameSchema, sharedListSchema } from './catalog.js'
-
-/** Cards by id, including those of the user's own custom decks. */
-async function cardsById(userId: string, ids: string[]): Promise<Map<string, CardRow>> {
-  const cards = await catalog.getCards(ids.filter((id) => !id.startsWith('custom:')))
-  if (ids.some((id) => id.startsWith('custom:'))) {
-    for (const deck of (await readItems(userId, 'custom_precon')).values()) {
-      for (const { card } of customCards(deck)) cards.set(card.id, card)
-    }
-  }
-  return cards
-}
-
-function customCards(deck: ItemData<'custom_precon'>): { card: CardRow; quantity: number }[] {
-  return deck.cards.map(({ name, quantity }, i) => ({
-    quantity,
-    card: {
-      id: `${deck.setId}:${i + 1}`,
-      setId: deck.setId,
-      game: deck.game,
-      name,
-      collectorNumber: String(i + 1).padStart(3, '0'),
-      rarity: 'Precon',
-      cardType: 'Custom deck card',
-      manaOrStats: `x${quantity} in deck`,
-      description: `Included in ${deck.name} (${deck.category}).`,
-      imageUrl: null,
-    },
-  }))
-}
-
-async function setNames(userId: string) {
-  const [sets, decks] = await Promise.all([catalog.listSets(), readItems(userId, 'custom_precon')])
-  const names = new Map(sets.map((s) => [s.id, { setName: s.name, setCode: s.code }]))
-  for (const deck of decks.values()) names.set(deck.setId, { setName: deck.name, setCode: deck.setCode })
-  return (setId: string) => {
-    const code = setId.slice(setId.lastIndexOf(':') + 1).toUpperCase()
-    return names.get(setId) ?? { setName: code, setCode: code }
-  }
-}
+import { gameSchema } from './catalog.js'
 
 /** A deck from the catalog or one of the user's own. */
 async function findDeck(userId: string, preconId: string) {
@@ -84,33 +49,16 @@ async function ownedPreconChanges(
   ]
 }
 
-/** What the user has of a card: owned copies, favourite, and (non-foil) copies on their lists. */
-async function cardStates(userId: string, ids?: string[]) {
-  const [owned, favorites, lists] = await Promise.all([
-    readItems(userId, 'collection', { keys: ids }),
-    readItems(userId, 'fav_card', { keys: ids }),
-    readItems(userId, 'list'),
-  ])
-  return (id: string) => ({
-    quantity: owned.get(id)?.quantity ?? 0,
-    favorite: favorites.has(id),
-    want: lists.get(listKey('WANT', false, id))?.quantity ?? 0,
-    trade: lists.get(listKey('TRADE', false, id))?.quantity ?? 0,
-  })
-}
-
-/** Owned copies per card name, all printings together. */
-async function ownedByName(userId: string, game: Game) {
-  const owned = await readItems(userId, 'collection')
-  const cards = await cardsById(userId, [...owned.keys()])
-  return countBy(
-    [...cards.values()].filter((card) => card.game === game),
-    (card) => card.name,
-    (card) => owned.get(card.id)?.quantity ?? 0,
-  )
+/** One of the user's own lists; anything else ends the request with 404. */
+async function ownList(tx: Tx | typeof db, userId: string, id: string) {
+  const list = (await readItems(userId, 'card_list', { keys: [id], tx })).get(id)
+  if (!list) throw new HTTPException(404, { message: 'You have no such list.' })
+  return list
 }
 
 const delta = z.number().int().min(-1000).max(1000)
+/** Usernames. */
+const people = z.array(z.string().max(100)).max(500)
 const byGame = validate('query', z.object({ game: gameSchema }))
 const text = z.string().trim().max(500)
 
@@ -127,7 +75,7 @@ export const meRoutes = new Hono<AuthEnv>()
       const { since, changes } = c.req.valid('json')
       const result = await syncItems(c.get('user').id, since, changes)
       const cardIds = changes.flatMap((ch) =>
-        !ch.data ? [] : ch.kind === 'collection' ? [ch.key] : ch.kind === 'list' && ch.data.cardId ? [ch.data.cardId] : [],
+        !ch.data ? [] : ch.kind === 'collection' ? [ch.key] : (ch.kind === 'list' || ch.kind === 'list_card') && ch.data.cardId ? [ch.data.cardId] : [],
       )
       if (cardIds.length > 0) waitUntil(catalog.loadMissingCards(cardIds))
       return c.json(result, 200)
@@ -226,124 +174,125 @@ export const meRoutes = new Hono<AuthEnv>()
     return c.json({ printings: printings.map((p) => ({ ...p, owned: stateOf(p.card.id).quantity })) }, 200)
   })
 
+  /** The user's lists for a game, and all lists of others that concern them. */
   .get('/lists', byGame, async (c) => {
-    const userId = c.get('user').id
-    const { game } = c.req.valid('query')
-    const entries = [...(await readItems(userId, 'list')).values()].filter((e) => e.game === game)
-    const cardIds = entries.flatMap((e) => e.cardId ?? [])
-    const anyVersion = entries.filter((e) => !e.cardId).map((e) => e.cardName)
-    const [cards, stateOf, setName, ownedNamed, printings] = await Promise.all([
-      cardsById(userId, cardIds),
-      cardStates(userId, cardIds),
-      setNames(userId),
-      anyVersion.length > 0 ? ownedByName(userId, game) : new Map<string, number>(),
-      catalog.getCardsByName(game, anyVersion),
+    const user = c.get('user')
+    const [own, others] = await Promise.all([
+      lists.ownLists(user, c.req.valid('query').game),
+      lists.othersLists(user.id),
     ])
-    const images = new Map(printings.filter((p) => p.imageUrl).map((p) => [nameKey(p.name), p.imageUrl]))
-    return c.json(
-      {
-        entries: entries
-          .map((e) => {
-            const row = e.cardId ? cards.get(e.cardId) : undefined
-            const card = row ? { ...row, ...setName(row.setId), ...stateOf(row.id) } : null
-            return {
-              ...e,
-              card,
-              /** Owned copies of this printing, or of every printing when any version will do. */
-              owned: e.cardId ? stateOf(e.cardId).quantity : (ownedNamed.get(nameKey(e.cardName)) ?? 0),
-              imageUrl: e.cardId ? (card?.imageUrl ?? null) : (images.get(nameKey(e.cardName)) ?? null),
-            }
-          })
-          .sort(
-            (a, b) =>
-              a.cardName.localeCompare(b.cardName) ||
-              Number(a.cardId !== null) - Number(b.cardId !== null) ||
-              (a.card?.setCode ?? '').localeCompare(b.card?.setCode ?? '') ||
-              Number(a.foil) - Number(b.foil),
-          ),
-      },
-      200,
-    )
+    return c.json({ own, ...others }, 200)
+  })
+  .post('/lists', validate('json', listSettings.extend({ id: z.uuid(), people })), async (c) => {
+    const userId = c.get('user').id
+    const { id, people, ...settings } = c.req.valid('json')
+    await mutateItems(userId, async () => [{ kind: 'card_list', key: id, data: { ...settings, createdAt: Date.now() } }])
+    await lists.shareWith(id, userId, people)
+    return c.json({ ok: true }, 201)
+  })
+  .patch('/lists/:id', validate('json', listSettings.omit({ game: true }).partial()), async (c) => {
+    const userId = c.get('user').id
+    const key = c.req.param('id')
+    await mutateItems(userId, async (tx) => {
+      const list = await ownList(tx, userId, key)
+      return [{ kind: 'card_list', key, data: { ...list, ...c.req.valid('json') } }]
+    })
+    return c.json({ ok: true }, 200)
+  })
+  .delete('/lists/:id', async (c) => {
+    const userId = c.get('user').id
+    const key = c.req.param('id')
+    await mutateItems(userId, async (tx): Promise<Change[]> => {
+      await ownList(tx, userId, key)
+      const cards = [...(await readItems(userId, 'list_card', { tx }))].filter(([, card]) => card.listId === key)
+      return [
+        { kind: 'card_list', key, data: null },
+        ...cards.map(([card]): Change => ({ kind: 'list_card', key: card, data: null })),
+      ]
+    })
+    return c.json({ ok: true }, 200)
   })
   .post(
-    '/lists',
+    '/lists/:id/cards',
     validate(
       'json',
       z.object({
-        listType: z.enum(['WANT', 'TRADE']),
         foil: z.boolean(),
         /** Null for any version of the card. */
         cardId: z.string().min(1).max(500).nullable(),
         cardName: z.string().trim().min(1).max(500),
-        game: gameSchema,
         delta,
       }),
     ),
     async (c) => {
       const userId = c.get('user').id
-      const { delta, ...entry } = c.req.valid('json')
-      const entryKey = entry.cardId ?? `any:${entry.game}:${entry.cardName.toLowerCase()}`
-      const key = listKey(entry.listType, entry.foil, entryKey)
+      const listId = c.req.param('id')
+      const { delta, ...card } = c.req.valid('json')
       await mutateItems(userId, async (tx): Promise<Change[]> => {
-        const existing = (await readItems(userId, 'list', { keys: [key], tx })).get(key)
+        const { game } = await ownList(tx, userId, listId)
+        const entryKey = card.cardId ?? `any:${game}:${card.cardName.toLowerCase()}`
+        const key = listCardKey(listId, card.foil, entryKey)
+        const existing = (await readItems(userId, 'list_card', { keys: [key], tx })).get(key)
         const quantity = (existing?.quantity ?? 0) + delta
-        const data = quantity > 0 ? { entryKey, ...entry, quantity, updatedAt: Date.now() } : null
-        return [{ kind: 'list', key, data }]
+        const data = quantity > 0 ? { listId, entryKey, ...card, quantity, updatedAt: Date.now() } : null
+        return [{ kind: 'list_card', key, data }]
       })
       return c.json({ ok: true }, 200)
     },
   )
-
-  /** Compares a friend's list with what the user wants, trades and owns. Entries keep the given order. */
-  .post(
-    '/shared-list',
-    validate('json', sharedListSchema),
+  /** Who may see a list while it is private. */
+  .get('/lists/:id/people', async (c) => {
+    await ownList(db, c.get('user').id, c.req.param('id'))
+    return c.json({ people: await lists.sharedWith(c.req.param('id')) }, 200)
+  })
+  .put(
+    '/lists/:id/people',
+    validate('json', z.object({ people })),
     async (c) => {
       const userId = c.get('user').id
-      const { game, lines } = c.req.valid('json')
-      const named = await catalog.nameLines(game, lines)
-      const [printings, lists, owned, setName] = await Promise.all([
-        catalog.getCardsByName(game, named.map((l) => l.name)),
-        readItems(userId, 'list'),
-        ownedByName(userId, game),
-        setNames(userId),
-      ])
-      const stateOf = await cardStates(userId, printings.map((p) => p.id))
-      const cardsByName = Map.groupBy(
-        printings.map((p) => ({ ...p, ...setName(p.setId), ...stateOf(p.id) })),
-        (card) => nameKey(card.name),
-      )
-      const listed = (type: 'WANT' | 'TRADE') =>
-        countBy(
-          [...lists.values()].filter((e) => e.game === game && e.listType === type),
-          (e) => e.cardName,
-          (e) => e.quantity,
-        )
-      const [want, trade] = [listed('WANT'), listed('TRADE')]
-      const same = (a: string, b: string | null) => a.toLowerCase() === b?.toLowerCase()
-      return c.json(
-        {
-          entries: named.map((line) => {
-            const key = nameKey(line.name)
-            const cards = cardsByName.get(key) ?? []
-            return {
-              ...line,
-              want: want.get(key) ?? 0,
-              trade: trade.get(key) ?? 0,
-              owned: owned.get(key) ?? 0,
-              /** The printing on the list if we have it, else one the user owns, else any. */
-              card:
-                cards.find((p) => same(p.setCode, line.setCode) && same(p.collectorNumber, line.collectorNumber)) ??
-                cards.find((p) => p.quantity > 0) ??
-                cards.at(0) ??
-                null,
-            }
-          }),
-        },
-        200,
-      )
+      await ownList(db, userId, c.req.param('id'))
+      await lists.shareWith(c.req.param('id'), userId, c.req.valid('json').people)
+      return c.json({ ok: true }, 200)
     },
   )
+  /** Other users, to share a list with. */
+  .get('/people', validate('query', z.object({ q: z.string().trim().max(100) })), async (c) =>
+    c.json({ people: await lists.findPeople(c.get('user').id, c.req.valid('query').q) }, 200),
+  )
+
+  .put('/following/:id', async (c) => {
+    const userId = c.get('user').id
+    const list = await lists.openList(c.req.param('id'), userId)
+    if (list === 'missing') return c.json({ error: 'This list does not exist any more.' }, 404)
+    if (list === 'private') return c.json({ error: 'This is a private list.' }, 403)
+    if (list.ownerId === userId) return c.json({ error: 'This is your own list.' }, 400)
+    await lists.follow(list.id, userId)
+    return c.json({ ok: true }, 200)
+  })
+  .delete('/following/:id', async (c) => {
+    await lists.unfollow(c.req.param('id'), c.get('user').id)
+    return c.json({ ok: true }, 200)
+  })
+
+  /** How many copies of a printing (not foil) are on each of the user's lists for its game. */
+  .get('/cards/:id/lists', byGame, async (c) => {
+    const user = c.get('user')
+    const [own, cards] = await Promise.all([
+      lists.ownLists(user, c.req.valid('query').game),
+      readItems(user.id, 'list_card'),
+    ])
+    return c.json(
+      {
+        lists: own.map(({ id, name, type }) => ({
+          id,
+          name,
+          type,
+          quantity: cards.get(listCardKey(id, false, c.req.param('id')))?.quantity ?? 0,
+        })),
+      },
+      200,
+    )
+  })
 
   .post(
     '/favorites',

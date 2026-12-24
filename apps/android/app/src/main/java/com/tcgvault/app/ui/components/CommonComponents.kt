@@ -1,5 +1,10 @@
 package com.tcgvault.app.ui.components
 
+import kotlinx.coroutines.flow.Flow
+import com.tcgvault.app.data.local.entity.TcgCardEntity
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -66,7 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.tcgvault.app.R
-import com.tcgvault.app.data.local.model.CardListQuantities
+import com.tcgvault.app.data.local.model.CardOnList
 import com.tcgvault.app.data.local.model.CardWithCollection
 import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.TcgGame
@@ -464,8 +469,7 @@ fun CardDetailBottomSheet(
     onDismiss: () -> Unit,
     onAdjustQuantity: (Int) -> Unit,
     onToggleFavorite: () -> Unit,
-    listQuantities: CardListQuantities = CardListQuantities(),
-    onAdjustList: ((CardListType, Int) -> Unit)? = null
+    lists: CardListActions
 ) {
     val card = item.card
 
@@ -477,6 +481,7 @@ fun CardDetailBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -653,77 +658,65 @@ fun CardDetailBottomSheet(
                 }
             }
 
-            if (onAdjustList != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CardListType.entries.forEach { type ->
-                        CardListCounter(
-                            type = type,
-                            quantity = listQuantities.of(type),
-                            onAdjust = { delta -> onAdjustList(type, delta) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
+            CardListSteppers(card, lists)
         }
     }
 }
 
-/** Compact "Want" / "Trade" stepper shown in the card detail sheet. */
+/** How the card detail sheet shows and changes what is on the user's lists. */
+class CardListActions(
+    val listsOf: (TcgCardEntity) -> Flow<List<CardOnList>>,
+    val onAdjust: (card: TcgCardEntity, listId: String, delta: Int) -> Unit
+)
+
+/** The user's lists for the game of [card], with how many copies are on each. */
 @Composable
-private fun CardListCounter(
-    type: CardListType,
-    quantity: Int,
-    onAdjust: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val accent = cardListAccent(type)
-    Surface(
-        color = VaultSurfaceElevated,
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, if (quantity > 0) accent.copy(alpha = 0.55f) else SubtleBorder),
-        modifier = modifier
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = type.shortLabel.uppercase(),
-                fontFamily = MonoFont,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (quantity > 0) accent else TextMuted
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                QuantityStepButton(
-                    icon = Icons.Default.Remove,
-                    contentDescription = "Remove one from ${type.label.lowercase()}",
-                    onClick = { onAdjust(-1) },
-                    enabled = quantity > 0,
-                    sizeDp = 28
+private fun CardListSteppers(card: TcgCardEntity, actions: CardListActions) {
+    val lists by remember(card.id) { actions.listsOf(card) }.collectAsState(null)
+    Text("Your lists", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+    if (lists?.isEmpty() == true) {
+        Text(
+            text = "None yet. Make one on the Lists tab to put this card on it.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextMuted
+        )
+    }
+    for (list in lists.orEmpty()) {
+        val accent = cardListAccent(list.type)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = list.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                AnimatedCounterText(
-                    count = quantity,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (quantity > 0) TextPrimary else TextMuted
-                )
-                QuantityStepButton(
-                    icon = Icons.Default.Add,
-                    contentDescription = "Add one to ${type.label.lowercase()}",
-                    onClick = { onAdjust(1) },
-                    sizeDp = 28
+                Text(
+                    text = list.type.shortLabel.uppercase(),
+                    fontFamily = MonoFont,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accent
                 )
             }
+            QuantityStepButton(
+                icon = Icons.Default.Remove,
+                contentDescription = "Remove one from ${list.name}",
+                onClick = { actions.onAdjust(card, list.id, -1) },
+                enabled = list.quantity > 0,
+                sizeDp = 30
+            )
+            AnimatedCounterText(
+                count = list.quantity,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (list.quantity > 0) accent else TextMuted
+            )
+            QuantityStepButton(
+                icon = Icons.Default.Add,
+                contentDescription = "Add one to ${list.name}",
+                onClick = { actions.onAdjust(card, list.id, 1) },
+                sizeDp = 30
+            )
         }
     }
 }
@@ -734,4 +727,5 @@ private fun CardListCounter(
 fun cardListAccent(type: CardListType): Color = when (type) {
     CardListType.WANT -> VaultGold
     CardListType.TRADE -> VaultEmerald
+    CardListType.OTHER -> TextPrimary
 }

@@ -1,14 +1,14 @@
 # TCG Collection
 
 Track Magic: The Gathering and Yu-Gi-Oh! cards on Android and on the web, with one account.
-Both apps have the same screens, and open each other's shared want and trade lists.
+Both apps have the same screens, and open each other's card lists.
 
 | Path | What it is |
 | --- | --- |
 | `apps/api` | Backend: Hono on Vercel, Postgres on Neon (Drizzle) |
 | `apps/web` | Web app: Next.js on Vercel |
 | `apps/android` | Android app: Kotlin, Compose, Room |
-| `docs` | GitHub Pages page that opens shared lists in the app |
+| `docs` | GitHub Pages page behind list links from app 1.3.0 and older |
 
 ## How it fits together
 
@@ -18,6 +18,9 @@ Both apps have the same screens, and open each other's shared want and trade lis
   Ten wrong passwords in a row lock the account for 15 minutes.
 - **User data.** Everything a user owns or marks is one row in `user_items`: a kind, a key and a JSON value. The shapes
   are defined in `apps/api/src/items.ts` and mirrored by the Android app in `data/sync/SyncItems.kt`; change them together.
+- **Lists.** A list is public, or private and shared with chosen users. Its link, `/lists/<id>`, opens the Android app
+  or the web app. The list and its cards are rows in `user_items`; who it is shared with and who follows it are in
+  `list_shares` and `list_follows`, and only known online.
 - **Android** keeps working on its own database, signed in or not, and syncs when it starts, comes to the front, or
   something changes. If the same item was changed in two places, the change that reaches the server last wins. When a
   phone with its own collection joins an account, the higher count of each card is kept.

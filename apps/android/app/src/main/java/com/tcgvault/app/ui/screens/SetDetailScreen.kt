@@ -62,12 +62,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.tcgvault.app.data.local.model.CardListQuantities
 import com.tcgvault.app.data.local.model.CardWithCollection
-import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.local.model.SetWithProgress
 import com.tcgvault.app.ui.components.AnimatedCounterText
 import com.tcgvault.app.ui.components.CardDetailBottomSheet
+import com.tcgvault.app.ui.components.CardListActions
 import com.tcgvault.app.ui.components.FavoriteStarButton
 import com.tcgvault.app.ui.components.GameBadge
 import com.tcgvault.app.ui.components.QuantityStepButton
@@ -104,8 +103,7 @@ fun SetDetailScreen(
     onCardQuickAdd: (String) -> Unit,
     onAdjustQuantity: (String, Int) -> Unit,
     onToggleCardFavorite: (String) -> Unit,
-    listQuantities: Map<String, CardListQuantities> = emptyMap(),
-    onAdjustList: (String, CardListType, Int) -> Unit = { _, _, _ -> }
+    cardLists: CardListActions
 ) {
     var detailCardId by remember { mutableStateOf<String?>(null) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
@@ -333,8 +331,7 @@ fun SetDetailScreen(
             onDismiss = { detailCardId = null },
             onAdjustQuantity = { delta -> onAdjustQuantity(activeDetailCard.card.id, delta) },
             onToggleFavorite = { onToggleCardFavorite(activeDetailCard.card.id) },
-            listQuantities = listQuantities[activeDetailCard.card.id] ?: CardListQuantities(),
-            onAdjustList = { type, delta -> onAdjustList(activeDetailCard.card.id, type, delta) }
+            lists = cardLists
         )
     }
 }

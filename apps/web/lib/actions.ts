@@ -3,11 +3,10 @@
 import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { STAY } from './android'
 import { publicApi, read, SESSION_COOKIE, userApi } from './api'
-import type { Game } from './games'
+import type { Game, GameSlug } from './games'
 import type { SharedLine } from './shared-list'
-import type { ComparedLine, ListType } from './types'
+import type { ListType } from './types'
 
 /*
  * Everything the browser can ask this server to do. The API validates all input and checks the
@@ -53,10 +52,9 @@ export async function authenticate(mode: 'login' | 'register', _: AuthState, for
     console.error(err)
     return { error: UNREACHABLE, username }
   }
-  // Someone who opened a friend's list and had to sign in first gets back to it.
-  const hash = String(form.get('hash') ?? '')
-  const list = /^#[drz]=[\w.~=-]+/.exec(hash)?.[0]
-  redirect(list ? `/list${list}${STAY}` : '/')
+  // Someone who opened a list and had to sign in first gets back to it.
+  const next = String(form.get('next') ?? '')
+  redirect(/^\/lists\/[\w-]+$/.test(next) ? next : '/')
 }
 
 export async function signOut() {
@@ -78,15 +76,42 @@ export async function changeOwnedPrecon(id: string, delta: 1 | -1) {
   return send((await userApi()).me.precons[':id'].owned.$post({ param: { id }, json: { delta } }))
 }
 
-export async function changeList(entry: {
-  listType: ListType
-  foil: boolean
-  cardId: string | null
-  cardName: string
-  game: Game
-  delta: number
-}) {
-  return send((await userApi()).me.lists.$post({ json: entry }))
+export type ListSettings = { name: string; type: ListType; public: boolean }
+
+export async function createList(game: Game, settings: ListSettings, people: string[]): Promise<Result> {
+  const id = crypto.randomUUID()
+  const json = { id, game, ...settings, people }
+  const failed = await send((await userApi()).me.lists.$post({ json }))
+  if (failed) return failed
+  redirect(`/lists/${id}`)
+}
+
+export async function updateList(id: string, settings: ListSettings, people: string[]): Promise<Result> {
+  const list = (await userApi()).me.lists[':id']
+  // First, so that a list never becomes visible to people who were just removed.
+  return (
+    (await send(list.people.$put({ param: { id }, json: { people } }))) ??
+    (await send(list.$patch({ param: { id }, json: settings })))
+  )
+}
+
+export async function deleteList(id: string, slug: GameSlug): Promise<Result> {
+  const failed = await send((await userApi()).me.lists[':id'].$delete({ param: { id } }))
+  if (failed) return failed
+  redirect(`/${slug}/lists`)
+}
+
+/** Puts [delta] more of a card on one of the user's lists; [cardId] is null for any version of it. */
+export async function changeList(
+  id: string,
+  card: { foil: boolean; cardId: string | null; cardName: string; delta: number },
+) {
+  return send((await userApi()).me.lists[':id'].cards.$post({ param: { id }, json: card }))
+}
+
+export async function followList(id: string, follow: boolean) {
+  const list = (await userApi()).me.following[':id']
+  return send(follow ? list.$put({ param: { id } }) : list.$delete({ param: { id } }))
 }
 
 export async function createPrecon(precon: {
@@ -114,20 +139,22 @@ export async function openDeck(id: string) {
   return read((await userApi()).me.precons[':id'].cards.$get({ param: { id } }))
 }
 
-/** A friend's list next to what the user wants, trades and owns, or on its own when signed out. */
-export async function compareList(
-  game: Game,
-  lines: SharedLine[],
-): Promise<{ signedIn: boolean; entries: ComparedLine[] }> {
+/** The user's lists for a game, with how many of a printing are on each. */
+export async function findOnLists(game: Game, cardId: string) {
+  return (await read((await userApi()).me.cards[':id'].lists.$get({ param: { id: cardId }, query: { game } }))).lists
+}
+
+/** Other users whose name contains [q]. */
+export async function findPeople(q: string) {
+  return (await read((await userApi()).me.people.$get({ query: { q } }))).people
+}
+
+export async function sharedWith(id: string) {
+  return (await read((await userApi()).me.lists[':id'].people.$get({ param: { id } }))).people
+}
+
+/** The cards inside a link from an old version of the Android app. */
+export async function readSharedList(game: Game, lines: SharedLine[]) {
   const json = { game, lines: lines.map(({ name, setCode, collectorNumber }) => ({ name, setCode, collectorNumber })) }
-  if ((await cookies()).has(SESSION_COOKIE)) {
-    const res = await (await userApi()).me['shared-list'].$post({ json })
-    const status: number = res.status // 401 once the session has ended
-    if (status !== 401) {
-      const { entries } = await read(Promise.resolve(res))
-      return { signedIn: true, entries: entries.map((e) => ({ ...e, imageUrl: e.card?.imageUrl ?? e.imageUrl })) }
-    }
-  }
-  const { entries } = await read(publicApi.catalog['shared-list'].$post({ json }))
-  return { signedIn: false, entries: entries.map((e) => ({ ...e, want: 0, trade: 0, owned: 0, card: null })) }
+  return (await read(publicApi.catalog['shared-list'].$post({ json }))).entries
 }

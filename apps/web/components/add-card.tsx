@@ -3,16 +3,19 @@
 import { useEffect, useState, useTransition } from 'react'
 import { changeList, findPrintings, searchNames } from '@/lib/actions'
 import { GAMES, type GameSlug } from '@/lib/games'
-import type { ListType, Printing } from '@/lib/types'
+import { LIST_TYPES } from '@/lib/lists'
+import type { ListSummary, Printing } from '@/lib/types'
 import { CardImage } from './card-sheet'
-import { actionButton, GameBadge, LISTS, SearchBar, Spinner, StepButton, Switch } from './controls'
+import { actionButton, GameBadge, SearchBar, Spinner, StepButton, Switch } from './controls'
 import { Dialog } from './dialog'
 import { Icon } from './icons'
 import { toast } from './toast'
 import { save } from './use-change'
 
+type TargetList = Pick<ListSummary, 'id' | 'name' | 'type'>
+
 /** Adds any card to a list: search by name, then pick any version or one printing, foil or not, and how many. */
-export function AddCard({ slug, listType, onClose }: { slug: GameSlug; listType: ListType; onClose: () => void }) {
+export function AddCard({ slug, list, onClose }: { slug: GameSlug; list: TargetList; onClose: () => void }) {
   const { game, name: gameName } = GAMES[slug]
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<{ query: string; names: string[] | null }>()
@@ -34,10 +37,10 @@ export function AddCard({ slug, listType, onClose }: { slug: GameSlug; listType:
     }
   }, [game, wanted])
 
-  if (name) return <PickVersion slug={slug} listType={listType} name={name} onBack={() => setName(undefined)} onClose={onClose} />
+  if (name) return <PickVersion slug={slug} list={list} name={name} onBack={() => setName(undefined)} onClose={onClose} />
   const note = 'py-3 text-sm text-muted'
   return (
-    <Dialog title={`Add to ${LISTS[listType].name.toLowerCase()}`} onClose={onClose}>
+    <Dialog title={`Add to ${list.name}`} onClose={onClose}>
       <p className="mb-3 text-sm text-muted">Search any {gameName} card. Typos and partial names are fine.</p>
       <SearchBar value={query} onChange={setQuery} placeholder="Card name..." autoFocus />
       <div className="mt-2 min-h-72">
@@ -68,8 +71,8 @@ export function AddCard({ slug, listType, onClose }: { slug: GameSlug; listType:
   )
 }
 
-function PickVersion(props: { slug: GameSlug; listType: ListType; name: string; onBack: () => void; onClose: () => void }) {
-  const { name, listType } = props
+function PickVersion(props: { slug: GameSlug; list: TargetList; name: string; onBack: () => void; onClose: () => void }) {
+  const { name, list } = props
   const { game, foil: foilName } = GAMES[props.slug]
   const [printings, setPrintings] = useState<Printing[]>()
   const [failed, setFailed] = useState(false)
@@ -92,10 +95,10 @@ function PickVersion(props: { slug: GameSlug; listType: ListType; name: string; 
 
   const add = () =>
     startSaving(async () => {
-      const entry = { listType, foil, cardId: chosen?.card.id ?? null, cardName: name, game, delta: quantity }
-      if (!(await save(changeList(entry)))) return
+      const card = { foil, cardId: chosen?.card.id ?? null, cardName: name, delta: quantity }
+      if (!(await save(changeList(list.id, card)))) return
       const version = chosen ? ` (${chosen.setCode} #${chosen.card.collectorNumber})` : ''
-      toast(`Added ${quantity}× ${name}${version} to your ${LISTS[listType].name.toLowerCase()}.`)
+      toast(`Added ${quantity}× ${name}${version} to ${list.name}.`)
       props.onClose()
     })
 
@@ -160,12 +163,12 @@ function PickVersion(props: { slug: GameSlug; listType: ListType; name: string; 
         />
         <div className="flex items-center gap-2.5">
           <StepButton icon="remove" label="One less" disabled={quantity <= 1} onClick={() => setQuantity(quantity - 1)} />
-          <span className="w-7 text-center text-lg font-semibold" style={{ color: LISTS[listType].accent }}>
+          <span className="w-7 text-center text-lg font-semibold" style={{ color: LIST_TYPES[list.type].accent }}>
             {quantity}
           </span>
           <StepButton icon="add" label="One more" primary disabled={quantity >= 99} onClick={() => setQuantity(quantity + 1)} />
           <button type="button" className={`ml-1 ${actionButton(true)}`} disabled={saving} onClick={add}>
-            {saving ? 'Adding…' : `Add to ${LISTS[listType].short.toLowerCase()}`}
+            {saving ? 'Adding…' : 'Add to list'}
           </button>
         </div>
       </div>

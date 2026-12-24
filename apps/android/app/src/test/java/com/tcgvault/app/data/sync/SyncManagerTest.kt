@@ -4,8 +4,9 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.tcgvault.app.data.local.TcgDatabase
-import com.tcgvault.app.data.local.entity.CardListEntryEntity
+import com.tcgvault.app.data.local.entity.CardListEntity
 import com.tcgvault.app.data.local.entity.CollectionEntryEntity
+import com.tcgvault.app.data.local.entity.ListCardEntity
 import com.tcgvault.app.data.local.entity.PreconDeckEntity
 import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.data.local.entity.TcgSetEntity
@@ -118,7 +119,8 @@ class SyncManagerTest {
     fun everythingTheUserHasReachesAnotherDevice() = runBlocking {
         val phone = Device().apply { addCatalog() }
         phone.own("mtg:dmu:1", 3)
-        phone.dao.upsertListEntry(CardListEntryEntity("sol ring", CardListType.WANT, true, null, "Sol Ring", TcgGame.MTG, 2))
+        phone.dao.upsertList(CardListEntity("wants", "My wants", TcgGame.MTG, CardListType.WANT, isPublic = true))
+        phone.dao.upsertListCard(ListCardEntity("wants", "any:MTG:a|b", true, null, "A|B", 2))
         phone.db.syncDao().setSetFavorite("mtg:dmu", true)
         phone.db.syncDao().setCardFavorite("mtg:dmu:2", true)
         phone.db.syncDao().setPreconFavorite("precon:1", true)
@@ -130,7 +132,9 @@ class SyncManagerTest {
         tablet.signInAndSync()
 
         assertEquals(phone.db.syncDao().getCollection(), tablet.db.syncDao().getCollection())
-        assertEquals(phone.db.syncDao().getListEntries(), tablet.db.syncDao().getListEntries())
+        assertEquals(1, tablet.db.syncDao().getLists().size)
+        assertEquals(phone.db.syncDao().getLists(), tablet.db.syncDao().getLists())
+        assertEquals(phone.db.syncDao().getListCards(), tablet.db.syncDao().getListCards())
         assertEquals(listOf("mtg:dmu"), tablet.db.syncDao().getFavoriteSets())
         assertEquals(listOf("mtg:dmu:2"), tablet.db.syncDao().getFavoriteCards())
         assertEquals(listOf("precon:1"), tablet.db.syncDao().getFavoritePrecons())
@@ -244,4 +248,49 @@ class SyncManagerTest {
         val tablet = Device().apply { signInAndSync() }
         assertEquals(4_500, tablet.db.syncDao().getCollection().size)
     }
+
+    @Test
+    fun deletedListsDisappearEverywhereWithTheirCards() = runBlocking {
+        val phone = Device().apply { addList("a", 1); addList("b", 1); signInAndSync() }
+        val tablet = Device().apply { signInAndSync() }
+        tablet.dao.deleteList("a")
+        tablet.sync.syncNow().getOrThrow()
+        phone.sync.syncNow().getOrThrow()
+        assertEquals(listOf("b"), phone.db.syncDao().getLists().map { it.id })
+        assertEquals(listOf("b"), phone.db.syncDao().getListCards().map { it.listId })
+    }
+
+    @Test
+    fun fetchingEverythingAgainKeepsOnlyWhatWasChangedHere() = runBlocking {
+        val phone = Device().apply {
+            addCatalog()
+            for (id in listOf("same", "gone", "editedGone", "lowered", "removed", "raisedElsewhere")) addList(id, 5)
+            signInAndSync()
+        }
+        val tablet = Device().apply { signInAndSync() }
+        tablet.dao.deleteList("gone")
+        tablet.dao.deleteList("editedGone")
+        tablet.addList("raisedElsewhere", 9)
+        tablet.addList("new", 1)
+        tablet.sync.syncNow().getOrThrow()
+
+        // As after an update of the app: not uploaded yet, and everything is fetched again.
+        phone.addList("lowered", 2)
+        phone.addList("editedGone", 7)
+        phone.dao.deleteList("removed")
+        phone.db.syncDao().getState()!!.let { phone.db.syncDao().setState(it.copy(rev = 0)) }
+        phone.sync.syncNow().getOrThrow()
+        tablet.sync.syncNow().getOrThrow()
+
+        val expected = mapOf("same" to 5, "editedGone" to 7, "lowered" to 2, "raisedElsewhere" to 9, "new" to 1)
+        assertEquals(expected, phone.listCounts())
+        assertEquals(expected, tablet.listCounts())
+    }
+
+    private suspend fun Device.addList(id: String, quantity: Int) {
+        dao.upsertList(CardListEntity(id, id, TcgGame.MTG, CardListType.OTHER, createdAt = 1))
+        dao.upsertListCard(ListCardEntity(id, "mtg:dmu:1", false, "mtg:dmu:1", "Card", quantity, updatedAt = 1))
+    }
+
+    private suspend fun Device.listCounts() = db.syncDao().getListCards().associate { it.listId to it.quantity }
 }

@@ -12,12 +12,19 @@ export const SESSION_COOKIE = 'session'
 const API_URL = process.env.API_URL ?? 'http://localhost:8787'
 
 export const publicApi = hc<AppType>(API_URL).v1
+const apiAs = (token: string) => hc<AppType>(API_URL, { headers: { Authorization: `Bearer ${token}` } }).v1
+
+/** The API as the signed-in user, or as nobody in particular. */
+export async function visitorApi() {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value
+  return token ? apiAs(token) : publicApi
+}
 
 /** The API as the signed-in user, or a trip to the sign-in page. */
 export async function userApi() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value
   if (!token) redirect('/login')
-  return hc<AppType>(API_URL, { headers: { Authorization: `Bearer ${token}` } }).v1
+  return apiAs(token)
 }
 
 type Body<R extends { json(): Promise<unknown> }> = Exclude<Awaited<ReturnType<R['json']>>, { error: string }>

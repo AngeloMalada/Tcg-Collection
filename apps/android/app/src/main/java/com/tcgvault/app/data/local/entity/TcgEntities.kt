@@ -79,25 +79,34 @@ data class PreconCardEntity(
     val quantityInDeck: Int
 )
 
+/** One of the user's lists. It holds cards of one game. */
+@Entity(tableName = "card_lists")
+data class CardListEntity(
+    /** A UUID, the same on every device and in the list's link. */
+    @PrimaryKey val id: String,
+    val name: String,
+    val game: TcgGame,
+    val type: CardListType,
+    /** Everyone may see a public list; a private one only the people it is shared with. */
+    val isPublic: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 /**
- * A card on the user's want or trade list. Kept apart from [CollectionEntryEntity] so a
- * card can be wanted without being owned, or listed for trade while still counted as owned.
- *
- * An entry is either one printing ([cardId] set, [entryKey] = card id) or any version of a card
- * ([cardId] null, [entryKey] = [anyVersionKey]). Holo / foil copies are kept as separate entries.
+ * A card on one of the user's lists: either one printing ([cardId] set, [entryKey] = card id) or any
+ * version of a card ([cardId] null, [entryKey] = [anyVersionKey]). Holo / foil copies are separate.
  */
 @Entity(
-    tableName = "card_list_entries",
-    primaryKeys = ["entryKey", "listType", "foil"],
-    indices = [Index(value = ["listType"]), Index(value = ["cardId"])]
+    tableName = "card_list_cards",
+    primaryKeys = ["listId", "entryKey", "foil"],
+    indices = [Index(value = ["cardId"])]
 )
-data class CardListEntryEntity(
+data class ListCardEntity(
+    val listId: String,
     val entryKey: String,
-    val listType: CardListType,
     val foil: Boolean,
     val cardId: String?,
     val cardName: String,
-    val game: TcgGame,
     val quantity: Int,
     val updatedAt: Long = System.currentTimeMillis()
 ) {

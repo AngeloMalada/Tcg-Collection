@@ -15,7 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 
 class TcgVaultApp : Application(), ImageLoaderFactory {
-    private val api by lazy { ApiClient() }
+    val api: ApiClient by lazy { ApiClient() }
     val database: TcgDatabase by lazy { TcgDatabase.getInstance(this) }
     val repository: TcgRepository by lazy { TcgRepository(database.tcgDao(), api) }
     val syncManager: SyncManager by lazy {

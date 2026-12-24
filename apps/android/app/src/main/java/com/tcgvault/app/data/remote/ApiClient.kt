@@ -4,6 +4,7 @@ import com.tcgvault.app.BuildConfig
 import com.tcgvault.app.data.local.entity.PreconDeckEntity
 import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.data.local.entity.TcgSetEntity
+import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.TcgGame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,6 +51,50 @@ interface AccountApi {
     suspend fun sync(token: String, request: SyncRequest): SyncResponse
 }
 
+/** A list of someone else, as it appears in the overview. */
+@Serializable
+data class ApiListSummary(
+    val id: String,
+    val name: String,
+    val game: TcgGame,
+    val type: CardListType,
+    val owner: String,
+    val cards: Int
+)
+
+/** Lists of other people: those the user follows, and private ones shared with them they don't follow yet. */
+@Serializable
+data class OthersLists(val following: List<ApiListSummary>, val shared: List<ApiListSummary>)
+
+@Serializable
+data class ApiList(
+    val id: String,
+    val name: String,
+    val game: TcgGame,
+    val type: CardListType,
+    val owner: String,
+    val mine: Boolean,
+    val following: Boolean
+)
+
+@Serializable
+data class ApiListEntry(
+    val entryKey: String,
+    val foil: Boolean,
+    val cardName: String,
+    val quantity: Int,
+    val imageUrl: String? = null,
+    /** Null for any version of the card, and for a printing whose details are missing. */
+    val card: ApiCard? = null,
+    val cardId: String? = null
+)
+
+@Serializable
+data class OpenedList(val list: ApiList, val entries: List<ApiListEntry>)
+
+@Serializable
+private data class People(val people: List<String>)
+
 /** A card printing found by name, with the set it belongs to. */
 @Serializable
 data class ApiPrinting(val card: ApiCard, val setName: String, val setCode: String, val releaseDate: String)
@@ -65,7 +110,9 @@ data class ApiCard(
     val cardType: String,
     val manaOrStats: String,
     val description: String,
-    val imageUrl: String? = null
+    val imageUrl: String? = null,
+    /** Only filled in for cards on a list. */
+    val setCode: String? = null
 ) {
     fun toEntity() = TcgCardEntity(
         id, setId, game, name, collectorNumber, rarity, cardType, manaOrStats, description, imageUrl
@@ -176,26 +223,58 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
     override suspend fun sync(token: String, request: SyncRequest): SyncResponse =
         post("me/sync", json.encodeToString(request), token)
 
+    // --- Lists ---
+
+    /** Any list by id. Fails with 403 if it is private and 404 if it does not exist. */
+    suspend fun openList(token: String?, id: String): OpenedList = get("lists", id, token = token)
+
+    suspend fun othersLists(token: String): OthersLists =
+        get("me", "lists", token = token) { addQueryParameter("game", TcgGame.YUGIOH.name) } // for the own ones
+
+    suspend fun follow(token: String, listId: String) {
+        send<JsonElement>("PUT", "me/following/$listId", "", token)
+    }
+
+    suspend fun unfollow(token: String, listId: String) {
+        send<JsonElement>("DELETE", "me/following/$listId", null, token)
+    }
+
+    /** The usernames a list of the user is shared with. */
+    suspend fun sharedWith(token: String, listId: String): List<String> =
+        get<People>("me", "lists", listId, "people", token = token).people
+
+    suspend fun shareWith(token: String, listId: String, people: List<String>) {
+        send<JsonElement>("PUT", "me/lists/$listId/people", json.encodeToString(People(people)), token)
+    }
+
+    /** Other users whose name contains [query]. */
+    suspend fun findPeople(token: String, query: String): List<String> =
+        get<People>("me", "people", token = token) { addQueryParameter("q", query) }.people
+
     // --- HTTP ---
 
     private suspend inline fun <reified T> get(
         vararg path: String,
+        token: String? = null,
         query: HttpUrl.Builder.() -> HttpUrl.Builder = { this }
     ): T {
         val url = base.newBuilder().addPathSegment("v1")
         path.forEach { url.addPathSegment(it) } // ids contain ':' and must stay one segment
-        return json.decodeFromString(execute(Request.Builder().url(url.query().build())))
+        return json.decodeFromString(execute(Request.Builder().url(url.query().build()), token))
     }
 
-    private suspend inline fun <reified T> post(path: String, body: String, token: String? = null): T {
+    private suspend inline fun <reified T> post(path: String, body: String, token: String? = null): T =
+        send("POST", path, body, token)
+
+    private suspend inline fun <reified T> send(method: String, path: String, body: String?, token: String?): T {
         val request = Request.Builder()
             .url(base.newBuilder().addPathSegments("v1/$path").build())
-            .post(body.toRequestBody("application/json".toMediaType()))
-        if (token != null) request.header("Authorization", "Bearer $token")
-        return json.decodeFromString(execute(request))
+            .method(method, body?.toRequestBody("application/json".toMediaType()))
+        return json.decodeFromString(execute(request, token))
     }
 
-    private suspend fun execute(request: Request.Builder): String = withContext(Dispatchers.IO) {
+    private suspend fun execute(request: Request.Builder, token: String?): String = withContext(Dispatchers.IO) {
+        if (token != null) request.header("Authorization", "Bearer $token")
         val built = request.header("User-Agent", "TcgCollectionAndroid/${BuildConfig.VERSION_NAME}").build()
         client.newCall(built).execute().use { response ->
             val body = response.body?.string().orEmpty()
