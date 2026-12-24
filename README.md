@@ -28,6 +28,10 @@ Both apps have the same screens, and open each other's card lists.
   `POST /v1/catalog/scan`. The API works out the card from its name, set code, number or passcode, and says whether it
   is sure (`apps/api/src/scan.ts`). Android reads with ML Kit. The web app runs PP-OCR in a worker; its models, about
   30 MB, are copied from `node_modules` to `apps/web/public/ocr` before `dev` and `build`, and load on the first scan.
+  Scanned cards are only kept, in memory, until they are added or cleared.
+- **Cardmarket.** `GET /v1/catalog/cardmarket` gives the product pages of a card. Magic's come from Scryfall.
+  Yu-Gi-Oh!'s are matched to Cardmarket's public product list, which is stored daily and names neither rarities nor
+  expansions; `apps/api/src/cardmarket.ts` works those out. If a set has several versions, the apps ask which one.
 - **Web** talks to the API from the Next.js server only. The session token is in an httpOnly cookie.
 
 ## Run it locally

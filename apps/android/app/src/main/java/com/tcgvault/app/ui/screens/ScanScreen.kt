@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.TorchState
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
@@ -39,6 +40,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FlashlightOff
+import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
@@ -47,6 +50,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -82,11 +87,13 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Observer
 import coil.compose.AsyncImage
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.model.cardCount
 import com.tcgvault.app.data.remote.ScanStatus
 import com.tcgvault.app.data.repository.CardPrintingOption
+import com.tcgvault.app.ui.components.CardmarketLink
 import com.tcgvault.app.ui.components.QuantityStepButton
 import com.tcgvault.app.ui.components.gameAccentColor
 import com.tcgvault.app.ui.components.rarityColor
@@ -114,6 +121,7 @@ fun ScanScreen(
     onPhoto: (Uri) -> Unit,
     onRetry: (Scan) -> Unit,
     onDiscard: (Scan) -> Unit,
+    onDiscardAll: () -> Unit,
     onChangeQuantity: (Scan, Int) -> Unit,
     onFix: (Scan) -> Unit,
     onAddAll: () -> Unit,
@@ -134,6 +142,21 @@ fun ScanScreen(
             item(key = "camera") { CameraPanel(game, newPhotoFile, onPhoto) }
             if (scans.isEmpty()) {
                 item(key = "empty") { NoScans(game) }
+            } else {
+                item(key = "clear") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            "Not in your collection yet",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
+                        )
+                        TextButton(onClick = onDiscardAll) { Text("Clear all", color = TextSecondary) }
+                    }
+                }
             }
             items(scans, key = { it.id }) { scan ->
                 ScanRow(
@@ -225,6 +248,8 @@ private fun CameraPanel(game: TcgGame, newPhotoFile: () -> File, onPhoto: (Uri) 
             imageCaptureMode = ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY // small print has to be readable
         }
     }
+    val hasFlashlight = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH) }
+    var isLit by remember { mutableStateOf(false) }
     val showCamera = hasCamera && allowed
     if (showCamera) {
         DisposableEffect(lifecycleOwner) {
@@ -235,7 +260,14 @@ private fun CameraPanel(game: TcgGame, newPhotoFile: () -> File, onPhoto: (Uri) 
                     .onFailure { problem = "The camera could not be started." }
             }, ContextCompat.getMainExecutor(context))
             controller.bindToLifecycle(lifecycleOwner)
-            onDispose { controller.unbind() }
+            // Also goes off when the app is left.
+            val torch = Observer<Int> { isLit = it == TorchState.ON }
+            controller.torchState.observe(lifecycleOwner, torch)
+            onDispose {
+                controller.torchState.removeObserver(torch)
+                controller.unbind()
+                isLit = false
+            }
         }
     }
 
@@ -352,6 +384,23 @@ private fun CameraPanel(game: TcgGame, newPhotoFile: () -> File, onPhoto: (Uri) 
                 }
                 if (showCamera) {
                     ShutterButton(accent = gameAccentColor(game), enabled = !isTaking, onClick = ::takePhoto)
+                    if (hasFlashlight) {
+                        IconToggleButton(
+                            checked = isLit,
+                            onCheckedChange = { controller.enableTorch(it) },
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                            colors = IconButtonDefaults.iconToggleButtonColors(
+                                contentColor = TextSecondary,
+                                checkedContainerColor = VaultAccentWhite,
+                                checkedContentColor = VaultBackground
+                            )
+                        ) {
+                            Icon(
+                                if (isLit) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
+                                contentDescription = "Flashlight"
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -436,6 +485,7 @@ private fun ScanRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    CardmarketLink(ready.card.id)
                 } else {
                     Text(
                         text = when (scan.result) {

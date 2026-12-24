@@ -126,6 +126,21 @@ data class ApiScanned(
     val printing: ApiPrinting? = null
 )
 
+/** A page on Cardmarket for a card; see findOnCardmarket in apps/api/src/catalog.ts. */
+@Serializable
+data class MarketVersion(
+    val url: String,
+    val setName: String? = null,
+    /** The N of Cardmarket's "V.N", when it sells several versions from this set. */
+    val number: Int? = null,
+    val rarity: String? = null,
+    /** The trend price in euros. */
+    val price: Double? = null
+)
+
+@Serializable
+data class MarketCard(val name: String, val searchUrl: String, val versions: List<MarketVersion>)
+
 @Serializable
 data class ApiCard(
     val id: String,
@@ -238,6 +253,10 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
     /** Works out which card has these lines of text on it. */
     suspend fun identifyCard(game: TcgGame, lines: List<ApiTextLine>): ApiScanned =
         post("catalog/scan", json.encodeToString(ScanRequest(game, lines)))
+
+    /** Where Cardmarket sells this card. */
+    suspend fun findOnCardmarket(cardId: String): MarketCard =
+        get("catalog", "cardmarket") { addQueryParameter("cardId", cardId) }
 
     // --- Account ---
 

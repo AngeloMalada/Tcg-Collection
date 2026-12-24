@@ -43,12 +43,13 @@ class ScanViewModelTest {
     private val db = Room.inMemoryDatabaseBuilder(context, TcgDatabase::class.java).allowMainThreadQueries().build()
     private val server = MockWebServer()
     private lateinit var viewModel: ScanViewModel
+    private lateinit var repository: TcgRepository
 
     @Before
     fun start() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         server.start()
-        val repository = TcgRepository(db.tcgDao(), ApiClient(server.url("/").toString()))
+        repository = TcgRepository(db.tcgDao(), ApiClient(server.url("/").toString()))
         viewModel = ScanViewModel(
             repository,
             reader = { listOf(ApiTextLine("Dark Magician", 1f, 2f, 3f)) },
@@ -105,5 +106,38 @@ class ScanViewModelTest {
         assertEquals(1, viewModel.scans.value.size)
         viewModel.changeQuantity(scan, -1)
         assertTrue(viewModel.scans.value.isEmpty())
+    }
+
+    @Test
+    fun clearingForgetsTheCardsOfOneGameAndTheirPhotos() {
+        server.enqueue(MockResponse().setResponseCode(500))
+        server.enqueue(MockResponse().setResponseCode(500))
+        val photo = viewModel.newPhotoFile().apply { writeText("jpeg") }
+        viewModel.add(TcgGame.YUGIOH, photo.toUri())
+        viewModel.add(TcgGame.MTG, Uri.parse("content://photos/2"))
+        settled()
+        viewModel.discardAll(TcgGame.YUGIOH)
+        assertEquals(listOf(TcgGame.MTG), viewModel.scans.value.map { it.game })
+        assertFalse(photo.exists())
+    }
+
+    @Test
+    fun cardmarketOpensAtOnceUnlessThereAreSeveralVersions() {
+        fun found(vararg versions: String) = MockResponse()
+            .setBody("""{"name":"Dark Magician","searchUrl":"https://search","versions":[${versions.joinToString()}]}""")
+        val rare = """{"url":"https://1","setName":"Set","number":1,"rarity":"Rare","price":0.1}"""
+        val unknown = """{"url":"https://2","setName":null,"number":null,"rarity":null,"price":null}"""
+        val market = CardmarketViewModel(repository)
+        fun find(response: MockResponse): MarketState? {
+            server.enqueue(response)
+            market.find("ygo:SET:1")
+            return market.state.await { it != MarketState.Finding }
+        }
+        assertEquals(MarketState.Open("https://2"), find(found(unknown)))
+        assertEquals(MarketState.Open("https://search"), find(found()))
+        val choose = find(found(rare, unknown)) as MarketState.Choose
+        assertEquals(listOf("Rare", null), choose.card.versions.map { it.rarity })
+        assertEquals(MarketState.Failed, find(MockResponse().setResponseCode(500)))
+        assertTrue(server.takeRequest().path!!.endsWith("/v1/catalog/cardmarket?cardId=ygo%3ASET%3A1"))
     }
 }
