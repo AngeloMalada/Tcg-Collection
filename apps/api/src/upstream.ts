@@ -43,21 +43,25 @@ class UpstreamError extends Error {
   }
 }
 
-/** Posts [body] if there is one. */
-async function getJson(url: string, body?: unknown): Promise<Json> {
+async function request(url: string, accept: string, body?: unknown): Promise<Response> {
+  const form = body instanceof URLSearchParams
   const res = await fetch(url, {
     method: body ? 'POST' : 'GET',
     headers: {
       'User-Agent': 'TcgCollectionTracker/2.0',
-      Accept: 'application/json',
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      Accept: accept,
+      ...(body && !form ? { 'Content-Type': 'application/json' } : {}),
     },
-    body: body ? JSON.stringify(body) : undefined,
+    body: form ? body : body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(30_000),
   })
   if (!res.ok) throw new UpstreamError(res.status, url)
-  return res.json()
+  return res
 }
+
+/** Posts [body] if there is one, as a form if it is one. */
+const getJson = async (url: string, body?: unknown): Promise<Json> =>
+  (await request(url, 'application/json', body)).json()
 
 /** Like getJson, but the upstream's "nothing matched" (400 or 404) is null rather than an error. */
 async function findJson(url: string): Promise<Json | null> {
@@ -315,25 +319,30 @@ export async function fetchYugiohCards(set: { id: string; code: string; name: st
   return (root?.data ?? []).map((c: Json) => parseYugiohSetCard(c, set))
 }
 
-/** Printings of the card called exactly [name], not yet matched to our sets. */
-export async function fetchYugiohPrintings(name: string) {
-  const root = await findJson(`${YGO}/cardinfo.php?name=${encodeURIComponent(name)}`)
-  const c = root?.data?.[0]
-  if (!c) return []
-  return (c.card_sets ?? [])
+/** A printing of a card, not yet matched to our sets. */
+export type YugiohPrinting = ReturnType<typeof parseYugiohCard> & {
+  passcode: string
+  setName: string
+  collectorNumber: string
+  rarity: string
+}
+
+const parseYugiohPrintings = (c: Json): YugiohPrinting[] =>
+  (c.card_sets ?? [])
     .filter((s: Json) => s.set_name && s.set_code)
     .map((s: Json) => ({
       ...parseYugiohCard(c),
       passcode: String(c.id),
       setName: decodeHtmlEntities(s.set_name),
-      collectorNumber: s.set_code as string,
-      rarity: (s.set_rarity ?? 'Common') as string,
-    })) as (ReturnType<typeof parseYugiohCard> & {
-    passcode: string
-    setName: string
-    collectorNumber: string
-    rarity: string
-  })[]
+      collectorNumber: s.set_code,
+      rarity: s.set_rarity ?? 'Common',
+    }))
+
+/** Printings of the card called exactly [name]. */
+export async function fetchYugiohPrintings(name: string) {
+  const root = await findJson(`${YGO}/cardinfo.php?name=${encodeURIComponent(name)}`)
+  const c = root?.data?.[0]
+  return c ? parseYugiohPrintings(c) : []
 }
 
 export async function fetchYugiohNames(): Promise<string[]> {
@@ -348,6 +357,97 @@ export async function fetchYugiohPasscode(code: string): Promise<number | null> 
 export async function searchYugiohNames(query: string): Promise<string[]> {
   const root = await findJson(`${YGO}/cardinfo.php?fname=${encodeURIComponent(query)}&num=40&offset=0`)
   return (root?.data ?? []).map((c: Json) => c.name)
+}
+
+// --- Yu-Gi-Oh! tournament decks ---
+
+/*
+ * These are what YGOPRODeck's own tournament pages use. They are not part of its documented API, so
+ * they may change without notice; meta.ts keeps what was last read.
+ */
+const YGO_SITE = 'https://ygoprodeck.com'
+const TOURNAMENTS = { format: 'TCG', placement: 'All', tier: 'NA' }
+
+/** The archetypes with the most top places in tournaments since the current format began. */
+export async function fetchTopArchetypes() {
+  const url = `${YGO_SITE}/api/tournament/getTopArchetypes.php`
+  const root = await getJson(url, new URLSearchParams({ ...TOURNAMENTS, dateStart: 'Format' }))
+  const archetypes = (Array.isArray(root?.archetypes) ? root.archetypes : [])
+    .filter((a: Json) => a.arch_1 && a.quantity > 0)
+    .map((a: Json) => ({
+      name: decodeHtmlEntities(a.arch_1),
+      decks: Number(a.quantity),
+      imageUrl: a.arch_1_img ? `https://images.ygoprodeck.com/images/cards_small/${a.arch_1_img}.jpg` : null,
+    })) as { name: string; decks: number; imageUrl: string | null }[]
+  if (archetypes.length === 0 || !(root.total > 0)) throw new Error('YGOPRODeck sent no top archetypes')
+  return { since: String(root.dateCutoffStart), total: Number(root.total), archetypes }
+}
+
+/** The tournament decks of an archetype since [since], newest first. Results without a decklist are left out. */
+export async function fetchArchetypeDecks(archetype: string, since: string) {
+  const url = `${YGO_SITE}/api/tournament/getDecks.php`
+  const form = new URLSearchParams({ ...TOURNAMENTS, archetype, dateStart: since, dateEnd: 'now' })
+  const decks = await getJson(url, form)
+  if (!Array.isArray(decks)) throw new Error('YGOPRODeck sent no decks')
+  return decks
+    .filter((d: Json) => DECK_ID.test(d.pretty_url ?? ''))
+    .map((d: Json) => ({
+      id: d.pretty_url as string,
+      name: decodeHtmlEntities(d.deck_name ?? archetype),
+      player: decodeHtmlEntities(d.tournamentPlayerName ?? ''),
+      tournament: decodeHtmlEntities(d.tournamentName ?? ''),
+      placement: String(d.tournamentPlacement ?? ''),
+      players: Number(d.tournamentPlayerCount) || null,
+      /** Such as "4 days ago". */
+      played: String(d.submit_date ?? ''),
+    }))
+}
+
+/** Ends in the number of the deck. */
+export const DECK_ID = /^[a-z0-9-]*-[0-9]+$/
+
+export const deckUrl = (id: string) => `${YGO_SITE}/deck/${id}`
+
+export type DeckSection = 'main' | 'extra' | 'side'
+export type MetaCard = { section: DeckSection; name: string; cardType: string; imageUrl: string | null; quantity: number }
+
+/**
+ * The cards of a deck, and all printings of them. Only its page has the cards, as lists of
+ * passcodes with one for each copy.
+ */
+export async function fetchDeckCards(id: string): Promise<{ cards: MetaCard[]; printings: YugiohPrinting[] }> {
+  const page = await (await request(deckUrl(id), 'text/html')).text()
+  const sections = (['main', 'extra', 'side'] as const).map((section) => {
+    const list = new RegExp(`var ${section}deckjs = '([^']*)'`).exec(page)?.[1]
+    if (list === undefined) throw new Error(`No ${section} deck on the page of ${id}`)
+    const copies = new Map<string, number>()
+    for (const code of (JSON.parse(list || '[]') ?? []) as unknown[]) {
+      const passcode = String(Number(code)) // some have leading zeros
+      copies.set(passcode, (copies.get(passcode) ?? 0) + 1)
+    }
+    return { section, copies }
+  })
+  const passcodes = [...new Set(sections.flatMap((s) => [...s.copies.keys()]))]
+  if (passcodes.length === 0) throw new Error(`The deck ${id} is empty`)
+  const { data } = await getJson(`${YGO}/cardinfo.php?id=${passcodes.join(',')}`)
+  // Every artwork of a card has a passcode of its own.
+  const cards = new Map<string, Json>(
+    data.flatMap((c: Json) => [c, ...(c.card_images ?? [])].map(({ id }: Json) => [String(id), c])),
+  )
+  const unknown = passcodes.filter((code) => !cards.has(code))
+  // Half a decklist would pass for the whole one.
+  if (unknown.length > 0) throw new Error(`Unknown cards in the deck ${id}: ${unknown}`)
+  const inDeck = sections.flatMap(({ section, copies }) => {
+    const merged = new Map<string, MetaCard>()
+    for (const [code, quantity] of copies) {
+      const { name, cardType, imageUrl } = parseYugiohCard(cards.get(code))
+      const same = merged.get(name)
+      if (same) same.quantity += quantity
+      else merged.set(name, { section, name, cardType, imageUrl, quantity })
+    }
+    return [...merged.values()]
+  })
+  return { cards: inDeck, printings: data.flatMap(parseYugiohPrintings) }
 }
 
 // --- Cardmarket ---

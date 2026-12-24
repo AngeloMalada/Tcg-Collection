@@ -7,6 +7,7 @@ import { type AuthEnv, requireUser } from '../auth.js'
 import * as catalog from '../catalog.js'
 import { isUniversesBeyond } from '../categories.js'
 import {
+  anyVersionKey,
   type Change,
   changeSchema,
   collectionChanges,
@@ -20,6 +21,7 @@ import {
 import { db, type Tx } from '../db.js'
 import * as lists from '../lists.js'
 import { cardsById, cardStates, customCards, setNames } from '../lists.js'
+import { findMetaDeck, listFromDeck, withOwned } from '../meta.js'
 import type { CardRow, Game } from '../schema.js'
 import { parseDecklist } from '../names.js'
 import { findPrices } from '../prices.js'
@@ -185,12 +187,47 @@ export const meRoutes = new Hono<AuthEnv>()
     ])
     return c.json({ own, ...others }, 200)
   })
-  .post('/lists', validate('json', listSettings.extend({ id: z.uuid(), people })), async (c) => {
-    const userId = c.get('user').id
-    const { id, people, ...settings } = c.req.valid('json')
-    await mutateItems(userId, async () => [{ kind: 'card_list', key: id, data: { ...settings, createdAt: Date.now() } }])
-    await lists.shareWith(id, userId, people)
-    return c.json({ ok: true }, 201)
+  .post(
+    '/lists',
+    validate(
+      'json',
+      listSettings.extend({
+        id: z.uuid(),
+        people,
+        /** Puts the cards of a tournament deck on the new list, or only those the user does not have. */
+        deck: z.object({ id: z.string().max(300), missingOnly: z.boolean() }).optional(),
+      }),
+    ),
+    async (c) => {
+      const userId = c.get('user').id
+      const { id, people, deck, ...settings } = c.req.valid('json')
+      const from = deck && (await findMetaDeck(deck.id))
+      if (deck && (!from || settings.game !== 'YUGIOH')) return c.json({ error: 'No such deck.' }, 404)
+      const cards =
+        deck && from
+          ? listFromDeck(from.cards, await lists.ownedByName(userId, 'YUGIOH'), deck.missingOnly)
+          : []
+      const now = Date.now()
+      await mutateItems(userId, async () => [
+        { kind: 'card_list', key: id, data: { ...settings, createdAt: now } },
+        ...cards.map(({ name, quantity }): Change => {
+          const entryKey = anyVersionKey(settings.game, name)
+          const data = { listId: id, entryKey, foil: false, cardId: null, cardName: name, quantity, updatedAt: now }
+          return { kind: 'list_card', key: listCardKey(id, false, entryKey), data }
+        }),
+      ])
+      await lists.shareWith(id, userId, people)
+      return c.json({ ok: true }, 201)
+    },
+  )
+  /** A tournament deck, with how many copies of its cards the user has. */
+  .get('/decks/:id', async (c) => {
+    const [deck, owned] = await Promise.all([
+      findMetaDeck(c.req.param('id')),
+      lists.ownedByName(c.get('user').id, 'YUGIOH'),
+    ])
+    if (!deck) return c.json({ error: 'No such deck.' }, 404)
+    return c.json({ ...deck, cards: withOwned(deck.cards, owned).map(({ card: _, ...card }) => card) }, 200)
   })
   .patch('/lists/:id', validate('json', listSettings.omit({ game: true }).partial()), async (c) => {
     const userId = c.get('user').id
@@ -232,7 +269,7 @@ export const meRoutes = new Hono<AuthEnv>()
       const { delta, ...card } = c.req.valid('json')
       await mutateItems(userId, async (tx): Promise<Change[]> => {
         const { game } = await ownList(tx, userId, listId)
-        const entryKey = card.cardId ?? `any:${game}:${card.cardName.toLowerCase()}`
+        const entryKey = card.cardId ?? anyVersionKey(game, card.cardName)
         const key = listCardKey(listId, card.foil, entryKey)
         const existing = (await readItems(userId, 'list_card', { keys: [key], tx })).get(key)
         const quantity = (existing?.quantity ?? 0) + delta

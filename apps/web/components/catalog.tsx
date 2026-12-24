@@ -4,15 +4,17 @@ import Link from 'next/link'
 import { useDeferredValue, useState } from 'react'
 import { CATEGORIES, type GameSlug } from '@/lib/games'
 import { search } from '@tcg-collection/api/search'
-import type { OwnedSet, Precon } from '@/lib/types'
+import type { OwnedSet, Precon, Ranking } from '@/lib/types'
 import { CodeBadge, EmptyMessage, FavoriteButton, SearchBar } from './controls'
 import { Icon } from './icons'
+import { ArchetypeCard, MetaCredit } from './meta'
 import { useGlide } from './motion'
 import { NewPrecon, PreconCard, PreconSheet } from './precons'
 import { useGrowing, useRemembered, useRememberedScroll } from './use-remembered'
 
 const UNIVERSES_BEYOND = 'Universes Beyond'
 const PRECONS = 'Precons'
+const META = 'Meta'
 const ALL = 'All'
 
 const order = (sets: OwnedSet[]) =>
@@ -28,9 +30,16 @@ type Row =
   | { type: 'preconHeading'; name: string; count: number }
   | { type: 'set'; set: OwnedSet }
   | { type: 'precon'; precon: Precon }
+  | { type: 'archetype'; archetype: Ranking['archetypes'][number]; rank: number }
 
-export function Catalog(props: { slug: GameSlug; sets: OwnedSet[]; precons: Precon[] }) {
-  const { slug } = props
+export function Catalog(props: {
+  slug: GameSlug
+  sets: OwnedSet[]
+  precons: Precon[]
+  /** The archetypes that do best in tournaments. */
+  ranking?: Ranking
+}) {
+  const { slug, ranking } = props
   const screen = `catalog:${slug}`
   const [category, setCategory] = useRemembered(`${screen}:category`, CATEGORIES[slug][0]!)
   const [query, setQuery] = useRemembered(`${screen}:query`, '')
@@ -42,6 +51,8 @@ export function Catalog(props: { slug: GameSlug; sets: OwnedSet[]; precons: Prec
   const wanted = useDeferredValue(query)
   const sets = order(search(props.sets, wanted, (s) => [s.name, s.code]))
   const precons = search(props.precons, wanted, (p) => [p.name, p.category, p.setCode])
+  const ranked = (ranking?.archetypes ?? []).map((archetype, i) => ({ archetype, rank: i + 1 }))
+  const archetypes = search(ranked, wanted, (a) => [a.archetype.name]).sort((a, b) => a.rank - b.rank)
   const byCategory = Map.groupBy(sets, (s) => s.category)
   const groups = CATEGORIES[slug].flatMap((name) => {
     const found = byCategory.get(name)
@@ -54,6 +65,7 @@ export function Catalog(props: { slug: GameSlug; sets: OwnedSet[]; precons: Prec
     ...groups.map((g): [string, number] => [g.name, g.sets.length]),
     ...(slug === 'mtg' ? [[UNIVERSES_BEYOND, beyond.sets.length + beyondPrecons.length] as [string, number]] : []),
     [PRECONS, precons.length],
+    ...(ranking ? [[META, archetypes.length] as [string, number]] : []),
     [ALL, sets.length + precons.length],
   ]
 
@@ -70,6 +82,9 @@ export function Catalog(props: { slug: GameSlug; sets: OwnedSet[]; precons: Prec
     rows.push({ type: 'preconHeading', name, count: shownPrecons.length })
     rows.push(...shownPrecons.map((precon) => ({ type: 'precon' as const, precon })))
   }
+  if (category === META) {
+    rows.push(...archetypes.map((a) => ({ type: 'archetype' as const, ...a })))
+  }
   const [visible, end] = useGrowing(rows, screen, `${category}|${wanted}`)
   const open = props.precons.find((p) => p.id === openId)
 
@@ -84,12 +99,15 @@ export function Catalog(props: { slug: GameSlug; sets: OwnedSet[]; precons: Prec
           </button>
         ))}
       </div>
+      {category === META && ranking && <MetaCredit ranking={ranking} />}
       {rows.length === 0 ? (
-        <EmptyMessage title="No matching sets or precons">Try a different search or category.</EmptyMessage>
+        <EmptyMessage title={category === META ? 'No matching decks' : 'No matching sets or precons'}>Try a different search or category.</EmptyMessage>
       ) : (
         <ul ref={glide} className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-3">
           {visible.map((row) =>
-            row.type === 'set' ? (
+            row.type === 'archetype' ? (
+              <ArchetypeCard key={row.archetype.name} {...row} total={ranking!.total} />
+            ) : row.type === 'set' ? (
               <SetCard key={row.set.id} slug={slug} set={row.set} />
             ) : row.type === 'precon' ? (
               <PreconCard key={row.precon.id} precon={row.precon} onOpen={() => setOpenId(row.precon.id)} />

@@ -20,5 +20,10 @@ export type ListType = ListSummary['type']
 export type OthersLists = Pick<Lists, 'following' | 'shared'>
 export type OpenedList = InferResponseType<V1['lists'][':id']['$get'], 200>
 export type ListEntry = OpenedList['entries'][number]
+/** The Yu-Gi-Oh! archetypes that do best in tournaments. */
+export type Ranking = InferResponseType<V1['catalog']['meta']['$get'], 200>
+export type MetaDeckSummary = InferResponseType<V1['catalog']['meta']['decks']['$get'], 200>['decks'][number]
+/** A tournament deck with the user's copies of its cards. */
+export type MetaDeck = InferResponseType<Me['decks'][':id']['$get'], 200>
 export type Printing = InferResponseType<Me['printings']['$get'], 200>['printings'][number]
 export type SharedEntry = InferResponseType<V1['catalog']['shared-list']['$post'], 200>['entries'][number]

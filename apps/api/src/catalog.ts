@@ -247,7 +247,17 @@ export async function findPrintings(game: Game, name: string): Promise<Printing[
 
 /** With the name of the set as printed: several can share the code that is in the card's id. */
 async function yugiohPrintings(name: string): Promise<{ card: CardRow; setName: string }[]> {
-  const printings = await upstream.fetchYugiohPrintings(name)
+  return inOurSets(await upstream.fetchYugiohPrintings(name))
+}
+
+/** Makes printings of Yu-Gi-Oh! cards part of the catalog, so that lists can show them. */
+export async function saveYugiohPrintings(printings: upstream.YugiohPrinting[]): Promise<CardRow[]> {
+  const found = (await inOurSets(printings)).map((p) => p.card)
+  await upsertCards(found)
+  return found
+}
+
+async function inOurSets(printings: upstream.YugiohPrinting[]): Promise<{ card: CardRow; setName: string }[]> {
   if (printings.length === 0) return []
   const prefixOf = (number: string) => number.split('-')[0]!.toUpperCase()
   const candidates = await db

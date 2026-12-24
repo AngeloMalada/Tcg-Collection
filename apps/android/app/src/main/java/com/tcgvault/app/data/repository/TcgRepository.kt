@@ -20,6 +20,7 @@ import com.tcgvault.app.data.local.seed.OfflineSeedCatalog
 import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.CustomPrecon
 import com.tcgvault.app.data.model.FuzzySearch
+import com.tcgvault.app.data.model.ListedCard
 import com.tcgvault.app.data.model.MyCards
 import com.tcgvault.app.data.model.TradeMatcher
 import com.tcgvault.app.data.model.TcgGame
@@ -133,6 +134,9 @@ class TcgRepository(
         dao.observeListedNames(game, CardListType.TRADE)
     ) { owned, want, trade -> MyCards(owned.byName(), want.byName(), trade.byName()) }
 
+    /** The user's copies of each card, of any version, by [TradeMatcher.normalizeName]. */
+    fun observeOwnedByName(game: TcgGame): Flow<Map<String, Int>> = dao.observeOwnedNames(game).map { it.byName() }
+
     private fun List<NameCount>.byName(): Map<String, Int> =
         groupBy { TradeMatcher.normalizeName(it.name) }.mapValues { (_, same) -> same.sumOf { it.quantity } }
 
@@ -143,6 +147,14 @@ class TcgRepository(
 
     /** Creates the list or replaces its settings. */
     suspend fun saveList(list: CardListEntity) = dao.upsertList(list)
+
+    /** Creates a list with any version of these [cards] on it; [printings] are for showing them. */
+    suspend fun createList(list: CardListEntity, cards: List<ListedCard>, printings: List<TcgCardEntity>) {
+        dao.insertCardsIgnore(printings)
+        dao.insertListWithCards(list, cards.map { (name, quantity) ->
+            ListCardEntity(list.id, ListCardEntity.anyVersionKey(list.game, name), foil = false, null, name, quantity)
+        })
+    }
 
     suspend fun deleteList(id: String) = dao.deleteList(id)
 

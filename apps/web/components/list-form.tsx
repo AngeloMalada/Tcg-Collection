@@ -3,26 +3,32 @@
 import { useEffect, useState, useTransition } from 'react'
 import { createList, deleteList, findPeople, type ListSettings, sharedWith, updateList } from '@/lib/actions'
 import { GAMES, type GameSlug } from '@/lib/games'
-import { LIST_TYPES } from '@/lib/lists'
+import { cards, LIST_TYPES } from '@/lib/lists'
 import type { ListSummary, ListType } from '@/lib/types'
 import { actionButton, SearchBar, Spinner } from './controls'
 import { Dialog } from './dialog'
 import { Icon } from './icons'
 import { save } from './use-change'
 
+const MAX_NAME = 60 // the API's limit too
+
 /** Makes a new list, or changes or deletes an existing one. */
 export function ListForm(props: {
   slug: GameSlug
   list?: Pick<ListSummary, 'id' | 'name' | 'type' | 'public'>
+  /** The tournament deck a new list is made from: its cards, and the copies the user lacks. */
+  deck?: { id: string; name: string; cards: number; missing: number }
   onClose: () => void
 }) {
-  const { slug, list, onClose } = props
+  const { slug, list, deck, onClose } = props
   const { game } = GAMES[slug]
   const [settings, setSettings] = useState<ListSettings>(
-    list ? { name: list.name, type: list.type, public: list.public } : { name: '', type: 'WANT', public: false },
+    list ? { name: list.name, type: list.type, public: list.public } : { name: deck?.name.slice(0, MAX_NAME) ?? '', type: 'WANT', public: false },
   )
   /** Undefined until it is known; the list cannot be saved before that. */
   const [people, setPeople] = useState<string[] | null | undefined>(list ? undefined : [])
+  const [missingOnly, setMissingOnly] = useState(false)
+  const count = deck && (missingOnly ? deck.missing : deck.cards)
   const [deleting, setDeleting] = useState(false)
   const [busy, startSaving] = useTransition()
   const [saved, setSaved] = useState(false)
@@ -35,11 +41,14 @@ export function ListForm(props: {
   const submit = () =>
     startSaving(async () => {
       if (!people) return
-      if (await save(id ? updateList(id, settings, people) : createList(game, settings, people))) setSaved(true)
+      const saving = id
+        ? updateList(id, settings, people)
+        : createList(game, settings, people, deck && { id: deck.id, missingOnly })
+      if (await save(saving)) setSaved(true)
     })
 
   return (
-    <Dialog title={list ? 'Edit list' : 'New list'} closed={saved} onClose={onClose}>
+    <Dialog title={list ? 'Edit list' : deck ? 'New list from deck' : 'New list'} closed={saved} onClose={onClose}>
       <form
         className="grid gap-5"
         onSubmit={(e) => {
@@ -54,11 +63,26 @@ export function ListForm(props: {
             value={settings.name}
             onChange={(e) => setSettings({ ...settings, name: e.target.value })}
             placeholder="Cards for my next deck"
-            maxLength={60}
+            maxLength={MAX_NAME}
             required
-            autoFocus={!list}
+            autoFocus={!list && !deck}
           />
         </label>
+        {deck && (
+          <Choice<'all' | 'missing'>
+            label="Which cards?"
+            value={missingOnly ? 'missing' : 'all'}
+            onChange={(value) => setMissingOnly(value === 'missing')}
+            options={[
+              ['all', 'Whole deck', `All ${cards(deck.cards)}, with the extra and side deck`],
+              [
+                'missing',
+                'Only missing cards',
+                deck.missing > 0 ? `The ${cards(deck.missing)} you do not own yet, in any version` : 'You own every card of this deck',
+              ],
+            ]}
+          />
+        )}
         <Choice<ListType>
           label="What is it for?"
           value={settings.type}
@@ -86,8 +110,8 @@ export function ListForm(props: {
           ) : (
             <Spinner label="Loading who you share it with..." />
           ))}
-        <button className={actionButton(true)} disabled={busy || !people || !settings.name.trim()}>
-          {busy ? 'Saving…' : list ? 'Save' : 'Create list'}
+        <button className={actionButton(true)} disabled={busy || !people || !settings.name.trim() || count === 0}>
+          {busy ? 'Saving…' : list ? 'Save' : count ? `Create list with ${cards(count)}` : 'Create list'}
         </button>
         {id &&
           (deleting ? (

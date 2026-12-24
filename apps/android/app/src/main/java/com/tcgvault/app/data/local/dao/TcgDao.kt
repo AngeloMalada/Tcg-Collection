@@ -295,6 +295,15 @@ interface TcgDao {
     @Query("DELETE FROM card_list_cards WHERE listId = :listId AND entryKey = :entryKey AND foil = :foil")
     suspend fun deleteListCard(listId: String, entryKey: String, foil: Boolean)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertListCards(cards: List<ListCardEntity>)
+
+    @Transaction
+    suspend fun insertListWithCards(list: CardListEntity, cards: List<ListCardEntity>) {
+        upsertList(list)
+        upsertListCards(cards)
+    }
+
     /** Adds [delta] copies to a card on a list, creating it from [template] or removing it at zero. */
     @Transaction
     suspend fun adjustListCard(template: ListCardEntity, delta: Int) {

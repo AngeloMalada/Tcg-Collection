@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.tcgvault.app.data.model.CardListType
+import com.tcgvault.app.data.model.cardCount
 import com.tcgvault.app.ui.components.VaultSearchBar
 import com.tcgvault.app.ui.theme.TextMuted
 import com.tcgvault.app.ui.theme.TextPrimary
@@ -64,13 +65,15 @@ fun ListFormSheet(
     onSearchPeople: (String) -> Unit,
     onTogglePerson: (String) -> Unit,
     onSignIn: () -> Unit,
-    onSave: (name: String, type: CardListType, isPublic: Boolean) -> Unit,
+    onSave: (name: String, type: CardListType, isPublic: Boolean, missingOnly: Boolean) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var name by rememberSaveable { mutableStateOf(form.list?.name.orEmpty()) }
+    var name by rememberSaveable { mutableStateOf(form.list?.name ?: form.deck?.deck?.name.orEmpty().take(MAX_NAME_LENGTH)) }
     var type by rememberSaveable { mutableStateOf(form.list?.type ?: CardListType.WANT) }
     var isPublic by rememberSaveable { mutableStateOf(form.list?.isPublic ?: false) }
+    var missingOnly by rememberSaveable { mutableStateOf(false) }
+    val deckCards = form.deck?.let { if (missingOnly) it.missing else it.total }
     var isDeleting by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(isSignedIn) { if (isSignedIn) onLoadPeople() }
 
@@ -89,7 +92,7 @@ fun ListFormSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = if (form.list == null) "New list" else "Edit list",
+                text = if (form.list != null) "Edit list" else if (form.deck != null) "New list from deck" else "New list",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold
             )
@@ -101,6 +104,19 @@ fun ListFormSheet(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth()
             )
+            form.deck?.let { deck ->
+                Choice(
+                    label = "Which cards?",
+                    options = listOf(false to "Whole deck", true to "Only missing cards"),
+                    selected = missingOnly,
+                    explanation = when {
+                        !missingOnly -> "All ${cardCount(deck.total)}, with the extra and side deck"
+                        deck.missing > 0 -> "The ${cardCount(deck.missing)} you do not own yet, in any version"
+                        else -> "You own every card of this deck"
+                    },
+                    onSelect = { missingOnly = it }
+                )
+            }
             Choice(
                 label = "What is it for?",
                 options = CardListType.entries.map { it to it.shortLabel },
@@ -125,8 +141,8 @@ fun ListFormSheet(
                 }
             }
             Button(
-                onClick = { onSave(name, type, isPublic) },
-                enabled = name.isNotBlank() && !form.isSaving,
+                onClick = { onSave(name, type, isPublic, missingOnly) },
+                enabled = name.isNotBlank() && !form.isSaving && deckCards != 0,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 46.dp),
@@ -134,7 +150,12 @@ fun ListFormSheet(
                 colors = ButtonDefaults.buttonColors(containerColor = VaultAccentWhite, contentColor = VaultBackground)
             ) {
                 Text(
-                    text = if (form.isSaving) "Saving…" else if (form.list == null) "Create list" else "Save",
+                    text = when {
+                        form.isSaving -> "Saving…"
+                        form.list != null -> "Save"
+                        deckCards != null && deckCards > 0 -> "Create list with ${cardCount(deckCards)}"
+                        else -> "Create list"
+                    },
                     fontWeight = FontWeight.SemiBold
                 )
             }

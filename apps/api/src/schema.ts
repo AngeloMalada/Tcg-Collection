@@ -181,6 +181,13 @@ export const magicProductIds = pgTable('magic_product_ids', {
   productId: integer('product_id'),
 })
 
+/** What was last read about tournament decks (see meta.ts): the ranking, an archetype's decks, or a decklist. */
+export const metaPages = pgTable('meta_pages', {
+  key: text().primaryKey(),
+  data: jsonb().notNull(),
+  fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull(),
+})
+
 export type SetRow = typeof sets.$inferSelect
 export type CardRow = typeof cards.$inferSelect
 export type PreconRow = typeof precons.$inferSelect
