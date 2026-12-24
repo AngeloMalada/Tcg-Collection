@@ -1,8 +1,8 @@
 'use client'
 
+import { SignOutButton } from '@clerk/nextjs'
 import { useRouter } from 'next/navigation'
 import { type ReactNode, useOptimistic, useTransition } from 'react'
-import { signOut } from '@/lib/actions'
 import { saveSetting } from '@/lib/settings'
 import { useTheme } from './chrome'
 import { Switch } from './controls'
@@ -20,9 +20,9 @@ export function Settings({ username, unique }: { username: string; unique: boole
         <p className="mt-0.5 text-sm text-muted">
           Changes are saved to your account right away. Sign in with it in the Android app to have the same collection there.
         </p>
-        <form action={signOut}>
+        <SignOutButton redirectUrl="/app/login">
           <button className="mt-1 -mb-2 h-10 text-sm font-medium">Sign out</button>
-        </form>
+        </SignOutButton>
       </Section>
       <Section title="Cards">
         <Switch

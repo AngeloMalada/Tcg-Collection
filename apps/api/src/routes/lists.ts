@@ -4,7 +4,7 @@ import { isFollowing, listEntries, openList } from '../lists.js'
 
 /** Lists by id, for whoever has the link: signed in or not. */
 export const listRoutes = new Hono().get('/:id', async (c) => {
-  const user = (await findUser(c))?.user
+  const user = await findUser(c)
   const list = await openList(c.req.param('id').toLowerCase(), user?.id)
   if (list === 'missing') return c.json({ error: 'This list does not exist any more.' }, 404)
   if (list === 'private') return c.json({ error: 'This is a private list.', signedIn: user !== undefined }, 403)

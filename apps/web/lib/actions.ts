@@ -1,9 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { publicApi, read, SESSION_COOKIE, userApi } from './api'
+import { publicApi, read, userApi } from './api'
 import type { Game, GameSlug } from './games'
 import type { TextLine } from './ocr'
 import type { SharedLine } from './shared-list'
@@ -21,48 +20,14 @@ type ApiResponse = Pick<Response, 'ok' | 'status'> & { json(): Promise<unknown> 
 
 /** Sends a change and returns what went wrong, if anything. */
 async function send(request: Promise<ApiResponse>): Promise<Result> {
-  let res: ApiResponse
   try {
-    res = await request
-    if (!res.ok && res.status !== 401) return (await res.json()) as { error: string }
+    const res = await request
+    if (!res.ok) return (await res.json()) as { error: string }
   } catch (err) {
     console.error(err)
     return { error: UNREACHABLE }
   }
-  if (res.status === 401) redirect('/app/login')
   revalidatePath('/', 'layout') // counts appear on several pages
-}
-
-export type AuthState = { error?: string; username?: string }
-
-export async function authenticate(mode: 'login' | 'register', _: AuthState, form: FormData): Promise<AuthState> {
-  const username = String(form.get('username') ?? '')
-  const json = { username, password: String(form.get('password') ?? '') }
-  try {
-    const res = await (mode === 'register' ? publicApi.auth.register : publicApi.auth.login).$post({ json })
-    const body = (await res.json()) as { token: string } | { error: string }
-    if ('error' in body) return { error: body.error, username }
-    ;(await cookies()).set(SESSION_COOKIE, body.token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 400 * 24 * 3600, // the longest browsers allow; the session itself lasts until sign-out
-    })
-  } catch (err) {
-    console.error(err)
-    return { error: UNREACHABLE, username }
-  }
-  // Someone who opened a list and had to sign in first gets back to it.
-  const next = String(form.get('next') ?? '')
-  redirect(/^\/lists\/[\w-]+$/.test(next) ? next : '/app')
-}
-
-export async function signOut() {
-  const api = await userApi()
-  await api.auth.logout.$post().catch(console.error)
-  ;(await cookies()).delete(SESSION_COOKIE)
-  redirect('/app/login')
 }
 
 export async function changeQuantity(cardId: string, delta: number) {

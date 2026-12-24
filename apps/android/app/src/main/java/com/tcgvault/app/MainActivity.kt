@@ -90,8 +90,8 @@ import com.tcgvault.app.ui.components.LocalOpenOnCardmarket
 import com.tcgvault.app.ui.components.TopLeftGameSelector
 import com.tcgvault.app.data.sync.AccountState
 import com.tcgvault.app.ui.screens.AccountSettings
-import com.tcgvault.app.ui.screens.AccountSheet
 import com.tcgvault.app.ui.screens.CollectionScreen
+import com.tcgvault.app.ui.screens.SignInScreen
 import com.tcgvault.app.ui.screens.SignOutAnywayDialog
 import com.tcgvault.app.ui.screens.ListsScreen
 import com.tcgvault.app.ui.screens.AddCardSheet
@@ -644,10 +644,11 @@ private fun TcgVaultRoot(
     }
 
     if (isAccountSheetVisible) {
-        AccountSheet(
+        SignInScreen(
             form = accountForm,
             knownUsername = (account as? AccountState.SignInAgain)?.username,
-            onSubmit = viewModel::submitAccount,
+            onSignedIn = viewModel::joinAccount,
+            onRetry = viewModel::showAccountSheet,
             onDismiss = viewModel::hideAccountSheet
         )
     }

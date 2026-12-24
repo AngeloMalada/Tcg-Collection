@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The session token must not leave the device. -->
+<!-- The session must not leave the device. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="account.xml" />
+        <exclude domain="sharedpref" path="clerk_preferences.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="account.xml" />
+        <exclude domain="sharedpref" path="clerk_preferences.xml" />
     </device-transfer>
 </data-extraction-rules>

@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm'
 import { testClient } from 'hono/testing'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../src/db.js'
 import app, { type AppType } from '../src/index.js'
@@ -113,6 +114,12 @@ const upstream: Record<string, unknown> = {
     data: ['Destiny HERO - Doom Lord', 'Destiny HERO - Doom Overlord', 'Overlord Exchange', 'Destiny Draw', 'Blue-Eyes White Dragon'].map((name) => ({ name })),
   },
 }
+// Clerk's, whose address is in the publishable key of vitest.config.ts.
+const ISSUER = 'https://clerk.test'
+const clerkKeys = await generateKeyPair('RS256')
+upstream['clerk.test/.well-known/jwks.json'] = {
+  keys: [{ ...(await exportJWK(clerkKeys.publicKey)), kid: 'key', alg: 'RS256', use: 'sig' }],
+}
 const fetchMock = vi.fn(async (input: string | URL) => {
   const url = String(input)
   const match = Object.keys(upstream).find((k) => url.includes(k))
@@ -125,16 +132,20 @@ const client = testClient(app as AppType)
 
 beforeAll(() => migrate(db, { migrationsFolder: './migrations' }))
 beforeEach(async () => {
-  await db.execute(sql`truncate users, sessions, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids`)
+  await db.execute(sql`truncate users, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids`)
   fetchMock.mockClear()
 })
 afterAll(() => db.$client.end())
 
-async function register(username = 'yugi') {
-  const res = await client.v1.auth.register.$post({ json: { username, password: 'heart-of-the-cards' } })
-  expect(res.status).toBe(201)
-  const { token } = (await res.json()) as { token: string }
-  return { headers: { Authorization: `Bearer ${token}` } }
+/** A session token as Clerk makes them. */
+const clerkToken = (claims: Record<string, unknown>, { expires = '1m', key = clerkKeys.privateKey, issuer = ISSUER } = {}) =>
+  new SignJWT(claims).setProtectedHeader({ alg: 'RS256', kid: 'key' }).setIssuer(issuer).setIssuedAt().setExpirationTime(expires).sign(key)
+const bearer = (token: string) => ({ headers: { Authorization: `Bearer ${token}` } })
+/** Signs in with Clerk. The account is made on the first request. */
+const signIn = async (username = 'yugi', clerkId = `user_${username}`) => {
+  const as = bearer(await clerkToken({ sub: clerkId, username }))
+  await ok(await client.v1.me.$get({}, as))
+  return as
 }
 /** The body of a response that must have succeeded. */
 async function ok<R extends { ok: boolean; json(): Promise<unknown> }>(res: R) {
@@ -159,32 +170,45 @@ async function sync(as: { headers: Record<string, string> }, json: Sync) {
   return ok(res)
 }
 
-test('accounts: duplicate names, wrong passwords, sign-out', async () => {
-  const yugi = await register('Yugi')
-  const again = await client.v1.auth.register.$post({ json: { username: 'YUGI', password: 'another-password' } })
-  expect(again.status).toBe(409)
-  const short = await client.v1.auth.register.$post({ json: { username: 'kaiba', password: 'short' } })
-  expect(await short.json()).toEqual({ error: 'Passwords need at least 8 characters.' })
+test('an account is made on the first visit and follows its Clerk user through a new name', async () => {
+  const me = async (as: As) => ok(await client.v1.me.$get({}, as))
+  const first = await me(await signIn('Yugi', 'user_1'))
+  expect(first.username).toBe('yugi')
+  expect(await me(await signIn('atem', 'user_1'))).toEqual({ id: first.id, username: 'atem' })
 
-  const login = (password: string) => client.v1.auth.login.$post({ json: { username: 'yugi', password } })
-  expect((await login('nope')).status).toBe(401)
-  expect((await login('heart-of-the-cards')).status).toBe(200)
-
-  await client.v1.auth.logout.$post({}, yugi)
-  expect((await client.v1.me.sync.$post({ json: { since: 0, changes: [] } }, yugi)).status).toBe(401)
-  expect((await client.v1.me.sync.$post({ json: { since: 0, changes: [] } })).status).toBe(401)
+  // Someone else takes a name whose former owner has not been back since giving it up.
+  const kaiba = await me(await signIn('atem', 'user_2'))
+  expect(kaiba.id).not.toBe(first.id)
+  expect(await me(await signIn('pharaoh', 'user_1'))).toEqual({ id: first.id, username: 'pharaoh' })
 })
 
-test('ten wrong passwords lock the account, even for the right one', async () => {
-  await register()
-  const login = (password: string) => client.v1.auth.login.$post({ json: { username: 'yugi', password } })
-  for (let i = 0; i < 10; i++) expect((await login('nope')).status).toBe(401)
-  expect((await login('heart-of-the-cards')).status).toBe(429)
+test('first requests at the same time make one account', async () => {
+  const as = bearer(await clerkToken({ sub: 'user_1', username: 'yugi' }))
+  const all = await Promise.all(Array.from({ length: 5 }, async () => ok(await client.v1.me.$get({}, as))))
+  expect(new Set(all.map((u) => u.id)).size).toBe(1)
+})
+
+test('only valid session tokens of this Clerk application are let in', async () => {
+  const claims = { sub: 'user_1', username: 'yugi' }
+  const status = async (token: string) => (await client.v1.me.$get({}, bearer(token))).status
+  expect(await status(await clerkToken(claims))).toBe(200)
+  expect(await status(await clerkToken(claims, { expires: '-1m' }))).toBe(401)
+  expect(await status(await clerkToken(claims, { issuer: 'https://other.test' }))).toBe(401)
+  expect(await status(await clerkToken(claims, { key: (await generateKeyPair('RS256')).privateKey }))).toBe(401)
+  expect(await status(await clerkToken({ ...claims, sts: 'pending' }))).toBe(401)
+  expect(await status('a-token-from-before-clerk')).toBe(401)
+  expect((await client.v1.me.$get({})).status).toBe(401)
+})
+
+test('old versions of the Android app are told to update', async () => {
+  const res = await client.v1.auth.login.$post({ json: { username: 'yugi', password: 'password' } } as never)
+  expect(res.status).toBe(410)
+  expect(await res.json()).toEqual({ error: expect.stringContaining('Update the app') })
 })
 
 test('sync carries changes and removals between devices, and only to their owner', async () => {
-  const phone = await register()
-  const kaiba = await register('kaiba')
+  const phone = await signIn()
+  const kaiba = await signIn('kaiba')
   const first = await sync(phone, {
     since: 0,
     changes: [
@@ -209,7 +233,7 @@ test('sync carries changes and removals between devices, and only to their owner
 })
 
 test('sync rejects malformed items', async () => {
-  const yugi = await register()
+  const yugi = await signIn()
   const res = await client.v1.me.sync.$post(
     { json: { since: 0, changes: [{ kind: 'collection', key: 'x', data: { quantity: -1 } as never }] } },
     yugi,
@@ -256,7 +280,7 @@ test('a set renamed by the daily refresh is downloaded again', async () => {
 })
 
 test('web edits reach the phone, and simultaneous taps all count', async () => {
-  const yugi = await register()
+  const yugi = await signIn()
   await client.v1.catalog.sets.$get({ query: {} })
   await Promise.all(
     Array.from({ length: 5 }, () => client.v1.me.collection.$post({ json: { cardId: 'mtg:fdn:dog', delta: 1 } }, yugi)),
@@ -274,7 +298,7 @@ test('web edits reach the phone, and simultaneous taps all count', async () => {
 })
 
 test('a precon adds and removes all of its cards', async () => {
-  const yugi = await register()
+  const yugi = await signIn()
   await client.v1.catalog.sets.$get({ query: {} })
   const id = 'precon:mtg:deck:Cats_FDN'
   const own = (delta: 1 | -1) => client.v1.me.precons[':id'].owned.$post({ param: { id }, json: { delta } }, yugi)
@@ -288,7 +312,7 @@ test('a precon adds and removes all of its cards', async () => {
 })
 
 test('lists show printings, any-version entries and cards of custom decks', async () => {
-  const yugi = await register()
+  const yugi = await signIn()
   await client.v1.catalog.sets.$get({ query: {} })
   await client.v1.catalog.sets[':id'].cards.$get({ param: { id: 'ygo:SDBE' } })
   await sync(yugi, {
@@ -321,7 +345,7 @@ test('lists show printings, any-version entries and cards of custom decks', asyn
 })
 
 test('a custom precon can be typed in and added at once', async () => {
-  const yugi = await register()
+  const yugi = await signIn()
   const create = (decklist: string) =>
     client.v1.me.precons.$post(
       { json: { game: 'MTG', name: 'My box', category: '', releaseYear: 2024, decklist, addToCollection: true } },
@@ -337,8 +361,8 @@ test('a custom precon can be typed in and added at once', async () => {
 })
 
 test('users keep any number of lists, which only they can change', async () => {
-  const yugi = await register()
-  const kaiba = await register('kaiba')
+  const yugi = await signIn()
+  const kaiba = await signIn('kaiba')
   const first = await makeList(yugi)
   await makeList(yugi, { name: 'Binder', type: 'TRADE' })
   await makeList(yugi, { name: 'Deck ideas', type: 'OTHER' })
@@ -374,7 +398,7 @@ test('users keep any number of lists, which only they can change', async () => {
 })
 
 test('a public list is open to everyone, a private one only to the people it is shared with', async () => {
-  const [yugi, kaiba, joey] = [await register(), await register('kaiba'), await register('joey')]
+  const [yugi, kaiba, joey] = [await signIn(), await signIn('kaiba'), await signIn('joey')]
   const id = await makeList(yugi)
   await addCard(yugi, id, null, 'Cat')
   const forKaiba = await makeList(yugi, { people: ['kaiba'] })
@@ -403,7 +427,7 @@ test('a public list is open to everyone, a private one only to the people it is 
 })
 
 test("following keeps other people's lists at hand for as long as they may be seen", async () => {
-  const [yugi, kaiba] = [await register(), await register('kaiba')]
+  const [yugi, kaiba] = [await signIn(), await signIn('kaiba')]
   const id = await makeList(yugi, { public: true })
   const param = { id }
   const follow = (as: As) => client.v1.me.following[':id'].$put({ param }, as)
@@ -426,7 +450,7 @@ test("following keeps other people's lists at hand for as long as they may be se
 })
 
 test('a list shows visitors what they own, want and trade of it', async () => {
-  const [yugi, kaiba] = [await register(), await register('kaiba')]
+  const [yugi, kaiba] = [await signIn(), await signIn('kaiba')]
   await client.v1.catalog.sets.$get({ query: {} })
   await client.v1.catalog.sets[':id'].cards.$get({ param: { id: 'mtg:fdn' } })
   const theirs = await makeList(yugi, { type: 'TRADE', public: true })
@@ -443,7 +467,7 @@ test('a list shows visitors what they own, want and trade of it', async () => {
 })
 
 test('old want and trade lists live on, also for phones that still send them', async () => {
-  const yugi = await register()
+  const yugi = await signIn()
   const { rows } = await db.execute<{ id: string }>(sql`select id from users`)
   const old = (entryKey: string, quantity: number, listType = 'WANT') => {
     const cardId = entryKey.startsWith('any:') ? null : entryKey
@@ -503,7 +527,7 @@ test('a shared list can be read without an account', async () => {
 })
 
 test('unique mode counts all printings of a card in a set as one', async () => {
-  const yugi = await register()
+  const yugi = await signIn()
   await client.v1.catalog.sets.$get({ query: {} })
   await client.v1.catalog.sets[':id'].cards.$get({ param: { id: 'mtg:fdn' } })
   await db.execute(sql`update cards set name = 'Cat' where id = 'mtg:fdn:dog'`)
@@ -568,7 +592,7 @@ test('the Cardmarket pages of a card', async () => {
 })
 
 test('collections and lists show what cards cost: that printing, or the cheapest version', async () => {
-  const yugi = await register()
+  const yugi = await signIn()
   await ok(await client.v1.catalog.sets.$get({ query: {} }))
   await refreshMagicPrices()
   const cat = 'mtg:fdn:11111111-1111-1111-1111-111111111111'

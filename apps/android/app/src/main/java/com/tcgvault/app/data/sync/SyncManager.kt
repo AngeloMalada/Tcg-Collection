@@ -12,7 +12,7 @@ import com.tcgvault.app.data.model.CustomPrecon
 import com.tcgvault.app.data.remote.AccountApi
 import com.tcgvault.app.data.remote.ApiException
 import com.tcgvault.app.data.remote.ApiItem
-import com.tcgvault.app.data.remote.ApiSession
+import com.tcgvault.app.data.remote.Session
 import com.tcgvault.app.data.remote.SyncRequest
 import com.tcgvault.app.data.repository.TcgRepository
 import com.tcgvault.app.data.sync.SyncItems.toData
@@ -52,7 +52,8 @@ class SyncManager(
     private val database: TcgDatabase,
     private val repository: TcgRepository,
     private val api: AccountApi,
-    /** Holds only the session token. Excluded from device backups. */
+    private val session: Session,
+    /** Holds only whether this device is signed in. Excluded from device backups. */
     private val prefs: SharedPreferences,
     private val scope: CoroutineScope
 ) {
@@ -67,9 +68,13 @@ class SyncManager(
     private val _status = MutableStateFlow(SyncStatus())
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
 
-    private var token: String?
-        get() = prefs.getString(KEY_TOKEN, null)
-        set(value) = prefs.edit().putString(KEY_TOKEN, value).apply()
+    /** Known without a connection, and before [session] has started. */
+    private var signedIn: Boolean
+        get() = prefs.getBoolean(KEY_SIGNED_IN, false)
+        set(value) = prefs.edit().putBoolean(KEY_SIGNED_IN, value).apply()
+
+    /** Whether someone has signed in, though maybe not joined this device to their account yet. */
+    val hasSession: Boolean get() = session.isActive
 
     init {
         scope.launch { refreshAccount() }
@@ -89,7 +94,7 @@ class SyncManager(
                 "collection_entries", "card_lists", "card_list_cards", "precon_decks", "tcg_sets", "tcg_cards"
             )
                 .debounce(2_000) // wait for a burst of taps to finish
-                .collect { if (token != null && hasLocalChanges()) requestSync() }
+                .collect { if (signedIn && hasLocalChanges()) requestSync() }
         }
     }
 
@@ -97,25 +102,20 @@ class SyncManager(
         requests.trySend(Unit)
     }
 
-    suspend fun signIn(username: String, password: String): Result<Unit> =
-        join { api.login(username.trim(), password) }
-
-    suspend fun register(username: String, password: String): Result<Unit> =
-        join { api.register(username.trim(), password) }
-
-    private suspend fun join(authenticate: suspend () -> ApiSession): Result<Unit> = userResult {
-        val session = authenticate()
+    /** Joins this device to the account of whoever has just signed in. */
+    suspend fun join(): Result<Unit> = userResult {
+        val user = api.me(session.token() ?: throw SyncException("Signing in did not work. Please try again."))
         mutex.withLock {
             val owner = dao.getState()
-            if (owner != null && owner.userId != session.user.id) {
-                runCatching { api.logout(session.token) }
+            if (owner != null && owner.userId != user.id) {
+                session.end()
                 throw SyncException(
-                    "This device still holds ${owner.username}'s collection. Sign in as ${owner.username}, " +
-                        "or remove it from this device first."
+                    "You signed in as ${user.username}, but this device still holds ${owner.username}'s collection. " +
+                        "Sign in as ${owner.username}, or remove it from this device first."
                 )
             }
-            if (owner == null) dao.setState(SyncStateEntity(userId = session.user.id, username = session.user.username, rev = 0))
-            token = session.token
+            dao.setState(owner?.copy(username = user.username) ?: SyncStateEntity(userId = user.id, username = user.username, rev = 0))
+            signedIn = true
         }
         refreshAccount()
         requestSync()
@@ -126,13 +126,12 @@ class SyncManager(
      * removing anything if the upload fails, unless [discardUnsaved] is set.
      */
     suspend fun signOut(discardUnsaved: Boolean = false): Result<Unit> = userResult {
-        val current = token
         if (!discardUnsaved) {
             syncNow().getOrThrow()
-            if (token == null) throw SyncException("Your session has ended, so the latest changes could not be saved.")
+            if (!signedIn) throw SyncException("Your session has ended, so the latest changes could not be saved.")
         }
         mutex.withLock {
-            token = null
+            signedIn = false
             database.withTransaction {
                 for (deck in dao.getCustomPrecons()) {
                     dao.deleteCustomPrecon(deck.id, CustomPrecon.setIdFor(deck.game, deck.id))
@@ -147,7 +146,7 @@ class SyncManager(
                 dao.clearState()
             }
         }
-        if (current != null) runCatching { api.logout(current) }
+        session.end()
         _status.value = SyncStatus()
         refreshAccount()
     }
@@ -159,20 +158,27 @@ class SyncManager(
 
     /** Makes a request that also works signed out. */
     suspend fun <T> withToken(request: suspend (token: String?) -> T): Result<T> {
-        val current = token
-        val result = userResult { request(current) }
-        if (current != null && current == token && (result.exceptionOrNull() as? ApiException)?.status == 401) {
-            token = null
-            refreshAccount()
-        }
+        val result = userResult { request(currentToken()) }
+        if (signedIn && (result.exceptionOrNull() as? ApiException)?.status == 401) endSession()
         return result
+    }
+
+    private suspend fun currentToken(): String? {
+        if (!signedIn) return null
+        return session.token() ?: null.also { endSession() }
+    }
+
+    /** The collection stays on this device; the user has to sign in again to keep syncing it. */
+    private suspend fun endSession() {
+        signedIn = false
+        refreshAccount()
     }
 
     /** Runs one full sync; does nothing when signed out. */
     suspend fun syncNow(): Result<Unit> {
-        if (token == null) return Result.success(Unit)
+        if (!signedIn) return Result.success(Unit)
         _status.value = _status.value.copy(isSyncing = true)
-        val result = userResult { mutex.withLock { token?.let { exchange(it) } } }
+        val result = userResult { mutex.withLock { if (signedIn) exchange() } }
         _status.value = result.fold(
             onSuccess = { SyncStatus(lastSyncedAt = System.currentTimeMillis()) },
             onFailure = { _status.value.copy(isSyncing = false, error = it.message) }
@@ -183,15 +189,15 @@ class SyncManager(
         return result.map { }
     }
 
-    private suspend fun exchange(token: String) {
+    private suspend fun exchange() {
         val joinedRev = dao.getState()?.rev ?: return
         applyWaitingItems()
         // On joining an account, look at what it already has before uploading anything.
-        if (joinedRev == 0) takeSnapshot(token)
+        if (joinedRev == 0) takeSnapshot()
         var changes = localChanges()
         do {
             val batch = changes.entries.take(BATCH_SIZE).associate { it.key to it.value }
-            exchangeOnce(token, batch)
+            exchangeOnce(batch)
             changes = changes - batch.keys
         } while (changes.isNotEmpty())
     }
@@ -200,9 +206,9 @@ class SyncManager(
      * Fetches all the account has. Usually this device is new to it; after an update that
      * understands more of the account, it also knows what it had synced before.
      */
-    private suspend fun takeSnapshot(token: String) {
+    private suspend fun takeSnapshot() {
         val state = dao.getState() ?: return
-        val response = callSync(token, SyncRequest(0, emptyList()))
+        val response = callSync(SyncRequest(0, emptyList()))
         database.withTransaction {
             val edited = localChanges()
             val synced = syncedItems()
@@ -227,18 +233,18 @@ class SyncManager(
         }
     }
 
-    private suspend fun callSync(token: String, request: SyncRequest) = try {
-        api.sync(token, request)
+    private suspend fun callSync(request: SyncRequest) = try {
+        api.sync(currentToken() ?: throw SyncException("Your session has ended. Please sign in again."), request)
     } catch (e: ApiException) {
-        if (e.status == 401) this.token = null
+        if (e.status == 401) endSession()
         throw e
     }
 
-    private suspend fun exchangeOnce(token: String, changes: Map<SyncKey, String?>) {
+    private suspend fun exchangeOnce(changes: Map<SyncKey, String?>) {
         val state = dao.getState() ?: return
         val before = readLocal()
         val response =
-            callSync(token, SyncRequest(state.rev, changes.map { (key, data) -> SyncItems.toApi(key, data) }))
+            callSync(SyncRequest(state.rev, changes.map { (key, data) -> SyncItems.toApi(key, data) }))
         database.withTransaction {
             for ((key, data) in changes) remember(key, data, applied = true)
             val now = readLocal()
@@ -363,7 +369,7 @@ class SyncManager(
         val owner = dao.getState()
         _account.value = when {
             owner == null -> AccountState.SignedOut
-            token == null -> AccountState.SignInAgain(owner.username)
+            !signedIn -> AccountState.SignInAgain(owner.username)
             else -> AccountState.SignedIn(owner.username)
         }
     }
@@ -383,7 +389,7 @@ class SyncManager(
     }
 
     private companion object {
-        const val KEY_TOKEN = "token"
+        const val KEY_SIGNED_IN = "signed_in"
         const val BATCH_SIZE = 2_000
     }
 }

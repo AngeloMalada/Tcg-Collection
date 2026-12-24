@@ -256,7 +256,7 @@ fun SetDetailScreen(
                                 onAdjust = { delta -> onAdjustQuantity(item.card.id, delta) },
                                 onInspect = { detailCardId = item.card.id },
                                 onToggleFavorite = { onToggleCardFavorite(item.card.id) },
-                                modifier = Modifier.animateItemPlacement()
+                                modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                             )
                         }
                     }

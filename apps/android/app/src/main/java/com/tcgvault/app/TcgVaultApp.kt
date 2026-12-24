@@ -7,6 +7,7 @@ import coil.ImageLoaderFactory
 import com.tcgvault.app.data.local.TcgDatabase
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.ApiClient
+import com.tcgvault.app.data.remote.ClerkSession
 import com.tcgvault.app.data.repository.TcgRepository
 import com.tcgvault.app.data.sync.SyncManager
 import kotlinx.coroutines.CoroutineScope
@@ -23,9 +24,15 @@ class TcgVaultApp : Application(), ImageLoaderFactory {
             database = database,
             repository = repository,
             api = api,
+            session = ClerkSession,
             prefs = getSharedPreferences("account", Context.MODE_PRIVATE),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         )
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        ClerkSession.initialize(this)
     }
 
     private val prefs by lazy { getSharedPreferences("tcg_vault_prefs", Context.MODE_PRIVATE) }

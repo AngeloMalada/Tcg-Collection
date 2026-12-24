@@ -302,7 +302,7 @@ private fun <T> ListBody(
                 }
             }
         }
-        items(visible, key = keyOf) { row(it, Modifier.animateItemPlacement()) }
+        items(visible, key = keyOf) { row(it, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) }
     }
 }
 
