@@ -254,9 +254,9 @@ private fun TcgVaultRoot(
 
     val market by cardmarketViewModel.state.collectAsState()
 
-    val scans by scanViewModel.scans.collectAsState()
+    val scan by scanViewModel.scan.collectAsState()
     val fixScan by scanViewModel.fix.collectAsState()
-    val scanMessage by scanViewModel.message.collectAsState()
+    val cardToOpen by scanViewModel.cardToOpen.collectAsState()
 
     val account by viewModel.account.collectAsState()
     val syncStatus by viewModel.syncStatus.collectAsState()
@@ -282,10 +282,10 @@ private fun TcgVaultRoot(
         }
     }
 
-    LaunchedEffect(scanMessage) {
-        scanMessage?.let { msg ->
-            snackbarHostState.showSnackbar(msg)
-            scanViewModel.dismissMessage()
+    LaunchedEffect(cardToOpen) {
+        cardToOpen?.let { id ->
+            cardmarketViewModel.find(id)
+            scanViewModel.cardOpened()
         }
     }
 
@@ -465,15 +465,12 @@ private fun TcgVaultRoot(
                 composable(TopLevelTab.SCAN.route) {
                     ScanScreen(
                         game = selectedGame,
-                        scans = scans.filter { it.game == selectedGame },
+                        scan = scan?.takeIf { it.game == selectedGame },
                         newPhotoFile = scanViewModel::newPhotoFile,
-                        onPhoto = { scanViewModel.add(selectedGame, it) },
+                        onPhoto = { scanViewModel.read(selectedGame, it) },
                         onRetry = scanViewModel::retry,
                         onDiscard = scanViewModel::discard,
-                        onDiscardAll = { scanViewModel.discardAll(selectedGame) },
-                        onChangeQuantity = scanViewModel::changeQuantity,
                         onFix = scanViewModel::openFix,
-                        onAddAll = { scanViewModel.addToCollection(selectedGame) },
                         bottomContentPadding = floatingBarClearance
                     )
                 }

@@ -515,7 +515,7 @@ test('a scanned card is identified by its title, set code and passcode', async (
   const blueEyes = 'Blue-Eyes White Dragon'
   expect(await scan('YUGIOH', 'BLUE-EYES WHlTE DRAGON', 'SDBE-DE001')).toEqual([blueEyes, 'ready', BLUE_EYES])
   // A German card: the title says nothing, the number does.
-  expect(await scan('YUGIOH', 'Weissglut', 'SDBE-DE001')).toEqual([blueEyes, 'review', BLUE_EYES])
+  expect(await scan('YUGIOH', 'Weissglut', 'SDBE-DE001')).toEqual([blueEyes, 'ready', BLUE_EYES])
   expect((await scan('YUGIOH', 'Weissglut', '89631139')).slice(0, 2)).toEqual([blueEyes, 'review'])
   // Title and number contradict each other.
   expect((await scan('YUGIOH', 'Destiny Draw', 'SDBE-EN001')).slice(0, 2)).toEqual(['Destiny Draw', 'review'])

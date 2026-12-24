@@ -6,6 +6,6 @@ export const metadata: Metadata = { title: 'Scan' }
 
 export default async function ScanPage({ params }: PageProps<'/[game]/scan'>) {
   const { slug } = await gameFrom(params)
-  await userApi() // scanned cards go to someone's collection
+  await userApi()
   return <Scanner key={slug} slug={slug} />
 }

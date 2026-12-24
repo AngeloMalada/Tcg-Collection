@@ -6,10 +6,12 @@ import androidx.core.net.toUri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.tcgvault.app.data.local.TcgDatabase
+import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.ApiClient
 import com.tcgvault.app.data.remote.ApiTextLine
 import com.tcgvault.app.data.remote.ScanStatus
+import com.tcgvault.app.data.repository.CardPrintingOption
 import com.tcgvault.app.data.repository.TcgRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -65,60 +67,58 @@ class ScanViewModelTest {
     }
 
     private fun <T> Flow<T>.await(until: (T) -> Boolean): T = runBlocking { withTimeout(10_000) { first(until) } }
-    private fun settled() = viewModel.scans.await { all -> all.none { it.result == ScanResult.Reading } }
+
+    private fun answer(status: String, printing: String) = server.enqueue(
+        MockResponse().setBody("""{"name":"Dark Magician","status":"$status","note":null,"printing":$printing}""")
+    )
 
     @Test
-    fun aCertainCardIsAddedWithItsQuantityAndUnknownSet() {
-        server.enqueue(MockResponse().setBody("""{"name":"Dark Magician","status":"ready","note":null,"printing":{"card":{
-            "id":"ygo:NEW:1","setId":"ygo:NEW","game":"YUGIOH","name":"Dark Magician","collectorNumber":"NEW-EN001",
-            "rarity":"Common","cardType":"Monster","manaOrStats":"","description":"","imageUrl":null},
-            "setName":"Brand New","setCode":"NEW","releaseDate":"2026-12-01"}}"""))
+    fun aCertainCardOpensByItselfAndNothingIsKept() {
+        answer("ready", """{"card":{"id":"ygo:NEW:1","setId":"ygo:NEW","game":"YUGIOH","name":"Dark Magician",
+            "collectorNumber":"NEW-EN001","rarity":"Common","cardType":"Monster","manaOrStats":"","description":"",
+            "imageUrl":null},"setName":"Brand New","setCode":"NEW","releaseDate":"2026-12-01"}""")
         val photo = viewModel.newPhotoFile().apply { writeText("jpeg") }
-        viewModel.add(TcgGame.YUGIOH, photo.toUri())
-        val scan = settled().single()
+        viewModel.read(TcgGame.YUGIOH, photo.toUri())
+        assertEquals("ygo:NEW:1", viewModel.cardToOpen.await { it != null })
         val request = server.takeRequest().body.readUtf8()
         assertTrue(request, request.contains("\"game\":\"YUGIOH\"") && request.contains("\"text\":\"Dark Magician\""))
-
-        viewModel.changeQuantity(scan, 2)
-        viewModel.addToCollection(TcgGame.MTG) // the other game's cards wait
-        assertEquals(3, viewModel.scans.value.single().quantity)
-        viewModel.addToCollection(TcgGame.YUGIOH)
-        viewModel.addToCollection(TcgGame.YUGIOH)
-        assertEquals("Added 3 cards to your collection.", viewModel.message.await { it != null })
-        val owned = db.tcgDao().observeOwnedCards(TcgGame.YUGIOH, "").await { it.isNotEmpty() }.single()
-        assertEquals(listOf("Dark Magician", "Brand New", 3), listOf(owned.card.name, owned.setName, owned.ownedQuantity))
-        assertTrue(viewModel.scans.value.isEmpty())
+        assertEquals(null, viewModel.scan.value)
         assertFalse(photo.exists())
     }
 
     @Test
-    fun aDoubtfulCardIsNotAddedAndAFailedOneCanBeTriedAgain() {
+    fun aFailedScanCanBeTriedAgainAndADoubtfulOneAsksForTheVersion() {
         server.enqueue(MockResponse().setResponseCode(500))
-        viewModel.add(TcgGame.YUGIOH, Uri.parse("content://photos/1"))
-        val failed = settled().single()
-        assertTrue(failed.result is ScanResult.Failed)
+        viewModel.read(TcgGame.YUGIOH, Uri.parse("content://photos/1"))
+        viewModel.scan.await { it?.result is ScanResult.Failed }
 
-        server.enqueue(MockResponse().setBody("""{"name":"Dark Magician","status":"version","note":null,"printing":null}"""))
-        viewModel.retry(failed)
-        val scan = settled().single()
-        assertEquals(ScanStatus.VERSION, scan.found?.status)
-        viewModel.addToCollection(TcgGame.YUGIOH)
-        assertEquals(1, viewModel.scans.value.size)
-        viewModel.changeQuantity(scan, -1)
-        assertTrue(viewModel.scans.value.isEmpty())
+        answer("version", "null")
+        viewModel.retry()
+        assertEquals("Dark Magician", viewModel.fix.await { it != null }?.name)
+        assertEquals(ScanStatus.VERSION, viewModel.scan.value?.found?.status)
+        assertEquals(null, viewModel.cardToOpen.value)
+
+        val card = TcgCardEntity(
+            id = "ygo:NEW:2", setId = "ygo:NEW", game = TcgGame.YUGIOH, name = "Dark Magician",
+            collectorNumber = "NEW-EN002", rarity = "", cardType = "", manaOrStats = "", description = "", imageUrl = null
+        )
+        viewModel.pickPrinting(CardPrintingOption(card, "Brand New", "NEW", ownedQuantity = 0))
+        assertEquals("ygo:NEW:2", viewModel.cardToOpen.value)
+        assertEquals(null, viewModel.fix.value)
+        assertEquals(null, viewModel.scan.value)
     }
 
     @Test
-    fun clearingForgetsTheCardsOfOneGameAndTheirPhotos() {
+    fun aNewPhotoTakesThePlaceOfTheLast() {
         server.enqueue(MockResponse().setResponseCode(500))
         server.enqueue(MockResponse().setResponseCode(500))
         val photo = viewModel.newPhotoFile().apply { writeText("jpeg") }
-        viewModel.add(TcgGame.YUGIOH, photo.toUri())
-        viewModel.add(TcgGame.MTG, Uri.parse("content://photos/2"))
-        settled()
-        viewModel.discardAll(TcgGame.YUGIOH)
-        assertEquals(listOf(TcgGame.MTG), viewModel.scans.value.map { it.game })
+        viewModel.read(TcgGame.YUGIOH, photo.toUri())
+        viewModel.read(TcgGame.MTG, Uri.parse("content://photos/2"))
         assertFalse(photo.exists())
+        assertEquals(TcgGame.MTG, viewModel.scan.await { it?.result is ScanResult.Failed }?.game)
+        viewModel.discard()
+        assertEquals(null, viewModel.scan.value)
     }
 
     @Test

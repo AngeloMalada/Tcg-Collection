@@ -218,28 +218,6 @@ class TcgRepository(
     /** Where Cardmarket sells this card. Needs a connection. */
     suspend fun findOnCardmarket(cardId: String): MarketCard = api.findOnCardmarket(cardId)
 
-    /** Adds copies of a printing that may not be in the local catalog yet. */
-    suspend fun addToCollection(printing: CardPrintingOption, quantity: Int) {
-        val card = printing.card
-        // The collection only shows cards whose set is known.
-        dao.insertSetsIgnore(
-            listOf(
-                TcgSetEntity(
-                    id = card.setId,
-                    game = card.game,
-                    code = printing.setCode,
-                    name = printing.setName,
-                    releaseDate = printing.releaseDate,
-                    cardCount = 1,
-                    setType = "",
-                    cardsLoaded = false
-                )
-            )
-        )
-        saveCard(card)
-        dao.adjustCardQuantity(card.id, quantity)
-    }
-
     private fun ApiPrinting.toOption() =
         CardPrintingOption(card.toEntity(), setName, setCode, ownedQuantity = 0, releaseDate)
 

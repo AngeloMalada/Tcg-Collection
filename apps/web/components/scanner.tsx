@@ -1,162 +1,149 @@
 'use client'
 
-import { useEffect, useRef, useState, useTransition } from 'react'
-import { changeQuantity } from '@/lib/actions'
+import { useEffect, useRef, useState } from 'react'
 import { GAMES, type GameSlug } from '@/lib/games'
-import { cards } from '@/lib/lists'
 import { prepareReader } from '@/lib/ocr'
-import { addScan, changeScan, type FoundScan, isFound, removeScan, retryScan, type Scan, useScans } from '@/lib/scans'
-import type { Printing } from '@/lib/types'
+import { identify, type ScanResult } from '@/lib/scans'
+import type { Identified, Printing } from '@/lib/types'
 import { NameSearch, PrintingOption, usePrintings } from './add-card'
-import { CardRow, rowGrid } from './card-row'
-import { Rarity } from './card-sheet'
-import { CardmarketLink } from './cardmarket-link'
-import { actionButton, EmptyMessage, GameBadge, Spinner, Stepper } from './controls'
+import { CardRow } from './card-row'
+import { cardmarketPath } from './cardmarket-link'
+import { actionButton, EmptyMessage, Spinner } from './controls'
 import { Dialog } from './dialog'
 import { Icon } from './icons'
 import { toast } from './toast'
-import { save } from './use-change'
 
-/** Photographs cards, works out which ones they are, and puts them in the collection once the user agrees. */
+/** A photographed card on its way to Cardmarket. */
+type Scan = {
+  photo: Blob
+  /** The photo, for showing it. */
+  url: string
+} & ({ status: 'reading' } | ScanResult)
+
+/** Photographs a card, works out which one it is, and opens it on Cardmarket to see its price. */
 export function Scanner({ slug }: { slug: GameSlug }) {
-  const scans = useScans(slug)
-  const [openId, setOpenId] = useState<number>()
-  const [adding, startAdding] = useTransition()
-  const open = scans.find((s) => s.id === openId)
-  const ready = scans.filter(isFound).filter((s) => s.status === 'ready' && s.printing)
-  const copies = ready.reduce((sum, s) => sum + s.quantity, 0)
+  // One at a time: a new photo takes the place of the last one, and nothing is kept.
+  const [scan, setScan] = useState<Scan>()
+  const [isFixing, setFixing] = useState(false)
+  const latest = useRef<Blob>(undefined)
 
   useEffect(() => {
     prepareReader().catch(console.error) // the first photo tries again, and says so if it fails
+    // The browser may bring this page back as it was left.
+    const forget = () => setScan(undefined)
+    window.addEventListener('pagehide', forget)
+    return () => {
+      window.removeEventListener('pagehide', forget)
+      latest.current = undefined
+    }
   }, [])
+  const url = scan?.url
+  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url])
 
-  const addAll = () =>
-    startAdding(async () => {
-      let added = 0
-      // One by one, and gone from the screen once saved, so nothing is added twice after a problem.
-      for (const scan of ready) {
-        if (!(await save(changeQuantity(scan.printing!.card.id, scan.quantity)))) break
-        added += scan.quantity
-        removeScan(slug, scan.id)
-      }
-      if (added === copies) toast(`Added ${cards(added)} to your collection.`)
-    })
+  const open = (cardId: string) => window.location.assign(cardmarketPath(cardId))
+
+  const read = async (photo: Blob, url: string) => {
+    latest.current = photo
+    setFixing(false)
+    setScan({ photo, url, status: 'reading' })
+    const result = await identify(GAMES[slug].game, photo)
+    if (latest.current !== photo) return // discarded, or another photo was taken
+    setScan({ photo, url, ...result })
+    if (result.status === 'failed') return
+    if (result.status === 'ready' && result.printing) open(result.printing.card.id)
+    else setFixing(true)
+  }
+  const discard = () => {
+    latest.current = undefined
+    setScan(undefined)
+  }
 
   return (
     <>
-      <h1 className="sr-only">Scan cards</h1>
-      <Camera onPhoto={(photo) => addScan(slug, photo)} />
-      {scans.length === 0 ? (
-        <EmptyMessage title="No scanned cards yet">
-          Fill the frame with one {GAMES[slug].name} card and take a photo. Its name, set and number are read from it.
-        </EmptyMessage>
+      <h1 className="sr-only">Scan a card</h1>
+      <Camera onPhoto={(photo) => read(photo, URL.createObjectURL(photo))} />
+      {scan ? (
+        <ul className="mx-auto mt-2.5 max-w-sm">
+          <ScanRow
+            slug={slug}
+            scan={scan}
+            onFix={() => setFixing(true)}
+            onRetry={() => read(scan.photo, URL.createObjectURL(scan.photo))}
+            onDiscard={discard}
+          />
+        </ul>
       ) : (
-        <>
-          <div className="mt-4 flex items-center justify-between">
-            <h2 className="text-sm text-dim">Not in your collection yet</h2>
-            <button
-              type="button"
-              className="px-1 py-1.5 text-sm text-dim"
-              disabled={adding}
-              onClick={() => scans.forEach((scan) => removeScan(slug, scan.id))}
-            >
-              Clear all
-            </button>
-          </div>
-          <ul className={rowGrid}>
-            {scans.map((scan) => (
-              <ScanRow key={scan.id} slug={slug} scan={scan} busy={adding} onOpen={() => setOpenId(scan.id)} />
-            ))}
-          </ul>
-        </>
+        <EmptyMessage title="Scan a card to check its price">
+          Fill the frame with one {GAMES[slug].name} card and take a photo. Its page on Cardmarket opens by itself. If
+          there are several versions, you are asked which one it is.
+        </EmptyMessage>
       )}
-      {copies > 0 && (
-        <div className="sticky bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-10 mt-4 flex justify-center">
-          <button
-            type="button"
-            className="h-12 rounded-full bg-ink px-6 font-semibold text-bg shadow-2xl disabled:opacity-60"
-            disabled={adding}
-            onClick={addAll}
-          >
-            {adding ? 'Adding…' : `Add ${cards(copies)} to collection`}
-          </button>
-        </div>
+      {isFixing && scan && scan.status !== 'reading' && scan.status !== 'failed' && (
+        <FixScan
+          slug={slug}
+          scan={scan}
+          onPick={(name, printing) => {
+            setFixing(false)
+            setScan({ photo: scan.photo, url: scan.url, name, status: 'ready', note: null, printing })
+            open(printing.card.id)
+          }}
+          onClose={() => setFixing(false)}
+        />
       )}
-      {open && isFound(open) && <FixScan slug={slug} scan={open} onClose={() => setOpenId(undefined)} />}
     </>
   )
 }
 
-function ScanRow(props: { slug: GameSlug; scan: Scan; busy: boolean; onOpen: () => void }) {
-  const { slug, scan, busy, onOpen } = props
-  const remove = () => removeScan(slug, scan.id)
-  const found = isFound(scan) ? scan : undefined
+function ScanRow(props: { slug: GameSlug; scan: Scan; onFix: () => void; onRetry: () => void; onDiscard: () => void }) {
+  const { slug, scan } = props
+  const found = scan.status === 'reading' || scan.status === 'failed' ? undefined : scan
   const settled = found?.status === 'ready' ? found.printing : null
-  const name =
-    found ? found.name || 'Unknown card' : scan.status === 'failed' ? 'Scan failed' : 'Reading card…'
+  const name = found ? found.name || 'Unknown card' : scan.status === 'failed' ? 'Scan failed' : 'Reading card…'
   return (
     <CardRow
       game={GAMES[slug].game}
       name={name}
       imageUrl={settled?.card.imageUrl ?? scan.url}
       accent={found && !settled ? 'var(--gold)' : undefined}
-      onOpen={found && !busy ? onOpen : undefined}
+      onOpen={found ? props.onFix : undefined}
       details={
-        settled ? (
-          <>
-            <p className="flex gap-1.5 truncate">
-              <span className="mono truncate">#{settled.card.collectorNumber}</span>
-              <Rarity card={settled.card} />
-            </p>
-            <CardmarketLink cardId={settled.card.id} className="relative z-1 py-1 text-xs" />
-          </>
-        ) : (
-          <p className="text-xs text-muted">
-            {scan.status === 'failed'
-              ? scan.error
+        <p className="text-xs text-muted">
+          {scan.status === 'failed'
+            ? scan.error
+            : settled
+              ? 'Opening Cardmarket…'
               : found
                 ? (found.note ?? 'Pick the version you have.')
                 : 'Name, set and number'}
-          </p>
-        )
+        </p>
       }
     >
-      {settled ? (
-        <Stepper
-          value={scan.quantity}
-          of={`Copies of ${name}`}
-          onStep={(delta) =>
-            busy
-              ? undefined
-              : scan.quantity + delta < 1
-                ? remove()
-                : changeScan(slug, scan.id, { quantity: Math.min(99, scan.quantity + delta) })
-          }
-        />
-      ) : (
-        <>
-          {scan.status === 'reading' && <Spinner />}
-          {scan.status === 'failed' && (
-            <button type="button" className="pill" onClick={() => retryScan(slug, scan)}>
-              Try again
-            </button>
-          )}
-          {found && (
-            <button type="button" className="pill" onClick={onOpen}>
-              {found.status === 'version' ? 'Pick version' : 'Check'}
-            </button>
-          )}
-          <button type="button" className="-mr-1 p-1.5 text-dim" aria-label={`Discard ${name}`} onClick={remove}>
-            <Icon name="close" className="size-4" />
-          </button>
-        </>
+      {(scan.status === 'reading' || settled) && <Spinner />}
+      {scan.status === 'failed' && (
+        <button type="button" className="pill" onClick={props.onRetry}>
+          Try again
+        </button>
       )}
+      {found && !settled && (
+        <button type="button" className="pill" onClick={props.onFix}>
+          {found.status === 'version' ? 'Pick version' : 'Check'}
+        </button>
+      )}
+      <button type="button" className="-mr-1 p-1.5 text-dim" aria-label="Discard scan" onClick={props.onDiscard}>
+        <Icon name="close" className="size-4" />
+      </button>
     </CardRow>
   )
 }
 
 /** Corrects what a photo was taken for: another card, or another printing of it. */
-function FixScan({ slug, scan, onClose }: { slug: GameSlug; scan: FoundScan; onClose: () => void }) {
+function FixScan(props: {
+  slug: GameSlug
+  scan: Identified & { url: string }
+  onPick: (name: string, printing: ScannedPrinting) => void
+  onClose: () => void
+}) {
+  const { slug, scan, onClose } = props
   const [name, setName] = useState(scan.name)
   const [searching, setSearching] = useState(!scan.name)
   const photo = <img src={scan.url} alt="Your photo" className="max-h-40 rounded-md border border-border" />
@@ -192,10 +179,7 @@ function FixScan({ slug, scan, onClose }: { slug: GameSlug; scan: FoundScan; onC
         slug={slug}
         name={name}
         suggested={name === scan.name ? scan.printing : null}
-        onPick={(printing) => {
-          changeScan(slug, scan.id, { name, status: 'ready', note: null, printing })
-          onClose()
-        }}
+        onPick={(printing) => props.onPick(name, printing)}
       />
     </Dialog>
   )
@@ -218,7 +202,7 @@ function PickPrinting(props: {
   const ownedSuggestion = printings?.find((p) => p.card.id === suggested?.card.id)?.owned ?? 0
   return (
     <>
-      <div role="radiogroup" aria-label="Version" className="grid max-h-[40dvh] gap-1.5 overflow-y-auto">
+      <div role="radiogroup" aria-label="Version" className="grid max-h-[40dvh] grid-cols-1 gap-1.5 overflow-y-auto">
         {[...(suggested ? [{ ...suggested, owned: ownedSuggestion }] : []), ...others].map((printing) => (
           <PrintingOption
             key={printing.card.id}
@@ -243,7 +227,7 @@ function PickPrinting(props: {
           disabled={!chosen}
           onClick={() => chosen && props.onPick(chosen)}
         >
-          Use this version
+          Open on Cardmarket
         </button>
       </div>
     </>
@@ -252,7 +236,7 @@ function PickPrinting(props: {
 
 type CameraState = 'starting' | 'on' | 'denied' | 'missing'
 
-/** The camera with a frame to hold a card in, or photos from the device. */
+/** The camera with a frame to hold a card in, or a photo from the device. */
 function Camera({ onPhoto }: { onPhoto: (photo: Blob) => void }) {
   const video = useRef<HTMLVideoElement>(null)
   const files = useRef<HTMLInputElement>(null)
@@ -310,7 +294,7 @@ function Camera({ onPhoto }: { onPhoto: (photo: Blob) => void }) {
     canvas.toBlob((photo) => photo && onPhoto(photo), 'image/jpeg', 0.92)
     setFlash((n) => n + 1)
   }
-  const addFiles = (list: FileList) => [...list].forEach((file) => onPhoto(file))
+  const addFiles = ([file]: FileList) => file && onPhoto(file)
 
   return (
     <section
@@ -335,9 +319,9 @@ function Camera({ onPhoto }: { onPhoto: (photo: Blob) => void }) {
             {state === 'starting' ? (
               'Starting the camera…'
             ) : state === 'denied' ? (
-              'The camera is blocked. Allow it for this site in your browser, or choose photos of your cards.'
+              'The camera is blocked. Allow it for this site in your browser, or choose a photo of your card.'
             ) : (
-              'No camera found. Choose photos of your cards, or drop them here.'
+              'No camera found. Choose a photo of your card, or drop it here.'
             )}
           </p>
         )}
@@ -350,7 +334,7 @@ function Camera({ onPhoto }: { onPhoto: (photo: Blob) => void }) {
           onClick={() => files.current!.click()}
         >
           <Icon name="photo" />
-          Photos
+          Photo
         </button>
         <button
           type="button"
@@ -374,7 +358,6 @@ function Camera({ onPhoto }: { onPhoto: (photo: Blob) => void }) {
           ref={files}
           type="file"
           accept="image/*"
-          multiple
           hidden
           onChange={(e) => {
             addFiles(e.target.files!)
