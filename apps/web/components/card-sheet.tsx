@@ -9,6 +9,7 @@ import { LIST_TYPES } from '@/lib/lists'
 import { CardmarketLink } from './cardmarket-link'
 import { FavoriteButton, GameBadge, ListBadge, Spinner, Stepper } from './controls'
 import { Dialog } from './dialog'
+import { fadeIn } from './motion'
 import { Reload, useChange, useQuantity } from './use-change'
 
 /** Card art, or [fallback] when there is none. */
@@ -17,7 +18,7 @@ export function CardImage(props: { src: string | null | undefined; className: st
     <span className={`flex aspect-[0.72] shrink-0 items-center justify-center overflow-hidden bg-raised ${props.className}`}>
       {props.src ? (
         // Card art comes straight from the card databases, already sized for this.
-        <img src={props.src} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+        <img src={props.src} alt="" loading="lazy" decoding="async" onLoad={fadeIn} className="size-full object-cover" />
       ) : (
         props.fallback
       )}
@@ -65,7 +66,7 @@ export function CardSheet({ card, onClose }: { card: ShownCard; onClose: () => v
         <p className="mt-4 border-t border-border pt-3 text-sm whitespace-pre-line text-dim">{card.description}</p>
       )}
       <div
-        className={`mt-4 flex items-center justify-between rounded-lg border bg-raised px-3.5 py-2.5 ${quantity > 0 ? 'border-emerald/55' : 'border-border'}`}
+        className={`mt-4 flex items-center justify-between rounded-lg border bg-raised px-3.5 py-2.5 transition-colors ${quantity > 0 ? 'border-emerald/55' : 'border-border'}`}
       >
         <div>
           <p className="text-sm font-medium">Owned copies</p>
@@ -94,7 +95,7 @@ function CardLists({ card }: { card: ShownCard }) {
     return <p className="mt-4 text-sm text-muted">{lists === null ? 'Your lists could not be loaded.' : <Spinner label="Loading your lists..." />}</p>
   }
   return (
-    <section className="mt-4">
+    <section className="enter mt-4">
       <h3 className="text-sm font-medium">Your lists</h3>
       {lists.length === 0 ? (
         <p className="mt-1 text-sm text-muted">

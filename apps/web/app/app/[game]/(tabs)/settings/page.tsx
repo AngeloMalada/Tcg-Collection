@@ -6,5 +6,9 @@ export const metadata: Metadata = { title: 'Settings' }
 
 export default async function SettingsPage() {
   const { username } = await read((await userApi()).me.$get())
-  return <Settings username={username} unique={(await setting('unique')) === 'true'} />
+  return (
+    <div className="enter">
+      <Settings username={username} unique={(await setting('unique')) === 'true'} />
+    </div>
+  )
 }

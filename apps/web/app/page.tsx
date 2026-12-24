@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     'Track your Yu-Gi-Oh! and Magic: The Gathering cards, see what they cost and trade with friends. On the web and on Android.',
 }
 
-const button = 'flex h-12 items-center justify-center gap-2 rounded-lg px-5 font-medium whitespace-nowrap'
+const button = 'flex h-12 items-center justify-center gap-2 rounded-lg px-5 font-medium whitespace-nowrap press'
 
 export default async function LandingPage() {
   const apk = await latestApk()
@@ -35,7 +35,7 @@ export default async function LandingPage() {
 
       <main>
         <section className="page grid items-center gap-12 pt-8 pb-16 md:grid-cols-[1.1fr_1fr] md:pt-14 md:pb-24">
-          <div>
+          <div className="enter [--rise:1.5rem] [animation-duration:0.5s]">
             <h1 className="text-4xl leading-[1.08] font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
               Every card you own, and what it’s worth
             </h1>
@@ -51,13 +51,13 @@ export default async function LandingPage() {
             </div>
             <p className="mono mt-4">{about.filter(Boolean).join(' · ')}</p>
           </div>
-          <div className="flex justify-center md:justify-end">
+          <div className="enter flex justify-center [--rise:3rem] [animation-delay:0.12s] [animation-duration:0.6s] md:justify-end">
             <Phone src="/landing/collection.webp" alt="A collection of cards with the price of each one" />
           </div>
         </section>
 
         <section className="border-y border-border bg-surface">
-          <div className="page grid items-center gap-10 py-16 md:grid-cols-2 md:py-20">
+          <div className="reveal page grid items-center gap-10 py-16 md:grid-cols-2 md:py-20">
             <Text title="Scan the code, see the price">
               Point your camera at the small code printed on a card. It opens on Cardmarket in exactly that version. The
               picture never leaves your device.
@@ -68,6 +68,7 @@ export default async function LandingPage() {
                   'bottom-0 left-0 border-b-3 border-l-3', 'right-0 bottom-0 border-r-3 border-b-3'].map((corner) => (
                   <span key={corner} className={`absolute size-5 border-accent ${corner}`} />
                 ))}
+                <span className="sweep absolute inset-x-3 top-1/2 h-0.5 rounded-full bg-accent/80" />
                 RA02-EN023
               </div>
               <Icon name="down" className="size-6 text-muted" />
@@ -83,7 +84,7 @@ export default async function LandingPage() {
         </section>
 
         <section className="page grid items-center gap-12 py-16 md:grid-cols-2 md:py-24">
-          <div className="flex justify-center max-md:order-2 md:justify-start">
+          <div className="reveal flex justify-center max-md:order-2 md:justify-start">
             <Phone src="/landing/list.webp" alt="Someone’s trade list, with the cards you want at the top" />
           </div>
           <Text title="See what you can trade">
@@ -93,7 +94,7 @@ export default async function LandingPage() {
         </section>
 
         <section className="border-t border-border bg-surface">
-          <div className="page py-16 md:py-20">
+          <div className="reveal page py-16 md:py-20">
             <h2 className="text-3xl font-semibold tracking-tight">One collection, two ways to use it</h2>
             <div className="mt-8 grid gap-8 md:grid-cols-2 md:gap-12">
               <div className="flex flex-col items-start">

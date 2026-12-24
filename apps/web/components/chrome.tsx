@@ -7,6 +7,7 @@ import { GAMES, type GameSlug, isGameSlug } from '@/lib/games'
 import { saveSetting, type Settings } from '@/lib/settings'
 import { Menu } from './controls'
 import { GameLogo, Icon } from './icons'
+import { crossfade } from './motion'
 
 const TABS = [
   ['sets', 'Catalog', 'catalog'],
@@ -71,9 +72,9 @@ export function ThemeToggle() {
   return (
     <button
       type="button"
-      className="flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-dim"
+      className="press flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-dim"
       aria-label={`Switch to ${next} mode`}
-      onClick={() => setTheme(next)}
+      onClick={() => crossfade(() => setTheme(next))}
     >
       <Icon name={next} className="size-[18px]" />
     </button>
@@ -94,7 +95,7 @@ export function NavBar({ slug }: { slug: GameSlug }) {
           href={`/app/${slug}/${key}`}
           aria-label={name}
           aria-current={key === tab ? 'page' : undefined}
-          className={`flex h-12 flex-1 items-center justify-center rounded-full transition-colors ${
+          className={`press flex h-12 flex-1 items-center justify-center rounded-full ${
             key === 'scan'
               ? 'bg-accent text-[light-dark(#fff,#09090b)]'
               : 'text-muted hover:text-ink aria-[current]:bg-accent/16 aria-[current]:text-accent'

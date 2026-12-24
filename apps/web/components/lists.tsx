@@ -52,7 +52,7 @@ function Rows(props: { lists: ListSummary[]; detail: (list: ListSummary) => stri
     <ul className="mt-2.5 grid grid-cols-1 gap-2 lg:grid-cols-2">
       {props.lists.map((list) => (
         <li key={list.id}>
-          <Link href={`/lists/${list.id}`} className="panel flex items-center gap-3 px-3.5 py-3">
+          <Link href={`/lists/${list.id}`} className="panel flex items-center gap-3 px-3.5 py-3 transition-colors hover:border-muted">
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">{list.name}</span>
               <span className="mt-0.5 flex items-center gap-2 text-xs text-muted">

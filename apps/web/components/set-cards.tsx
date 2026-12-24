@@ -10,6 +10,7 @@ import { CardImage, CardSheet, Rarity } from './card-sheet'
 import { ProgressBar } from './catalog'
 import { FavoriteButton, GameBadge, SearchBar, Stepper } from './controls'
 import { Icon } from './icons'
+import { Rolling, useGlide } from './motion'
 import { SortMenu } from './sort-menu'
 import { useQuantity } from './use-change'
 import { useGrowing, useRemembered } from './use-remembered'
@@ -29,7 +30,7 @@ export function BackBar(props: { href?: string; title: string; subtitle?: React.
         <Link
           href={props.href}
           aria-label="Back"
-          className="-ml-2.5 flex size-11 shrink-0 items-center justify-center"
+          className="press -ml-2.5 flex size-11 shrink-0 items-center justify-center"
           onClick={(e) => {
             // Going back, unlike following the link, returns to the same place on the page.
             if (window.history.length <= 1 || e.metaKey || e.ctrlKey) return
@@ -58,6 +59,7 @@ export function SetCards(props: {
   const [query, setQuery] = useState('')
   const [ownership, setOwnership] = useState<keyof typeof FILTERS>('all')
   const [sort, setSort] = useRemembered<Sort>('sort', 'number')
+  const glide = useGlide()
   const [openId, setOpenId] = useState<string>()
 
   const condensed = (cards: OwnedCard[]): ShownCard[] => (props.unique ? condense(cards) : cards)
@@ -85,7 +87,7 @@ export function SetCards(props: {
         </div>
         <ProgressBar value={all.length > 0 ? collected / all.length : 0} className="h-0.5" />
       </header>
-      <main className="page pt-3 pb-16">
+      <main className="enter page pt-3 pb-16">
         <SearchBar value={query} onChange={setQuery} placeholder="Search cards in set..." />
         <div className="mt-2 flex items-center justify-between gap-2">
           <div role="group" aria-label="Filter cards" className="flex gap-1.5">
@@ -108,7 +110,7 @@ export function SetCards(props: {
             {all.length === 0 ? 'No cards are listed for this set yet.' : 'No cards match this filter.'}
           </p>
         ) : (
-          <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-2.5">
+          <ul ref={glide} className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-2.5">
             {visible.map((card) => (
               <CardTile key={card.id} card={card} onOpen={() => setOpenId(card.id)} />
             ))}
@@ -129,7 +131,7 @@ function CardTile({ card, onOpen }: { card: ShownCard; onOpen: () => void }) {
     <li
       className={`panel flex flex-col p-[7px] transition-colors ${card.favorite ? 'border-gold/70' : collected ? 'border-emerald/70' : ''}`}
     >
-      <button type="button" className="relative block" aria-label={`Add ${card.name}`} onClick={() => step(1)}>
+      <button type="button" className="press relative block" aria-label={`Add ${card.name}`} onClick={() => step(1)}>
         <CardImage
           src={card.imageUrl}
           className={`w-full rounded-md transition-opacity ${collected ? '' : 'opacity-[0.78]'}`}
@@ -141,8 +143,9 @@ function CardTile({ card, onOpen }: { card: ShownCard; onOpen: () => void }) {
           }
         />
         {collected && (
-          <span className="absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-[5px] bg-[#22c55e] px-1.5 py-0.5 font-mono text-xs font-bold text-[#042617]">
-            <Icon name="check" className="size-3" />×{quantity}
+          <span className="badge absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-[5px] bg-[#22c55e] px-1.5 py-0.5 font-mono text-xs font-bold text-[#042617]">
+            <Icon name="check" className="size-3" />×
+            <Rolling value={quantity} />
           </span>
         )}
       </button>

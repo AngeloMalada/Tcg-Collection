@@ -8,9 +8,9 @@ let show: (message: string) => void = () => {}
 export const toast = (message: string) => show(message)
 
 export function Toaster() {
-  const [message, setMessage] = useState<{ text: string }>()
+  const [message, setMessage] = useState<{ id: number; text: string }>()
   useEffect(() => {
-    show = (text) => setMessage({ text })
+    show = (text) => setMessage((last) => ({ id: (last?.id ?? 0) + 1, text }))
   }, [])
   useEffect(() => {
     if (!message) return
@@ -22,9 +22,10 @@ export function Toaster() {
     <div role="status">
       {message && (
         <p
+          key={message.id}
           popover="manual"
           ref={(el) => el?.showPopover()}
-          className="fixed inset-x-4 top-auto bottom-24 m-auto w-fit max-w-md rounded-lg bg-ink px-4 py-3 text-sm text-bg"
+          className="toast fixed inset-x-4 top-auto bottom-24 m-auto w-fit max-w-md rounded-lg bg-ink px-4 py-3 text-sm text-bg"
         >
           {message.text}
         </p>

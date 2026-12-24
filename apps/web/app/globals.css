@@ -68,15 +68,131 @@
   @apply -mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0;
 }
 @utility pill {
-  @apply flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-dim aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:font-semibold aria-pressed:text-bg;
+  @apply press flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-dim aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:font-semibold aria-pressed:text-bg;
 }
 
-/* Sheets slide up on phones. */
-@media (width < 40rem) and (prefers-reduced-motion: no-preference) {
-  .sheet {
-    transition: translate 0.2s ease-out;
-    @starting-style {
+/* Something to press, which gives way a little. */
+@utility press {
+  transition: 0.15s ease-out;
+  transition-property: color, background-color, border-color, opacity, scale;
+  @media (prefers-reduced-motion: no-preference) {
+    &:active:not(:disabled) {
+      scale: 0.95;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* A page, or a part of it that had to load. */
+  .enter {
+    animation: enter 0.22s ease-out backwards;
+  }
+  .menu {
+    animation: menu 0.14s ease-out;
+  }
+  .badge {
+    animation: badge 0.18s ease-out;
+  }
+  /* As long as the message is there, see toast.tsx. */
+  .toast {
+    animation: toast 5s ease-out both;
+  }
+  /* A line that goes up and down in the frame while a card is being scanned. */
+  .sweep {
+    animation: sweep 1.6s ease-in-out infinite alternate;
+  }
+
+  /* Sheets slide up on phones, and grow a little on larger screens. They leave the same way. */
+  .sheet,
+  .sheet::backdrop {
+    transition: 0.2s ease-out;
+    transition-property: opacity, translate, scale, overlay, display;
+  }
+  /* Keeps a closed sheet around until it is gone. Apart, because the minifier loses it among the rest. */
+  dialog.sheet,
+  dialog.sheet::backdrop {
+    transition-behavior: allow-discrete;
+  }
+  .sheet:not([open]) {
+    pointer-events: none;
+  }
+  .sheet:not([open]),
+  .sheet:not([open])::backdrop {
+    opacity: 0;
+  }
+  @starting-style {
+    .sheet[open]:not([data-still]),
+    .sheet[open]:not([data-still])::backdrop {
+      opacity: 0;
+    }
+  }
+  @media (width < 40rem) {
+    .sheet:not([open]) {
       translate: 0 40%;
     }
+    @starting-style {
+      .sheet[open]:not([data-still]) {
+        translate: 0 40%;
+      }
+    }
+  }
+  @media (width >= 40rem) {
+    .sheet:not([open]) {
+      scale: 0.96;
+    }
+    @starting-style {
+      .sheet[open]:not([data-still]) {
+        scale: 0.96;
+      }
+    }
+  }
+
+  /* Comes in while it is scrolled into view, where the browser can do that. */
+  @supports (animation-timeline: view()) {
+    .reveal {
+      --rise: 2.5rem;
+      animation: enter linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    translate: 0 var(--rise, 0.5rem);
+  }
+}
+@keyframes menu {
+  from {
+    opacity: 0;
+    scale: 0.95;
+  }
+}
+@keyframes badge {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+@keyframes toast {
+  0%,
+  100% {
+    opacity: 0;
+    translate: 0 1rem;
+  }
+  4%,
+  97% {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes sweep {
+  from {
+    top: 8%;
+  }
+  to {
+    top: 92%;
   }
 }

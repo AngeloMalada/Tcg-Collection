@@ -8,6 +8,7 @@ import type { DeckCard, Precon } from '@/lib/types'
 import { actionButton, CodeBadge, FavoriteButton, GameBadge, Spinner, StepButton } from './controls'
 import { Dialog } from './dialog'
 import { Icon } from './icons'
+import { Rolling } from './motion'
 import { toast } from './toast'
 import { save, useChange } from './use-change'
 
@@ -26,7 +27,7 @@ export function PreconCard({ precon, onOpen }: { precon: Precon; onOpen: () => v
   const [owned, step, pending] = useOwned(precon)
   return (
     <li
-      className={`panel relative px-3 py-2.5 ${precon.favorite ? 'border-gold/55' : owned > 0 ? 'border-emerald/55' : ''}`}
+      className={`panel relative px-3 py-2.5 transition-colors hover:border-muted ${precon.favorite ? 'border-gold/55' : owned > 0 ? 'border-emerald/55' : ''}`}
     >
       <div className="flex items-center gap-2 font-mono text-xs text-muted">
         <CodeBadge>{precon.setCode}</CodeBadge>
@@ -34,8 +35,9 @@ export function PreconCard({ precon, onOpen }: { precon: Precon; onOpen: () => v
           {precon.releaseYear} · {precon.category}
         </span>
         {owned > 0 && (
-          <span className="flex items-center font-semibold text-emerald">
-            <Icon name="check" className="size-3.5" />×{owned}
+          <span className="badge flex items-center font-semibold text-emerald">
+            <Icon name="check" className="size-3.5" />×
+            <Rolling value={owned} />
           </span>
         )}
         <span className="relative z-1 flex">
@@ -55,7 +57,7 @@ export function PreconCard({ precon, onOpen }: { precon: Precon; onOpen: () => v
           {owned > 0 && <StepButton icon="remove" label={`Remove ${precon.name}`} disabled={pending} onClick={() => step(-1)} />}
           <button
             type="button"
-            className="flex h-8 min-w-16 items-center justify-center gap-1 rounded-md bg-ink px-2.5 text-xs font-semibold text-bg"
+            className="press flex h-8 min-w-16 items-center justify-center gap-1 rounded-md bg-ink px-2.5 text-xs font-semibold text-bg"
             aria-label={`Add ${precon.name}`}
             disabled={pending}
             onClick={() => step(1)}
@@ -126,7 +128,7 @@ export function PreconSheet({ precon, onClose }: { precon: Precon; onClose: () =
       ) : deck.cards.length === 0 ? (
         <p className="text-sm text-muted">No decklist is available for this precon yet.</p>
       ) : (
-        <ul className="grid gap-1.5">
+        <ul className="enter grid gap-1.5">
           {deck.cards.map((card) => (
             <li key={card.id} className="flex items-center gap-3 rounded-md border border-border bg-raised px-2.5 py-2">
               <div className="min-w-0 flex-1">
@@ -161,6 +163,7 @@ export function NewPrecon({ slug, onClose }: { slug: GameSlug; onClose: () => vo
   const [game, setGame] = useState(slug)
   const [category, setCategory] = useState(DEFAULT_CATEGORY[slug])
   const [saving, startSaving] = useTransition()
+  const [saved, setSaved] = useState(false)
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -168,7 +171,7 @@ export function NewPrecon({ slug, onClose }: { slug: GameSlug; onClose: () => vo
     const name = String(form.get('name')).trim()
     const addToCollection = form.has('add')
     startSaving(async () => {
-      const saved = await save(
+      const ok = await save(
         createPrecon({
           game: GAMES[game].game,
           name,
@@ -178,14 +181,14 @@ export function NewPrecon({ slug, onClose }: { slug: GameSlug; onClose: () => vo
           addToCollection,
         }),
       )
-      if (!saved) return
+      if (!ok) return
       toast(addToCollection ? `Created ${name} and added it to your collection.` : `Saved ${name}.`)
-      onClose()
+      setSaved(true)
     })
   }
 
   return (
-    <Dialog title="Add custom precon" onClose={onClose}>
+    <Dialog title="Add custom precon" closed={saved} onClose={onClose}>
       <form onSubmit={submit} className="grid gap-3.5">
         <div role="group" aria-label="Game" className="flex gap-2">
           {Object.keys(GAMES)

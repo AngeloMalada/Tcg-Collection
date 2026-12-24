@@ -14,6 +14,7 @@ import { CardRow, rowGrid } from './card-row'
 import { CardSheet } from './card-sheet'
 import { ActionLabel, actionButton, EmptyMessage, FoilBadge, ListBadge, Menu, SearchBar, Stepper } from './controls'
 import { ListForm } from './list-form'
+import { useGlide } from './motion'
 import { Price } from './price'
 import { BackBar } from './set-cards'
 import { besideSearch, SortMenu } from './sort-menu'
@@ -46,6 +47,7 @@ export function OpenList({ slug, list, entries, signedIn }: { slug: GameSlug } &
   const [query, setQuery] = useState('')
   const [chosenSort, setSort] = useRemembered<EntrySort | 'trades'>('list:sort', 'trades')
   const [dialog, setDialog] = useState<'add' | 'edit'>()
+  const glide = useGlide()
   const [openKey, setOpenKey] = useState<string>()
 
   // Everything on an own list, or one that is neither want nor trade, is as good as the rest.
@@ -113,7 +115,7 @@ export function OpenList({ slug, list, entries, signedIn }: { slug: GameSlug } &
           />
         </div>
       </header>
-      <main className="page pt-3 pb-16">
+      <main className="enter page pt-3 pb-16">
         {list.mine ? (
           <div className="mb-2.5 grid grid-cols-3 gap-2">
             <button type="button" className={actionButton(true)} onClick={() => setDialog('add')}>
@@ -155,7 +157,7 @@ export function OpenList({ slug, list, entries, signedIn }: { slug: GameSlug } &
         {entries.length > 0 && found.length === 0 && (
           <EmptyMessage title="No matching cards">Nothing on this list matches “{wanted.trim()}”.</EmptyMessage>
         )}
-        <ul className={rowGrid}>
+        <ul ref={glide} className={rowGrid}>
           {visible.map((entry) => {
             const onOpen = signedIn && entry.card ? () => setOpenKey(keyOf(entry)) : undefined
             return list.mine ? (
@@ -330,7 +332,7 @@ function TheirEntry(props: { list: List; entry: ListEntry; onOpen?: () => void; 
 /** Shown in place of a list that cannot be. */
 export function ListMessage(props: { title: string; children: ReactNode; signIn?: string }) {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-5 py-10 text-center">
+    <main className="enter mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-5 py-10 text-center">
       <h1 className="text-xl font-semibold">{props.title}</h1>
       <p className="mt-2 text-dim">{props.children}</p>
       <div className="mt-6 grid gap-2">

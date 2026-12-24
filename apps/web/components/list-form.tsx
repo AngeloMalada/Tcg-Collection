@@ -25,6 +25,7 @@ export function ListForm(props: {
   const [people, setPeople] = useState<string[] | null | undefined>(list ? undefined : [])
   const [deleting, setDeleting] = useState(false)
   const [busy, startSaving] = useTransition()
+  const [saved, setSaved] = useState(false)
 
   const id = list?.id
   useEffect(() => {
@@ -34,11 +35,11 @@ export function ListForm(props: {
   const submit = () =>
     startSaving(async () => {
       if (!people) return
-      if (await save(id ? updateList(id, settings, people) : createList(game, settings, people))) onClose()
+      if (await save(id ? updateList(id, settings, people) : createList(game, settings, people))) setSaved(true)
     })
 
   return (
-    <Dialog title={list ? 'Edit list' : 'New list'} onClose={onClose}>
+    <Dialog title={list ? 'Edit list' : 'New list'} closed={saved} onClose={onClose}>
       <form
         className="grid gap-5"
         onSubmit={(e) => {
@@ -132,7 +133,7 @@ function Choice<T extends string>(props: {
             type="button"
             role="radio"
             aria-checked={value === props.value}
-            className="h-10 flex-1 rounded-lg border border-border text-sm text-dim aria-checked:border-ink aria-checked:bg-raised aria-checked:font-semibold aria-checked:text-ink"
+            className="press h-10 flex-1 rounded-lg border border-border text-sm text-dim aria-checked:border-ink aria-checked:bg-raised aria-checked:font-semibold aria-checked:text-ink"
             onClick={() => props.onChange(value)}
           >
             {name}
