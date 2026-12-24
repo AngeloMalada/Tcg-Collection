@@ -35,15 +35,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -90,14 +90,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Observer
 import coil.compose.AsyncImage
 import com.tcgvault.app.data.model.TcgGame
-import com.tcgvault.app.data.model.cardCount
 import com.tcgvault.app.data.remote.ScanStatus
 import com.tcgvault.app.data.repository.CardPrintingOption
-import com.tcgvault.app.ui.components.CardmarketLink
-import com.tcgvault.app.ui.components.QuantityStepButton
 import com.tcgvault.app.ui.components.gameAccentColor
-import com.tcgvault.app.ui.components.rarityColor
-import com.tcgvault.app.ui.theme.MonoFont
 import com.tcgvault.app.ui.theme.SubtleBorder
 import com.tcgvault.app.ui.theme.TextMuted
 import com.tcgvault.app.ui.theme.TextPrimary
@@ -112,84 +107,33 @@ import com.tcgvault.app.ui.viewmodel.Scan
 import com.tcgvault.app.ui.viewmodel.ScanResult
 import java.io.File
 
-/** Photographs cards, works out which ones they are, and puts them in the collection once the user agrees. */
+/** Photographs a card, works out which one it is, and opens it on Cardmarket to see its price. */
 @Composable
 fun ScanScreen(
     game: TcgGame,
-    scans: List<Scan>,
+    scan: Scan?,
     newPhotoFile: () -> File,
     onPhoto: (Uri) -> Unit,
-    onRetry: (Scan) -> Unit,
-    onDiscard: (Scan) -> Unit,
-    onDiscardAll: () -> Unit,
-    onChangeQuantity: (Scan, Int) -> Unit,
-    onFix: (Scan) -> Unit,
-    onAddAll: () -> Unit,
+    onRetry: () -> Unit,
+    onDiscard: () -> Unit,
+    onFix: () -> Unit,
     bottomContentPadding: Dp = 24.dp
 ) {
-    val copies = scans.filter { it.readyPrinting != null }.sumOf { it.quantity }
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(
-                top = 10.dp,
-                bottom = bottomContentPadding + if (copies > 0) 60.dp else 0.dp
-            )
-        ) {
-            item(key = "camera") { CameraPanel(game, newPhotoFile, onPhoto) }
-            if (scans.isEmpty()) {
-                item(key = "empty") { NoScans(game) }
-            } else {
-                item(key = "clear") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            "Not in your collection yet",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
-                        TextButton(onClick = onDiscardAll) { Text("Clear all", color = TextSecondary) }
-                    }
-                }
-            }
-            items(scans, key = { it.id }) { scan ->
-                ScanRow(
-                    scan = scan,
-                    onRetry = { onRetry(scan) },
-                    onDiscard = { onDiscard(scan) },
-                    onChangeQuantity = { onChangeQuantity(scan, it) },
-                    onFix = { onFix(scan) }
-                )
-            }
-        }
-        if (copies > 0) {
-            Button(
-                onClick = onAddAll,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = bottomContentPadding)
-                    .height(48.dp),
-                shape = CircleShape,
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = VaultAccentWhite,
-                    contentColor = VaultBackground
-                )
-            ) {
-                Text("Add ${cardCount(copies)} to collection", fontWeight = FontWeight.SemiBold)
-            }
-        }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(top = 10.dp, bottom = bottomContentPadding),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        CameraPanel(game, newPhotoFile, onPhoto)
+        if (scan != null) ScanRow(scan, onRetry, onDiscard, onFix) else NoScan(game)
     }
 }
 
 @Composable
-private fun NoScans(game: TcgGame) {
+private fun NoScan(game: TcgGame) {
     Surface(
         color = VaultSurface,
         shape = RoundedCornerShape(8.dp),
@@ -197,11 +141,12 @@ private fun NoScans(game: TcgGame) {
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("No scanned cards yet", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+            Text("Scan a card to check its price", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Fill the frame with one ${game.displayName} card and take a photo. " +
-                    "Its name, set and number are read from it.",
+                    "Its page on Cardmarket opens by itself. " +
+                    "If there are several versions, you are asked which one it is.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextMuted,
                 textAlign = TextAlign.Center
@@ -210,7 +155,7 @@ private fun NoScans(game: TcgGame) {
     }
 }
 
-/** The camera with a frame to hold a card in, or photos from the device. */
+/** The camera with a frame to hold a card in, or a photo from the device. */
 @Composable
 private fun CameraPanel(game: TcgGame, newPhotoFile: () -> File, onPhoto: (Uri) -> Unit) {
     val context = LocalContext.current
@@ -224,8 +169,8 @@ private fun CameraPanel(game: TcgGame, newPhotoFile: () -> File, onPhoto: (Uri) 
     var isTaking by remember { mutableStateOf(false) }
 
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
-    val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { photos ->
-        photos.forEach(onPhoto)
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { photo ->
+        photo?.let(onPhoto)
     }
     LaunchedEffect(Unit) {
         if (hasCamera && !allowed && !asked) {
@@ -374,13 +319,13 @@ private fun CameraPanel(game: TcgGame, newPhotoFile: () -> File, onPhoto: (Uri) 
             ) {
                 TextButton(
                     onClick = {
-                        pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
                     modifier = Modifier.align(Alignment.CenterStart)
                 ) {
                     Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = TextSecondary)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Photos", color = TextSecondary)
+                    Text("Photo", color = TextSecondary)
                 }
                 if (showCamera) {
                     ShutterButton(accent = gameAccentColor(game), enabled = !isTaking, onClick = ::takePhoto)
@@ -422,15 +367,8 @@ private fun ShutterButton(accent: Color, enabled: Boolean, onClick: () -> Unit) 
 }
 
 @Composable
-private fun ScanRow(
-    scan: Scan,
-    onRetry: () -> Unit,
-    onDiscard: () -> Unit,
-    onChangeQuantity: (Int) -> Unit,
-    onFix: () -> Unit
-) {
+private fun ScanRow(scan: Scan, onRetry: () -> Unit, onDiscard: () -> Unit, onFix: () -> Unit) {
     val found = scan.found
-    val ready = scan.readyPrinting
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -438,7 +376,7 @@ private fun ScanRow(
             .clickable(enabled = found != null, onClick = onFix),
         color = VaultSurface,
         shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, if (found != null && ready == null) VaultGold.copy(alpha = 0.6f) else SubtleBorder)
+        border = BorderStroke(1.dp, if (found != null) VaultGold.copy(alpha = 0.6f) else SubtleBorder)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
@@ -446,7 +384,7 @@ private fun ScanRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             AsyncImage(
-                model = ready?.card?.imageUrl ?: scan.photo,
+                model = scan.photo,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -469,70 +407,31 @@ private fun ScanRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                if (ready != null) {
-                    Text(
-                        text = "${ready.setCode} · #${ready.card.collectorNumber}",
-                        fontFamily = MonoFont,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = ready.card.rarity,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = rarityColor(ready.card.game, ready.card.rarity),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    CardmarketLink(ready.card.id)
-                } else {
-                    Text(
-                        text = when (scan.result) {
-                            ScanResult.Reading -> "Name, set and number"
-                            is ScanResult.Failed -> scan.result.message
-                            is ScanResult.Found -> scan.result.card.note ?: "Pick the version you have."
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextMuted
-                    )
+                Text(
+                    text = when (scan.result) {
+                        ScanResult.Reading -> "Name, set and number"
+                        is ScanResult.Failed -> scan.result.message
+                        is ScanResult.Found -> scan.result.card.note ?: "Pick the version you have."
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextMuted
+                )
+            }
+            when (scan.result) {
+                ScanResult.Reading ->
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = TextSecondary)
+                is ScanResult.Failed -> TextButton(onClick = onRetry) { Text("Try again", color = TextPrimary) }
+                is ScanResult.Found -> TextButton(onClick = onFix) {
+                    Text(if (found?.status == ScanStatus.VERSION) "Pick" else "Check", color = VaultGold)
                 }
             }
-            if (ready != null) {
-                QuantityStepButton(
-                    icon = Icons.Default.Remove,
-                    contentDescription = "One less",
-                    onClick = { onChangeQuantity(-1) }
+            IconButton(onClick = onDiscard, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = "Discard",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(18.dp)
                 )
-                Text(
-                    text = scan.quantity.toString(),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
-                )
-                QuantityStepButton(
-                    icon = Icons.Default.Add,
-                    contentDescription = "One more",
-                    onClick = { onChangeQuantity(1) },
-                    isPrimary = true
-                )
-            } else {
-                when (scan.result) {
-                    ScanResult.Reading ->
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = TextSecondary)
-                    is ScanResult.Failed -> TextButton(onClick = onRetry) { Text("Try again", color = TextPrimary) }
-                    is ScanResult.Found -> TextButton(onClick = onFix) {
-                        Text(if (found?.status == ScanStatus.VERSION) "Pick" else "Check", color = VaultGold)
-                    }
-                }
-                IconButton(onClick = onDiscard, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        Icons.Default.Close,
-                        contentDescription = "Discard",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
             }
         }
     }
@@ -632,6 +531,6 @@ private fun PickPrinting(state: FixScanState, onPick: (CardPrintingOption) -> Un
         shape = RoundedCornerShape(8.dp),
         colors = ButtonDefaults.buttonColors(containerColor = VaultAccentWhite, contentColor = VaultBackground)
     ) {
-        Text("Use this version", fontWeight = FontWeight.SemiBold)
+        Text("Open on Cardmarket", fontWeight = FontWeight.SemiBold)
     }
 }

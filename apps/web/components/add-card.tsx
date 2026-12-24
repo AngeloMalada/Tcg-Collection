@@ -134,7 +134,7 @@ function PickVersion(props: { slug: GameSlug; list: TargetList; name: string; on
       }
       onClose={props.onClose}
     >
-      <div role="radiogroup" aria-label="Version" className="grid max-h-[45dvh] gap-1.5 overflow-y-auto">
+      <div role="radiogroup" aria-label="Version" className="grid max-h-[45dvh] grid-cols-1 gap-1.5 overflow-y-auto">
         <Version
           slug={props.slug}
           selected={chosen === null}

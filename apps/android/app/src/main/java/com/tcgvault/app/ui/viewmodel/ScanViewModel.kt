@@ -7,7 +7,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.tcgvault.app.TcgVaultApp
 import com.tcgvault.app.data.model.TcgGame
-import com.tcgvault.app.data.model.cardCount
 import com.tcgvault.app.data.remote.ScanStatus
 import com.tcgvault.app.data.repository.CardPrintingOption
 import com.tcgvault.app.data.repository.ScannedCard
@@ -20,7 +19,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -33,17 +34,16 @@ sealed interface ScanResult {
     data class Found(val card: ScannedCard) : ScanResult
 }
 
-/** A photographed card on its way to the collection. */
+/** A photographed card on its way to Cardmarket. */
 data class Scan(
     val id: String,
     val game: TcgGame,
     val photo: Uri,
-    val quantity: Int = 1,
     val result: ScanResult = ScanResult.Reading
 ) {
     val found: ScannedCard? get() = (result as? ScanResult.Found)?.card
 
-    /** The printing to add, once there is no doubt about it. */
+    /** The printing to open, once there is no doubt about it. */
     val readyPrinting: CardPrintingOption? get() = found?.takeIf { it.status == ScanStatus.READY }?.printing
 }
 
@@ -62,18 +62,19 @@ data class FixScanState(
     val suggested: CardPrintingOption? get() = scan.found?.takeIf { it.name == name }?.printing
 }
 
-/** Cards that were photographed but are not in the collection yet, newest first. */
+/** The card that was photographed last. One at a time, and nothing is kept once it opens on Cardmarket. */
 class ScanViewModel(
     private val repository: TcgRepository,
     private val reader: CardTextReader,
     private val photoDir: File
 ) : ViewModel() {
 
-    private val _scans = MutableStateFlow<List<Scan>>(emptyList())
-    val scans: StateFlow<List<Scan>> = _scans.asStateFlow()
+    private val _scan = MutableStateFlow<Scan?>(null)
+    val scan: StateFlow<Scan?> = _scan.asStateFlow()
 
-    private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
+    /** The id of the card to open on Cardmarket now. */
+    private val _cardToOpen = MutableStateFlow<String?>(null)
+    val cardToOpen: StateFlow<String?> = _cardToOpen.asStateFlow()
 
     /** Photos are big, so only one is in memory at a time. */
     private val reading = Mutex()
@@ -82,8 +83,8 @@ class ScanViewModel(
         photoDir.deleteRecursively() // in case the app was stopped before it could
     }
 
-    fun dismissMessage() {
-        _message.value = null
+    fun cardOpened() {
+        _cardToOpen.value = null
     }
 
     /** Where the camera should save the next photo. */
@@ -92,15 +93,16 @@ class ScanViewModel(
         return File(photoDir, "${UUID.randomUUID()}.jpg")
     }
 
-    /** Starts working out which card is on [photo]. */
-    fun add(game: TcgGame, photo: Uri) {
+    /** Works out which card is on [photo], in place of the last one. */
+    fun read(game: TcgGame, photo: Uri) {
         val scan = Scan(UUID.randomUUID().toString(), game, photo)
-        _scans.update { listOf(scan) + it }
+        discard()
+        _scan.value = scan
         identify(scan)
     }
 
-    fun retry(scan: Scan) {
-        change(scan.id) { it.copy(result = ScanResult.Reading) }
+    fun retry() {
+        val scan = _scan.updateAndGet { it?.copy(result = ScanResult.Reading) } ?: return
         identify(scan)
     }
 
@@ -120,40 +122,32 @@ class ScanViewModel(
             } catch (e: Exception) {
                 ScanResult.Failed("The photo could not be read.")
             }
-            change(scan.id) { it.copy(result = result) }
+            settle(scan, result)
         }
     }
 
-    private fun change(id: String, transform: (Scan) -> Scan) =
-        _scans.update { all -> all.map { if (it.id == id) transform(it) else it } }
-
-    fun discard(scan: Scan) {
-        _scans.update { all -> all.filter { it.id != scan.id } }
-        if (scan.photo.scheme == "file") scan.photo.toFile().delete() // ours; chosen photos stay
+    /** The card opens as soon as there is no doubt about it; until then the user is asked. */
+    private fun settle(scan: Scan, result: ScanResult) {
+        if (_scan.value?.id != scan.id) return // discarded in the meantime
+        val settled = scan.copy(result = result)
+        _scan.value = settled
+        val printing = settled.readyPrinting
+        if (printing != null) {
+            discard()
+            _cardToOpen.value = printing.card.id
+        } else {
+            openFix()
+        }
     }
 
-    /** Forgets every scanned card of [game] and its photo. */
-    fun discardAll(game: TcgGame) = _scans.value.filter { it.game == game }.forEach(::discard)
+    fun discard() {
+        closeFix()
+        val photo = _scan.getAndUpdate { null }?.photo ?: return
+        if (photo.scheme == "file") photo.toFile().delete() // ours; chosen photos stay
+    }
 
     override fun onCleared() {
         photoDir.deleteRecursively()
-    }
-
-    /** Taking away the last copy discards the card. */
-    fun changeQuantity(scan: Scan, delta: Int) {
-        val quantity = scan.quantity + delta
-        if (quantity < 1) discard(scan) else change(scan.id) { it.copy(quantity = quantity.coerceAtMost(99)) }
-    }
-
-    /** Adds every card of [game] that needs no more attention. */
-    fun addToCollection(game: TcgGame) {
-        val ready = _scans.value.filter { it.game == game && it.readyPrinting != null }
-        if (ready.isEmpty()) return
-        ready.forEach(::discard) // at once, so a second tap finds nothing to add
-        viewModelScope.launch {
-            ready.forEach { repository.addToCollection(it.readyPrinting!!, it.quantity) }
-            _message.value = "Added ${cardCount(ready.sumOf { it.quantity })} to your collection."
-        }
     }
 
     // --- Correcting a scan ---
@@ -162,7 +156,8 @@ class ScanViewModel(
     val fix: StateFlow<FixScanState?> = _fix.asStateFlow()
     private var fixJob: Job? = null
 
-    fun openFix(scan: Scan) {
+    fun openFix() {
+        val scan = _scan.value ?: return
         val name = scan.found?.name ?: return
         _fix.value = FixScanState(scan, name = null)
         if (name.isNotEmpty()) selectFixName(name)
@@ -206,8 +201,8 @@ class ScanViewModel(
     fun pickPrinting(printing: CardPrintingOption) {
         val state = _fix.value ?: return
         val card = ScannedCard(state.name ?: printing.card.name, ScanStatus.READY, note = null, printing)
-        change(state.scan.id) { it.copy(result = ScanResult.Found(card)) }
         closeFix()
+        settle(state.scan, ScanResult.Found(card))
     }
 
     class Factory(private val app: TcgVaultApp) : ViewModelProvider.Factory {

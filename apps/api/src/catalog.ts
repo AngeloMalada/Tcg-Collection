@@ -531,8 +531,13 @@ export async function identify(game: Game, lines: scan.Line[]): Promise<Scanned>
     return { name: title.name, status: printing ? 'ready' : 'version', note: null, printing }
   }
   if (byNumber) {
+    const printing = await printingOf(byNumber.name)
+    // A Yu-Gi-Oh! set code belongs to one card, so the title is not needed: it may be in another language.
+    if (game === 'YUGIOH' && names.length === 1 && numbered.length > 0) {
+      return { name: byNumber.name, status: 'ready', note: null, printing }
+    }
     const note = 'Found by its number; the title could not be read.'
-    return { name: byNumber.name, status: 'review', note, printing: await printingOf(byNumber.name) }
+    return { name: byNumber.name, status: 'review', note, printing }
   }
   if (title.confidence < 50) return { name: '', status: 'review', note: 'No card found on this photo.', printing: null }
   const printing = await printingOf(title.name)
