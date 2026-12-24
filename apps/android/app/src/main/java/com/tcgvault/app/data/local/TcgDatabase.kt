@@ -48,7 +48,7 @@ class TcgConverters {
         SyncItemEntity::class,
         SyncStateEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 @TypeConverters(TcgConverters::class)
@@ -125,8 +125,17 @@ abstract class TcgDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE card_lists ADD COLUMN missingOnly INTEGER NOT NULL DEFAULT 0")
+                // The app may have dropped this from lists made elsewhere, so it asks for everything
+                // again. Not from 0, which is for new devices and leaves out what was deleted.
+                db.execSQL("UPDATE sync_state SET rev = 1 WHERE rev > 1")
+            }
+        }
+
         internal val MIGRATIONS = arrayOf(
-            MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, NamedListsMigration
+            MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, NamedListsMigration, MIGRATION_7_8
         )
 
         fun getInstance(context: Context): TcgDatabase {

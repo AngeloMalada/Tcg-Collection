@@ -87,7 +87,7 @@ export function SetCards(props: {
         </div>
         <ProgressBar value={all.length > 0 ? collected / all.length : 0} className="h-0.5" />
       </header>
-      <main className="enter page pt-3 pb-16">
+      <main className="enter page pt-3 pb-28">
         <SearchBar value={query} onChange={setQuery} placeholder="Search cards in set..." />
         <div className="mt-2 flex items-center justify-between gap-2">
           <div role="group" aria-label="Filter cards" className="flex gap-1.5">

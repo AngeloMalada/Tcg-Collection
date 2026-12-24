@@ -111,7 +111,8 @@ fun ListFormSheet(
                     selected = missingOnly,
                     explanation = when {
                         !missingOnly -> "All ${cardCount(deck.total)}, with the extra and side deck"
-                        deck.missing > 0 -> "The ${cardCount(deck.missing)} you do not own yet, in any version"
+                        deck.missing > 0 -> "The ${cardCount(deck.missing)} you do not own yet. " +
+                            "Cards you add to your collection leave the list by themselves."
                         else -> "You own every card of this deck"
                     },
                     onSelect = { missingOnly = it }

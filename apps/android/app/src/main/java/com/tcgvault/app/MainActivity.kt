@@ -14,8 +14,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
@@ -85,6 +83,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.tcgvault.app.ui.components.CardDetailBottomSheet
 import com.tcgvault.app.ui.components.CardListActions
 import com.tcgvault.app.ui.components.LocalOpenOnCardmarket
 import com.tcgvault.app.ui.components.TopLeftGameSelector
@@ -103,6 +102,8 @@ import com.tcgvault.app.ui.screens.ScanScreen
 import com.tcgvault.app.ui.screens.SetDetailScreen
 import com.tcgvault.app.ui.screens.SetsScreen
 import com.tcgvault.app.ui.screens.SettingsScreen
+import com.tcgvault.app.ui.screens.VersionsSheet
+import com.tcgvault.app.ui.openTab
 import com.tcgvault.app.ui.theme.MonoFont
 import com.tcgvault.app.ui.theme.SubtleBorder
 import com.tcgvault.app.ui.theme.TcgVaultTheme
@@ -122,6 +123,7 @@ import com.tcgvault.app.ui.viewmodel.CardmarketViewModel
 import com.tcgvault.app.ui.viewmodel.ScanViewModel
 import com.tcgvault.app.ui.viewmodel.TcgViewModel
 import com.tcgvault.app.data.model.ListLink
+import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.model.cardCount
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -203,7 +205,13 @@ private enum class TopLevelTab(val route: String, val label: String, val icon: I
     COLLECTION("collection", "Collection", Icons.Default.CollectionsBookmark),
     SCAN("scan", "Scan", Icons.Default.PhotoCamera),
     LISTS("lists", "Lists", Icons.Default.SwapHoriz),
-    SETTINGS("settings", "Settings", Icons.Default.Settings)
+    SETTINGS("settings", "Settings", Icons.Default.Settings);
+
+    companion object {
+        /** The tab with this screen on it. */
+        fun of(route: String?): TopLevelTab =
+            entries.find { it.route == route } ?: if (route?.startsWith("list/") == true) LISTS else SETS
+    }
 }
 
 @Composable
@@ -255,7 +263,8 @@ private fun TcgVaultRoot(
     val openList by listsViewModel.openList.collectAsState()
     val listSort by listsViewModel.sort.collectAsState()
     val listPrices by listsViewModel.prices.collectAsState()
-    val listDetailCard by listsViewModel.detailCard.collectAsState()
+    val versions by listsViewModel.versions.collectAsState()
+    val detailCard by listsViewModel.detailCard.collectAsState()
     val listForm by listsViewModel.form.collectAsState()
     val addCard by listsViewModel.addCard.collectAsState()
     val listsMessage by listsViewModel.message.collectAsState()
@@ -321,7 +330,7 @@ private fun TcgVaultRoot(
     fun shareLink(name: String, cards: Int, id: String) =
         shareText(name, "$name (${cardCount(cards)}): ${ListLink.to(id)}")
 
-    val showChrome = TopLevelTab.entries.any { it.route == currentRoute }
+    val isTopLevel = TopLevelTab.entries.any { it.route == currentRoute }
     val navItems = remember {
         TopLevelTab.entries.map { FloatingNavItem(it.route, it.label, it.icon, prominent = it == TopLevelTab.SCAN) }
     }
@@ -329,7 +338,7 @@ private fun TcgVaultRoot(
     Scaffold(
         containerColor = VaultBackground,
         topBar = {
-            if (showChrome) {
+            if (isTopLevel) {
                 Surface(color = VaultBackground) {
                     Column {
                         Row(
@@ -382,18 +391,15 @@ private fun TcgVaultRoot(
             }
         }
     ) { innerPadding ->
-        // The floating nav bar overlays content, so top-level screens extend to the
-        // bottom edge and pad their lists instead; detail screens keep the system inset.
+        // The floating nav bar overlays content, so screens extend to the bottom edge and pad
+        // their lists instead.
         val navInsetBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val floatingBarClearance = FloatingNavBarHeight + FloatingNavBarBottomMargin + navInsetBottom + 16.dp
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(VaultBackground)
-                .padding(
-                    top = innerPadding.calculateTopPadding(),
-                    bottom = if (showChrome) 0.dp else innerPadding.calculateBottomPadding()
-                )
+                .padding(top = innerPadding.calculateTopPadding())
         ) {
             NavHost(
                 navController = navController,
@@ -448,7 +454,8 @@ private fun TcgVaultRoot(
                         decks = metaDecks,
                         onBack = { navController.popBackStack() },
                         onOpen = { navController.navigate("deck/${Uri.encode(it.id)}") { launchSingleTop = true } },
-                        onRetry = { metaViewModel.openArchetype(name) }
+                        onRetry = { metaViewModel.openArchetype(name) },
+                        bottomContentPadding = floatingBarClearance
                     )
                 }
 
@@ -464,7 +471,9 @@ private fun TcgVaultRoot(
                         state = state,
                         onBack = { navController.popBackStack() },
                         onCreateList = listsViewModel::openForm,
-                        onRetry = { metaViewModel.openDeck(deckId) }
+                        onOpenCard = { listsViewModel.showVersions(TcgGame.YUGIOH, it) },
+                        onRetry = { metaViewModel.openDeck(deckId) },
+                        bottomContentPadding = floatingBarClearance
                     )
                 }
 
@@ -494,7 +503,8 @@ private fun TcgVaultRoot(
                         onCardQuickAdd = viewModel::onCardQuickAdd,
                         onAdjustQuantity = viewModel::adjustCardQuantity,
                         onToggleCardFavorite = viewModel::toggleCardFavorite,
-                        cardLists = cardLists
+                        cardLists = cardLists,
+                        bottomContentPadding = floatingBarClearance
                     )
                 }
 
@@ -555,7 +565,6 @@ private fun TcgVaultRoot(
                         prices = listPrices,
                         sort = listSort,
                         onSortChange = listsViewModel::updateSort,
-                        detailCard = listDetailCard,
                         onBack = { navController.popBackStack() },
                         onAddCard = { if (state is OpenListState.Own) listsViewModel.openAddCard(state.list) },
                         onEdit = { if (state is OpenListState.Own) listsViewModel.openForm(state.list.game, state.list) },
@@ -578,13 +587,12 @@ private fun TcgVaultRoot(
                             if (account is AccountState.SignedIn) listsViewModel.setFollowing(list, following)
                             else viewModel.showAccountSheet()
                         },
+                        onOpenOwnCard = listsViewModel::showDetails,
                         onOpenCard = listsViewModel::showDetails,
-                        onCloseCard = listsViewModel::hideDetails,
+                        onOpenVersions = listsViewModel::showVersions,
                         onSignIn = viewModel::showAccountSheet,
                         onRetry = listsViewModel::retry,
-                        onAdjustQuantity = viewModel::adjustCardQuantity,
-                        onToggleCardFavorite = viewModel::toggleCardFavorite,
-                        cardLists = cardLists
+                        bottomContentPadding = floatingBarClearance
                     )
                 }
 
@@ -617,40 +625,26 @@ private fun TcgVaultRoot(
                     hostState = snackbarHostState,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 )
-                AnimatedVisibility(
-                    visible = showChrome,
-                    enter = fadeIn(tween(200)) + slideInVertically(tween(260)) { it },
-                    exit = fadeOut(tween(150)) + slideOutVertically(tween(200)) { it }
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    0f to Color.Transparent,
-                                    0.55f to VaultBackground.copy(alpha = 0.85f),
-                                    1f to VaultBackground
-                                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.55f to VaultBackground.copy(alpha = 0.85f),
+                                1f to VaultBackground
                             )
-                            .navigationBarsPadding()
-                            .padding(top = 28.dp, bottom = FloatingNavBarBottomMargin),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        FloatingNavBar(
-                            items = navItems,
-                            selectedKey = currentRoute,
-                            accent = gameAccentColor(selectedGame),
-                            onSelect = { item ->
-                                if (item.key != currentRoute) {
-                                    navController.navigate(item.key) {
-                                        popUpTo(TopLevelTab.SETS.route) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                }
-                            }
                         )
-                    }
+                        .navigationBarsPadding()
+                        .padding(top = 28.dp, bottom = FloatingNavBarBottomMargin),
+                    contentAlignment = Alignment.Center
+                ) {
+                    FloatingNavBar(
+                        items = navItems,
+                        selectedKey = TopLevelTab.of(currentRoute).route,
+                        accent = gameAccentColor(selectedGame),
+                        onSelect = { navController.openTab(it.key, TopLevelTab.SETS.route, atTab = isTopLevel) }
+                    )
                 }
             }
         }
@@ -664,6 +658,20 @@ private fun TcgVaultRoot(
             onBack = listsViewModel::backToAddCardResults,
             onAdd = listsViewModel::addCardToList,
             onDismiss = listsViewModel::closeAddCard
+        )
+    }
+
+    versions?.let {
+        VersionsSheet(it, onSelect = listsViewModel::chooseVersion, onDismiss = listsViewModel::closeVersions)
+    }
+
+    detailCard?.let { item ->
+        CardDetailBottomSheet(
+            item = item,
+            onDismiss = listsViewModel::hideDetails,
+            onAdjustQuantity = { viewModel.adjustCardQuantity(item.card.id, it) },
+            onToggleFavorite = { viewModel.toggleCardFavorite(item.card.id) },
+            lists = cardLists
         )
     }
 

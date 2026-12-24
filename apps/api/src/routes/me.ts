@@ -23,7 +23,7 @@ import * as lists from '../lists.js'
 import { cardsById, cardStates, customCards, setNames } from '../lists.js'
 import { findMetaDeck, listFromDeck, withOwned } from '../meta.js'
 import type { CardRow, Game } from '../schema.js'
-import { parseDecklist } from '../names.js'
+import { nameKey, parseDecklist } from '../names.js'
 import { findPrices } from '../prices.js'
 import { validate } from '../validate.js'
 import { gameSchema } from './catalog.js'
@@ -175,7 +175,10 @@ export const meRoutes = new Hono<AuthEnv>()
     const { game, name } = c.req.valid('query')
     const printings = await catalog.findPrintings(game, name)
     const stateOf = await cardStates(c.get('user').id, printings.map((p) => p.card.id))
-    return c.json({ printings: printings.map((p) => ({ ...p, owned: stateOf(p.card.id).quantity })) }, 200)
+    return c.json({ printings: printings.map((p) => {
+      const { quantity, favorite } = stateOf(p.card.id)
+      return { ...p, owned: quantity, favorite }
+    }) }, 200)
   })
 
   /** The user's lists for a game, and all lists of others that concern them. */
@@ -194,7 +197,7 @@ export const meRoutes = new Hono<AuthEnv>()
       listSettings.extend({
         id: z.uuid(),
         people,
-        /** Puts the cards of a tournament deck on the new list, or only those the user does not have. */
+        /** Puts the cards of a tournament deck on the new list. With missingOnly it shows those the user lacks, now and later. */
         deck: z.object({ id: z.string().max(300), missingOnly: z.boolean() }).optional(),
       }),
     ),
@@ -203,13 +206,11 @@ export const meRoutes = new Hono<AuthEnv>()
       const { id, people, deck, ...settings } = c.req.valid('json')
       const from = deck && (await findMetaDeck(deck.id))
       if (deck && (!from || settings.game !== 'YUGIOH')) return c.json({ error: 'No such deck.' }, 404)
-      const cards =
-        deck && from
-          ? listFromDeck(from.cards, await lists.ownedByName(userId, 'YUGIOH'), deck.missingOnly)
-          : []
+      const cards = from ? listFromDeck(from.cards) : []
+      const missingOnly = deck?.missingOnly || undefined
       const now = Date.now()
       await mutateItems(userId, async () => [
-        { kind: 'card_list', key: id, data: { ...settings, createdAt: now } },
+        { kind: 'card_list', key: id, data: { ...settings, createdAt: now, missingOnly } },
         ...cards.map(({ name, quantity }): Change => {
           const entryKey = anyVersionKey(settings.game, name)
           const data = { listId: id, entryKey, foil: false, cardId: null, cardName: name, quantity, updatedAt: now }
@@ -267,12 +268,17 @@ export const meRoutes = new Hono<AuthEnv>()
       const userId = c.get('user').id
       const listId = c.req.param('id')
       const { delta, ...card } = c.req.valid('json')
+      const list = await ownList(db, userId, listId)
+      const { game } = list
+      // What the user has is part of the number on such a list, so [delta] comes on top of it.
+      const owned = lists.followsCollection(list, card)
+        ? ((await lists.ownedByName(userId, game)).get(nameKey(card.cardName)) ?? 0)
+        : 0
       await mutateItems(userId, async (tx): Promise<Change[]> => {
-        const { game } = await ownList(tx, userId, listId)
         const entryKey = card.cardId ?? anyVersionKey(game, card.cardName)
         const key = listCardKey(listId, card.foil, entryKey)
         const existing = (await readItems(userId, 'list_card', { keys: [key], tx })).get(key)
-        const quantity = (existing?.quantity ?? 0) + delta
+        const quantity = Math.max(existing?.quantity ?? 0, owned) + delta
         const data = quantity > 0 ? { listId, entryKey, ...card, quantity, updatedAt: Date.now() } : null
         return [{ kind: 'list_card', key, data }]
       })

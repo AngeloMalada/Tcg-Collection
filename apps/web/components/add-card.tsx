@@ -190,12 +190,12 @@ function PickVersion(props: { slug: GameSlug; list: TargetList; name: string; on
   )
 }
 
-/** One printing to choose from. */
-function PrintingOption(props: {
+/** One printing to choose from, in a group of radio buttons if it can be [selected]. */
+export function PrintingOption(props: {
   slug: GameSlug
   printing: Omit<Printing, 'owned'>
   owned: number
-  selected: boolean
+  selected?: boolean
   onSelect: () => void
 }) {
   const { card, setName, setCode, releaseDate } = props.printing
@@ -214,7 +214,7 @@ function PrintingOption(props: {
 
 function Version(props: {
   slug: GameSlug
-  selected: boolean
+  selected?: boolean
   imageUrl: string | null | undefined
   title: string
   subtitle: string
@@ -224,10 +224,10 @@ function Version(props: {
   return (
     <button
       type="button"
-      role="radio"
+      role={props.selected === undefined ? undefined : 'radio'}
       aria-checked={props.selected}
       onClick={props.onSelect}
-      className="flex items-center gap-2.5 rounded-lg border-2 border-border transition-colors px-2.5 py-1.5 text-left aria-checked:border-ink aria-checked:bg-raised"
+      className="flex items-center gap-2.5 rounded-lg border-2 border-border transition-colors hover:border-muted px-2.5 py-1.5 text-left aria-checked:border-ink aria-checked:bg-raised"
     >
       <CardImage src={props.imageUrl} className="w-9 rounded" fallback={<GameBadge game={GAMES[props.slug].game} />} />
       <span className="min-w-0 flex-1">

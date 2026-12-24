@@ -25,8 +25,49 @@ async function findLists(ids: string[]): Promise<List[]> {
   return rows.map(({ data, ...row }) => ({ ...data, ...row }))
 }
 
+/** The cards on these [lists] of one user, by the list's id. Lists of missing cards leave out what the user has by now. */
+async function cardsOnLists(userId: string, lists: Map<string, Pick<List, 'game' | 'missingOnly'>>) {
+  const games = new Set([...lists.values()].filter((l) => l.missingOnly).map((l) => l.game))
+  const [cards, ...owned] = await Promise.all([
+    readItems(userId, 'list_card'),
+    ...[...games].map(async (game) => [game, await ownedByName(userId, game)] as const),
+  ])
+  const ownedIn = new Map(owned)
+  return [...cards.values()].flatMap((card) => {
+    const list = lists.get(card.listId)
+    if (!list) return []
+    if (!followsCollection(list, card)) return [card]
+    const quantity = card.quantity - (ownedIn.get(list.game)!.get(nameKey(card.cardName)) ?? 0)
+    return quantity > 0 ? [{ ...card, quantity }] : []
+  })
+}
+
+/** Whether the copies the user has count towards this card on the list. */
+export const followsCollection = (
+  list: Pick<List, 'missingOnly'>,
+  card: Pick<ItemData<'list_card'>, 'cardId' | 'foil'>,
+) => list.missingOnly === true && card.cardId === null && !card.foil
+
 /** Copies on each of [lists], by list id. */
-async function countCards(lists: { id: string; ownerId: string }[]): Promise<Map<string, number>> {
+async function countCards(lists: List[]): Promise<Map<string, number>> {
+  const missing = Map.groupBy(
+    lists.filter((l) => l.missingOnly),
+    (l) => l.ownerId,
+  )
+  const [stored, ...counted] = await Promise.all([
+    countStoredCards(lists.filter((l) => !l.missingOnly)),
+    ...[...missing].map(async ([ownerId, own]) => {
+      const cards = await cardsOnLists(ownerId, new Map(own.map((l) => [l.id, l])))
+      return own.map((l) => {
+        const onList = cards.filter((c) => c.listId === l.id)
+        return [l.id, onList.reduce((n, c) => n + c.quantity, 0)] as const
+      })
+    }),
+  ])
+  return new Map([...stored, ...counted.flat()])
+}
+
+async function countStoredCards(lists: { id: string; ownerId: string }[]): Promise<Map<string, number>> {
   if (lists.length === 0) return new Map()
   const listId = sql<string>`${userItems.data}->>'listId'`
   const rows = await db
@@ -205,15 +246,15 @@ export async function ownedByName(userId: string, game: Game) {
 
 /** What the viewer has of the cards on a list, by card name where any printing counts. */
 async function viewerState(userId: string, game: Game) {
-  const [owned, lists, listCards, stateOf] = await Promise.all([
+  const lists = await readItems(userId, 'card_list')
+  const [owned, listCards, stateOf] = await Promise.all([
     ownedByName(userId, game),
-    readItems(userId, 'card_list'),
-    readItems(userId, 'list_card'),
+    cardsOnLists(userId, lists),
     cardStates(userId),
   ])
   const listed = (type: 'WANT' | 'TRADE') =>
     countBy(
-      [...listCards.values()].filter((c) => {
+      listCards.filter((c) => {
         const list = lists.get(c.listId)
         return list?.game === game && list.type === type
       }),
@@ -230,7 +271,7 @@ async function viewerState(userId: string, game: Game) {
 
 /** The cards on a list, by name, with what [viewerId] owns, wants and trades of them. */
 export async function listEntries(list: List, viewerId: string | undefined) {
-  const entries = [...(await readItems(list.ownerId, 'list_card')).values()].filter((e) => e.listId === list.id)
+  const entries = await cardsOnLists(list.ownerId, new Map([[list.id, list]]))
   const [cards, setName, printings, viewer, prices] = await Promise.all([
     cardsById(
       list.ownerId,

@@ -78,7 +78,7 @@ export function ListForm(props: {
               [
                 'missing',
                 'Only missing cards',
-                deck.missing > 0 ? `The ${cards(deck.missing)} you do not own yet, in any version` : 'You own every card of this deck',
+                deck.missing > 0 ? `The ${cards(deck.missing)} you do not own yet. Cards you add to your collection leave the list by themselves.` : 'You own every card of this deck',
               ],
             ]}
           />

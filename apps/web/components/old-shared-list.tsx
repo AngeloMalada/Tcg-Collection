@@ -53,7 +53,7 @@ export function OldSharedList({ lastGame }: { lastGame: GameSlug }) {
           />
         </div>
       </header>
-      <main className="page pt-3 pb-16">
+      <main className="page pt-3 pb-28">
         {list === null || entries === null ? (
           <p className="panel p-6 text-sm text-muted">
             {list === null

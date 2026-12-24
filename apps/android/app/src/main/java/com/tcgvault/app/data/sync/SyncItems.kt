@@ -27,7 +27,8 @@ data class CardListData(
     val game: TcgGame,
     val type: CardListType,
     @SerialName("public") val isPublic: Boolean,
-    val createdAt: Long
+    val createdAt: Long,
+    val missingOnly: Boolean = false
 )
 
 @Serializable
@@ -86,9 +87,9 @@ object SyncItems {
 
     fun CollectionEntryEntity.toData() = CollectionData(quantity, foilQuantity, updatedAt)
 
-    fun CardListEntity.toData() = CardListData(name, game, type, isPublic, createdAt)
+    fun CardListEntity.toData() = CardListData(name, game, type, isPublic, createdAt, missingOnly)
 
-    fun CardListData.toEntity(id: String) = CardListEntity(id, name, game, type, isPublic, createdAt)
+    fun CardListData.toEntity(id: String) = CardListEntity(id, name, game, type, isPublic, createdAt, missingOnly)
 
     fun ListCardEntity.toData() = ListCardData(listId, entryKey, foil, cardId, cardName, quantity, updatedAt)
 

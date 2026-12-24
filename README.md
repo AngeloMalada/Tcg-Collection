@@ -42,6 +42,7 @@ Both apps have the same screens, and open each other's card lists.
   which one it is. The Android app asks `POST /v1/catalog/prices` and shows no prices without a connection.
 - **Meta.** The Yu-Gi-Oh! catalog ranks the decks that do best in TCG tournaments, with their decklists from YGOPRODeck
   (`apps/api/src/meta.ts`). A list can be made from a deck: from all of it, or only from the cards the user lacks. The
+  second kind says how many copies the deck needs and shows the ones still missing, so it follows the collection. The
   ranking is read once a day, a decklist once, and the last ones stay when that fails: these pages of YGOPRODeck are not
   part of its documented API and may change.
 - **Web** has a landing page at `/`, which links to the newest APK on GitHub, and the app at `/app`. Links to lists stay

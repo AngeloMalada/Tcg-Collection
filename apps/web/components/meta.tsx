@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { cards, countCards } from '@/lib/lists'
 import type { MetaDeck, MetaDeckSummary, Ranking } from '@/lib/types'
 import { CardRow, rowGrid } from './card-row'
+import { CardVersions } from './card-versions'
 import { CardImage } from './card-sheet'
 import { ProgressBar } from './catalog'
 import { ActionLabel, actionButton, CodeBadge, EmptyMessage } from './controls'
@@ -80,7 +81,7 @@ export function ArchetypeDecks({ archetype, decks }: { archetype: string; decks:
           />
         </div>
       </header>
-      <main className="enter page pt-3 pb-16">
+      <main className="enter page pt-3 pb-28">
         {decks.length === 0 ? (
           <EmptyMessage title="No decklists yet">None of the players has published theirs.</EmptyMessage>
         ) : (
@@ -120,6 +121,8 @@ const SECTIONS = { main: 'Main deck', extra: 'Extra deck', side: 'Side deck' } a
 
 export function MetaDeckView({ archetype, deck }: { archetype: string; deck: MetaDeck }) {
   const [creating, setCreating] = useState(false)
+  /** The name of the card that is open. */
+  const [open, setOpen] = useState<string>()
   const total = countCards(deck.cards)
   const owned = deck.cards.reduce((sum, card) => sum + card.owned, 0)
   return (
@@ -138,7 +141,7 @@ export function MetaDeckView({ archetype, deck }: { archetype: string; deck: Met
         </div>
         <ProgressBar value={owned / total} className="h-0.5" />
       </header>
-      <main className="enter page pt-3 pb-16">
+      <main className="enter page pt-3 pb-28">
         <div className="gap-4 sm:flex sm:items-center sm:justify-between">
           <div className="min-w-0 text-sm">
             <p className="font-medium">{deck.tournament}</p>
@@ -170,6 +173,7 @@ export function MetaDeckView({ archetype, deck }: { archetype: string; deck: Met
                       name={`${card.quantity}× ${card.name}`}
                       imageUrl={card.imageUrl}
                       details={<p className="truncate text-xs text-muted">{card.cardType}</p>}
+                      onOpen={() => setOpen(card.name)}
                     >
                       <span
                         className={`flex items-center gap-1 pr-1 font-mono text-xs font-semibold ${card.owned > 0 ? 'text-emerald' : 'text-muted'}`}
@@ -186,6 +190,7 @@ export function MetaDeckView({ archetype, deck }: { archetype: string; deck: Met
           )
         })}
       </main>
+      {open && <CardVersions game="YUGIOH" name={open} signedIn onClose={() => setOpen(undefined)} />}
       {creating && (
         <ListForm
           slug="yugioh"

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter, useSelectedLayoutSegment } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { GAMES, type GameSlug, isGameSlug } from '@/lib/games'
 import { saveSetting, type Settings } from '@/lib/settings'
@@ -17,7 +17,12 @@ const TABS = [
   ['settings', 'Settings', 'settings'],
 ] as const
 
-const useTab = () => useSelectedLayoutSegment() ?? 'sets'
+/** The tab this screen is on, or was reached from. */
+function useTab() {
+  const [, root, , screen] = usePathname().split('/')
+  if (root !== 'app') return 'lists' // these are at /lists/<id>, for whoever has the link
+  return TABS.find(([key]) => key === screen)?.[0] ?? 'sets'
+}
 
 /** Picks the game, like the selector at the top left of the Android app. The choice is remembered. */
 export function GameSelector({ slug }: { slug: GameSlug }) {
@@ -81,7 +86,7 @@ export function ThemeToggle() {
   )
 }
 
-/** The floating bar at the bottom. Scanning, in the middle, stands out. */
+/** The floating bar at the bottom of every screen. Scanning, in the middle, stands out. */
 export function NavBar({ slug }: { slug: GameSlug }) {
   const tab = useTab()
   return (

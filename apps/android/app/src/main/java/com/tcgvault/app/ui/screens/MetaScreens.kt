@@ -156,7 +156,8 @@ fun ArchetypeScreen(
     decks: Load<List<MetaDeckSummary>>,
     onBack: () -> Unit,
     onOpen: (MetaDeckSummary) -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    bottomContentPadding: Dp
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Header(archetype, (decks as? Load.Ready)?.let { "${it.value.size} tournament decklists" }, TextMuted, onBack)
@@ -164,7 +165,7 @@ fun ArchetypeScreen(
         Loaded(decks, onRetry) { found ->
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding)
             ) {
                 if (found.isEmpty()) {
                     item { Message("No decklists yet", "None of the players has published theirs.") }
@@ -202,7 +203,9 @@ fun MetaDeckScreen(
     state: Load<OwnedMetaDeck>,
     onBack: () -> Unit,
     onCreateList: (OwnedMetaDeck) -> Unit,
-    onRetry: () -> Unit
+    onOpenCard: (name: String) -> Unit,
+    onRetry: () -> Unit,
+    bottomContentPadding: Dp
 ) {
     val opened = (state as? Load.Ready)?.value
     Column(modifier = Modifier.fillMaxSize()) {
@@ -221,17 +224,22 @@ fun MetaDeckScreen(
             trackColor = SubtleBorder,
             drawStopIndicator = {}
         )
-        Loaded(state, onRetry) { found -> DeckCards(found) { onCreateList(found) } }
+        Loaded(state, onRetry) { found -> DeckCards(found, { onCreateList(found) }, onOpenCard, bottomContentPadding) }
     }
 }
 
 @Composable
-private fun DeckCards(found: OwnedMetaDeck, onCreateList: () -> Unit) {
+private fun DeckCards(
+    found: OwnedMetaDeck,
+    onCreateList: () -> Unit,
+    onOpenCard: (name: String) -> Unit,
+    bottomContentPadding: Dp
+) {
     val deck = found.deck
     val sections = remember(found) { found.cards.groupBy { it.card.section } }
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding)
     ) {
         item(key = "about") {
             Column {
@@ -266,15 +274,17 @@ private fun DeckCards(found: OwnedMetaDeck, onCreateList: () -> Unit) {
                     Mono("${cards.sumOf { it.card.quantity }}", TextMuted)
                 }
             }
-            items(cards, key = { "$section|${it.card.name}" }) { DeckCardRow(it) }
+            items(cards, key = { "$section|${it.card.name}" }) { item ->
+                DeckCardRow(item) { onOpenCard(item.card.name) }
+            }
         }
     }
 }
 
 @Composable
-private fun DeckCardRow(item: OwnedMetaCard) {
+private fun DeckCardRow(item: OwnedMetaCard, onClick: () -> Unit) {
     val (card, owned) = item
-    Panel {
+    Panel(onClick = onClick) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,

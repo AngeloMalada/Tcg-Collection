@@ -24,7 +24,11 @@ export const itemData = {
   /** key: card id */
   collection: z.object({ quantity, foilQuantity: quantity, updatedAt: z.number().int() }),
   /** key: the list's id, a UUID */
-  card_list: listSettings.extend({ createdAt: z.number().int() }),
+  card_list: listSettings.extend({
+    createdAt: z.number().int(),
+    /** Its any-version cards say how many the owner needs in all; it shows the ones they still lack. See cardsOnLists(). */
+    missingOnly: z.boolean().optional(),
+  }),
   /** key: `${listId}|${foil}|${entryKey}` */
   list_card: z.object({
     listId: z.uuid(),

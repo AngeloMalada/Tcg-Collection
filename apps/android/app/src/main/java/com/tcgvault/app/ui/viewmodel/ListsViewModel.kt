@@ -89,6 +89,9 @@ sealed interface OpenListState {
         OpenListState
 }
 
+/** A card in any version, and its [printings] once they are known. */
+data class CardVersions(val name: String, val printings: List<CardPrintingOption>? = null)
+
 /** The sheet that makes or changes a list. Who it is shared with is only known online. */
 data class ListFormState(
     /** Null for a new list. */
@@ -268,7 +271,7 @@ class ListsViewModel(
     }
 
     private val detailCardId = MutableStateFlow<String?>(null)
-    /** The card of someone else's list whose details are open. */
+    /** The card whose details are open. */
     val detailCard: StateFlow<CardWithCollection?> = detailCardId
         .flatMapLatest { id -> if (id == null) flowOf(null) else repository.observeCard(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -278,6 +281,39 @@ class ListsViewModel(
             repository.saveCard(card.toEntity())
             detailCardId.value = card.id
         }
+    }
+
+    /** Shows the details of a card from this device. */
+    fun showDetails(cardId: String) {
+        detailCardId.value = cardId
+    }
+
+    private val _versions = MutableStateFlow<CardVersions?>(null)
+    /** The printings to choose from after opening a card in any version. */
+    val versions: StateFlow<CardVersions?> = _versions.asStateFlow()
+    private var versionsJob: Job? = null
+
+    fun showVersions(game: TcgGame, name: String) {
+        versionsJob?.cancel()
+        _versions.value = CardVersions(name)
+        versionsJob = viewModelScope.launch {
+            val printings = repository.findPrintings(game, name)
+            val only = printings.singleOrNull()
+            if (only != null) chooseVersion(only) else _versions.value = CardVersions(name, printings)
+        }
+    }
+
+    fun chooseVersion(printing: CardPrintingOption) {
+        closeVersions()
+        viewModelScope.launch {
+            repository.saveCard(printing.card)
+            showDetails(printing.card.id)
+        }
+    }
+
+    fun closeVersions() {
+        versionsJob?.cancel()
+        _versions.value = null
     }
 
     fun hideDetails() {
@@ -340,7 +376,7 @@ class ListsViewModel(
 
     /**
      * Saves the list on this device at once; whom it is shared with needs a connection. A list made
-     * from a deck gets its cards, or with [missingOnly] those the user does not have.
+     * from a deck gets its cards. With [missingOnly] it shows those the user lacks, now and later.
      */
     fun saveList(
         name: String,
@@ -359,7 +395,7 @@ class ListsViewModel(
                 repository.saveList(list)
             } else {
                 val printings = form.deck.deck.cards.mapNotNull { it.card?.toEntity() }
-                repository.createList(list, form.deck.forList(missingOnly), printings)
+                repository.createList(list.copy(missingOnly = missingOnly), form.deck.forList(), printings)
             }
             val people = form.people
             if (isSignedIn && people != null && people.toSet() != savedPeople.toSet()) {

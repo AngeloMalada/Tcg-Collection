@@ -25,6 +25,16 @@ import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.TcgGame
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * How many copies of the card [ListCardEntity] `lc` its list `l` shows: a list of missing cards
+ * leaves out those the user has by now, of any version. The backend does the same in lists.ts.
+ */
+private const val SHOWN_QUANTITY = """
+    (CASE WHEN l.missingOnly = 1 AND lc.cardId IS NULL AND lc.foil = 0 THEN MAX(0, lc.quantity - COALESCE(
+        (SELECT SUM(o.quantity) FROM collection_entries o INNER JOIN tcg_cards oc ON oc.id = o.cardId
+         WHERE oc.game = l.game AND LOWER(oc.name) = LOWER(lc.cardName)), 0))
+     ELSE lc.quantity END)"""
+
 @Dao
 interface TcgDao {
 
@@ -252,7 +262,7 @@ interface TcgDao {
 
     @Query(
         """
-        SELECT l.*, COALESCE((SELECT SUM(quantity) FROM card_list_cards WHERE listId = l.id), 0) AS cards
+        SELECT l.*, COALESCE((SELECT SUM($SHOWN_QUANTITY) FROM card_list_cards lc WHERE lc.listId = l.id), 0) AS cards
         FROM card_lists l WHERE l.game = :game
         ORDER BY l.createdAt, l.type DESC, l.name
         """
@@ -304,11 +314,26 @@ interface TcgDao {
         upsertListCards(cards)
     }
 
+    @Query("SELECT * FROM card_lists WHERE id = :id")
+    suspend fun getList(id: String): CardListEntity?
+
+    @Query(
+        """
+        SELECT COALESCE(SUM(ce.quantity), 0)
+        FROM collection_entries ce INNER JOIN tcg_cards c ON c.id = ce.cardId
+        WHERE c.game = :game AND LOWER(c.name) = LOWER(:name)
+        """
+    )
+    suspend fun countOwned(game: TcgGame, name: String): Int
+
     /** Adds [delta] copies to a card on a list, creating it from [template] or removing it at zero. */
     @Transaction
     suspend fun adjustListCard(template: ListCardEntity, delta: Int) {
         val existing = getListCard(template.listId, template.entryKey, template.foil)
-        val newQty = (existing?.quantity ?: 0) + delta
+        // What the user has is part of the number on a list of missing cards, so [delta] comes on top of it.
+        val list = getList(template.listId)?.takeIf { it.missingOnly && template.cardId == null && !template.foil }
+        val owned = list?.let { countOwned(it.game, template.cardName) } ?: 0
+        val newQty = maxOf(existing?.quantity ?: 0, owned) + delta
         if (newQty <= 0) {
             deleteListCard(template.listId, template.entryKey, template.foil)
         } else {
@@ -319,10 +344,11 @@ interface TcgDao {
     /** Copies on all of the user's lists of one type, by card name. */
     @Query(
         """
-        SELECT lc.cardName AS name, SUM(lc.quantity) AS quantity
+        SELECT lc.cardName AS name, SUM($SHOWN_QUANTITY) AS quantity
         FROM card_list_cards lc INNER JOIN card_lists l ON l.id = lc.listId
         WHERE l.game = :game AND l.type = :type
         GROUP BY lc.cardName
+        HAVING SUM($SHOWN_QUANTITY) > 0
         """
     )
     fun observeListedNames(game: TcgGame, type: CardListType): Flow<List<NameCount>>
@@ -363,10 +389,10 @@ interface TcgDao {
      */
     @Query(
         """
-        SELECT le.entryKey AS entryKey,
-               le.foil AS foil,
-               le.quantity AS listQuantity,
-               le.cardName AS cardName,
+        SELECT lc.entryKey AS entryKey,
+               lc.foil AS foil,
+               $SHOWN_QUANTITY AS listQuantity,
+               lc.cardName AS cardName,
                l.game AS game,
                c.id AS card_id, c.setId AS card_setId, c.game AS card_game, c.name AS card_name,
                c.collectorNumber AS card_collectorNumber, c.rarity AS card_rarity,
@@ -378,22 +404,22 @@ interface TcgDao {
                COALESCE(
                    c.imageUrl,
                    (SELECT c2.imageUrl FROM tcg_cards c2
-                    WHERE c2.game = l.game AND LOWER(c2.name) = LOWER(le.cardName) AND c2.imageUrl IS NOT NULL
+                    WHERE c2.game = l.game AND LOWER(c2.name) = LOWER(lc.cardName) AND c2.imageUrl IS NOT NULL
                     LIMIT 1)
                ) AS imageUrl,
-               CASE WHEN le.cardId IS NOT NULL THEN COALESCE(ce.quantity, 0)
+               CASE WHEN lc.cardId IS NOT NULL THEN COALESCE(ce.quantity, 0)
                     ELSE COALESCE((SELECT SUM(ce2.quantity) FROM collection_entries ce2
                                    INNER JOIN tcg_cards c3 ON c3.id = ce2.cardId
-                                   WHERE c3.game = l.game AND LOWER(c3.name) = LOWER(le.cardName)), 0)
+                                   WHERE c3.game = l.game AND LOWER(c3.name) = LOWER(lc.cardName)), 0)
                END AS ownedQuantity,
                COALESCE(ce.foilQuantity, 0) AS foilQuantity
-        FROM card_list_cards le
-        INNER JOIN card_lists l ON l.id = le.listId
-        LEFT JOIN tcg_cards c ON c.id = le.cardId
+        FROM card_list_cards lc
+        INNER JOIN card_lists l ON l.id = lc.listId
+        LEFT JOIN tcg_cards c ON c.id = lc.cardId
         LEFT JOIN tcg_sets s ON s.id = c.setId
-        LEFT JOIN collection_entries ce ON ce.cardId = le.cardId
-        WHERE le.listId = :listId
-        ORDER BY le.cardName COLLATE NOCASE ASC, le.cardId IS NOT NULL, setCode ASC, le.foil ASC
+        LEFT JOIN collection_entries ce ON ce.cardId = lc.cardId
+        WHERE lc.listId = :listId AND $SHOWN_QUANTITY > 0
+        ORDER BY lc.cardName COLLATE NOCASE ASC, lc.cardId IS NOT NULL, setCode ASC, lc.foil ASC
         """
     )
     fun observeListItems(listId: String): Flow<List<CardListItem>>

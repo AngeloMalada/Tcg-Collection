@@ -724,6 +724,26 @@ test('a list can be made from a tournament deck: from all of it, or from what is
   expect(await from(true)).toEqual([['Blue-Eyes White Dragon', 2], ['Destiny Draw', 1], ['Fusion', 1]])
   expect(count('ygoprodeck.com/deck/')).toBe(1)
 
+  // A list of missing cards keeps up with the collection.
+  const id = await makeList(as, { game: 'YUGIOH', deck: { id: 'blue-eyes-turbo-7', missingOnly: true } })
+  const shown = async () => (await ok(await open(id, as))).entries.map((e) => [e.cardName, e.quantity])
+  const onOverview = async () => {
+    const { own } = await ok(await client.v1.me.lists.$get({ query: { game: 'YUGIOH' } }, as))
+    return own.find((l) => l.id === id)!.cards
+  }
+  const own = (delta: number) => client.v1.me.collection.$post({ json: { cardId: BLUE_EYES, delta } }, as)
+  expect(await onOverview()).toBe(4)
+  await own(1)
+  expect(await shown()).toEqual([['Blue-Eyes White Dragon', 1], ['Destiny Draw', 1], ['Fusion', 1]])
+  await own(1)
+  expect(await shown()).toEqual([['Destiny Draw', 1], ['Fusion', 1]])
+  expect(await onOverview()).toBe(2)
+  await addCard(as, id, null, 'Blue-Eyes White Dragon') // one more than the user has
+  expect(await shown()).toContainEqual(['Blue-Eyes White Dragon', 1])
+  await addCard(as, id, null, 'Blue-Eyes White Dragon', -1)
+  await own(-2)
+  expect(await shown()).toContainEqual(['Blue-Eyes White Dragon', 2])
+
   const json = { id: randomUUID(), name: 'X', game: 'YUGIOH' as const, type: 'WANT' as const, public: false, people: [], deck: { id: 'unknown-1', missingOnly: false } }
   expect((await client.v1.me.lists.$post({ json }, as)).status).toBe(404)
 })

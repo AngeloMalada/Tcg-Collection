@@ -92,15 +92,4 @@ data class CardListItem(
     val isAnyVersion: Boolean get() = card == null
 
     fun toPriceRequest() = PriceRequest(entryKey.takeUnless { it.startsWith("any:") }, cardName, foil)
-
-    /** The printing in the shape the shared card detail sheet expects, or null for "any version". */
-    fun asCardWithCollection(): CardWithCollection? = card?.let {
-        CardWithCollection(
-            card = it,
-            ownedQuantity = ownedQuantity,
-            foilQuantity = foilQuantity,
-            setName = setName.orEmpty(),
-            setCode = setCode.orEmpty()
-        )
-    }
 }
