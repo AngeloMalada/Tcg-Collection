@@ -29,7 +29,7 @@ async function send(request: Promise<ApiResponse>): Promise<Result> {
     console.error(err)
     return { error: UNREACHABLE }
   }
-  if (res.status === 401) redirect('/login')
+  if (res.status === 401) redirect('/app/login')
   revalidatePath('/', 'layout') // counts appear on several pages
 }
 
@@ -55,14 +55,14 @@ export async function authenticate(mode: 'login' | 'register', _: AuthState, for
   }
   // Someone who opened a list and had to sign in first gets back to it.
   const next = String(form.get('next') ?? '')
-  redirect(/^\/lists\/[\w-]+$/.test(next) ? next : '/')
+  redirect(/^\/lists\/[\w-]+$/.test(next) ? next : '/app')
 }
 
 export async function signOut() {
   const api = await userApi()
   await api.auth.logout.$post().catch(console.error)
   ;(await cookies()).delete(SESSION_COOKIE)
-  redirect('/login')
+  redirect('/app/login')
 }
 
 export async function changeQuantity(cardId: string, delta: number) {
@@ -99,7 +99,7 @@ export async function updateList(id: string, settings: ListSettings, people: str
 export async function deleteList(id: string, slug: GameSlug): Promise<Result> {
   const failed = await send((await userApi()).me.lists[':id'].$delete({ param: { id } }))
   if (failed) return failed
-  redirect(`/${slug}/lists`)
+  redirect(`/app/${slug}/lists`)
 }
 
 /** Puts [delta] more of a card on one of the user's lists; [cardId] is null for any version of it. */

@@ -136,7 +136,7 @@ function SetCard({ slug, set }: { slug: GameSlug; set: OwnedSet }) {
       </div>
       {/* The link covers the whole card. */}
       <Link
-        href={`/${slug}/sets/${encodeURIComponent(set.id)}`}
+        href={`/app/${slug}/sets/${encodeURIComponent(set.id)}`}
         prefetch={false}
         className="mt-1.5 block truncate text-sm font-semibold after:absolute after:inset-0 after:rounded-lg"
       >

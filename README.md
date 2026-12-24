@@ -36,7 +36,8 @@ Both apps have the same screens, and open each other's card lists.
   An entry for any version costs what the cheapest does, leaving out Magic cards that may not be played and Yu-Gi-Oh!
   cards without an English print. "from" also marks a Yu-Gi-Oh! printing sold in several rarities, as its id does not say
   which one it is. The Android app asks `POST /v1/catalog/prices` and shows no prices without a connection.
-- **Web** talks to the API from the Next.js server only. The session token is in an httpOnly cookie.
+- **Web** has a landing page at `/`, which links to the newest APK on GitHub, and the app at `/app`. Links to lists stay
+  outside `/app`, as the Android app opens and sends them. The app talks to the API from the Next.js server only. The session token is in an httpOnly cookie.
 
 ## Run it locally
 

@@ -4,7 +4,7 @@ import { gameFrom, read, setting, userApi } from '@/lib/api'
 
 export const metadata: Metadata = { title: 'Catalog' }
 
-export default async function CatalogPage({ params }: PageProps<'/[game]/sets'>) {
+export default async function CatalogPage({ params }: PageProps<'/app/[game]/sets'>) {
   const { slug, game } = await gameFrom(params)
   const unique = (await setting('unique')) === 'true' ? 'true' : undefined
   const { me } = await userApi()

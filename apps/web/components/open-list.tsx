@@ -99,7 +99,7 @@ export function OpenList({ slug, list, entries, signedIn }: { slug: GameSlug } &
       <header className="sticky top-0 z-10 border-b border-border bg-bg">
         <div className="page">
           <BackBar
-            href={signedIn ? `/${slug}/lists` : undefined}
+            href={signedIn ? `/app/${slug}/lists` : undefined}
             title={list.name}
             subtitle={
               <p className="mono flex gap-1.5">
@@ -178,7 +178,7 @@ function FollowButton({ list, signedIn }: { list: List; signedIn: boolean }) {
   const [following, change] = useChange(list.following)
   if (!signedIn) {
     return (
-      <Link href={`/login?next=/lists/${list.id}`} className={actionButton(true)}>
+      <Link href={`/app/login?next=/lists/${list.id}`} className={actionButton(true)}>
         Sign in to follow
       </Link>
     )
@@ -339,7 +339,7 @@ export function ListMessage(props: { title: string; children: ReactNode; signIn?
             Sign in
           </Link>
         )}
-        <Link href="/" className={actionButton()}>
+        <Link href="/app" className={actionButton()}>
           Go to TCG Collection
         </Link>
       </div>
