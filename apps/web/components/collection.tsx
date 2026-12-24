@@ -1,7 +1,7 @@
 'use client'
 
 import { useDeferredValue, useState } from 'react'
-import { cheapest, condense, type ShownCard } from '@/lib/cards'
+import { cheapest, condense, ENTRY_SORTS, type EntrySort, type ShownCard, sortEntries } from '@/lib/cards'
 import type { GameSlug } from '@/lib/games'
 import { search } from '@tcg-collection/api/search'
 import type { CardPrice, Collection as CollectionData } from '@/lib/types'
@@ -9,19 +9,26 @@ import { CardRow, rowGrid } from './card-row'
 import { CardSheet, Rarity } from './card-sheet'
 import { EmptyMessage, FavoriteButton, SearchBar, Stepper } from './controls'
 import { Price } from './price'
+import { besideSearch, SortMenu } from './sort-menu'
 import { useQuantity } from './use-change'
 import { useGrowing, useRemembered } from './use-remembered'
+
+const SORTS = { recent: { label: 'Recently added', short: 'Recent' }, ...ENTRY_SORTS }
 
 export function Collection({ slug, collection, unique }: { slug: GameSlug; collection: CollectionData; unique: boolean }) {
   const { stats, pending } = collection
   const [query, setQuery] = useRemembered(`collection:${slug}:query`, '')
+  const [sort, setSort] = useRemembered<EntrySort | 'recent'>('collection:sort', 'recent')
   const [openId, setOpenId] = useState<string>()
   const wanted = useDeferredValue(query)
   const condensed = (cards: CollectionData['cards']): ShownCard[] => (unique ? condense(cards) : cards)
   const found = condensed(search(collection.cards, wanted, (c) => [c.name, c.setName, c.setCode]))
-  const [visible, end] = useGrowing(found, `collection:${slug}`, wanted)
   const prices = new Map(collection.cards.map((c) => [c.id, c.price]))
   const priceOf = (card: ShownCard) => cheapest((card.versions ?? [card]).map((v) => prices.get(v.id) ?? null))
+  // As found: the latest first, or while searching the best matches.
+  const sorted =
+    sort === 'recent' ? found : sortEntries(found, sort, (card) => ({ ...card, card, price: priceOf(card) }))
+  const [visible, end] = useGrowing(sorted, `collection:${slug}`, `${wanted}|${sort}`)
   const open = condensed(collection.cards).find((c) => c.id === openId)
   return (
     <>
@@ -37,7 +44,10 @@ export function Collection({ slug, collection, unique }: { slug: GameSlug; colle
           </div>
         ))}
       </dl>
-      <SearchBar value={query} onChange={setQuery} placeholder="Search collected cards or sets..." />
+      <div className="flex gap-2">
+        <SearchBar value={query} onChange={setQuery} placeholder="Search collected cards or sets..." />
+        <SortMenu sorts={SORTS} value={sort} onChange={setSort} className={besideSearch} />
+      </div>
       {pending > 0 && (
         <p className="mt-3 text-sm text-muted">
           Details of {pending} more cards from your phone are still being downloaded. Reload in a minute to see them.

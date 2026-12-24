@@ -16,7 +16,7 @@ export function SearchBar(props: {
   autoFocus?: boolean
 }) {
   return (
-    <div className="flex h-[42px] w-full items-center gap-2 rounded-lg border border-border bg-surface px-3 focus-within:border-muted">
+    <div className="flex h-[42px] w-full min-w-0 items-center gap-2 rounded-lg border border-border bg-surface px-3 focus-within:border-muted">
       <Icon name="search" className="size-[18px] text-muted" />
       <input
         type="text"
@@ -213,7 +213,7 @@ export function Menu(props: {
         <div
           role="menu"
           aria-label={props.label}
-          className={`absolute top-full z-30 mt-1 min-w-full rounded-lg border border-border bg-surface py-1 shadow-xl ${props.align === 'right' ? 'right-0' : 'left-0'}`}
+          className={`absolute top-full z-30 mt-1 min-w-[max(100%,13rem)] rounded-lg border border-border bg-surface py-1 shadow-xl ${props.align === 'right' ? 'right-0' : 'left-0'}`}
         >
           {props.items.map((item) => (
             <button

@@ -231,6 +231,7 @@ private fun TcgVaultRoot(
 
     val collectionQuery by viewModel.collectionQuery.collectAsState()
     val ownedCards by viewModel.ownedCards.collectAsState()
+    val collectionSort by viewModel.collectionSort.collectAsState()
     val ownedPrices by viewModel.ownedPrices.collectAsState()
     val stats by viewModel.stats.collectAsState()
     val uniqueCardsOnly by viewModel.uniqueCardsOnly.collectAsState()
@@ -246,6 +247,7 @@ private fun TcgVaultRoot(
     val ownLists by remember(selectedGame) { listsViewModel.ownLists(selectedGame) }.collectAsState(null)
     val othersLists by listsViewModel.others.collectAsState()
     val openList by listsViewModel.openList.collectAsState()
+    val listSort by listsViewModel.sort.collectAsState()
     val listPrices by listsViewModel.prices.collectAsState()
     val listDetailCard by listsViewModel.detailCard.collectAsState()
     val listForm by listsViewModel.form.collectAsState()
@@ -454,6 +456,8 @@ private fun TcgVaultRoot(
                         stats = stats,
                         ownedCards = ownedCards,
                         prices = ownedPrices,
+                        sort = collectionSort,
+                        onSortChange = viewModel::updateCollectionSort,
                         query = collectionQuery,
                         onQueryChange = viewModel::updateCollectionQuery,
                         onAdjustQuantity = viewModel::adjustCardQuantity,
@@ -502,6 +506,8 @@ private fun TcgVaultRoot(
                     ListDetailScreen(
                         state = state,
                         prices = listPrices,
+                        sort = listSort,
+                        onSortChange = listsViewModel::updateSort,
                         detailCard = listDetailCard,
                         onBack = { navController.popBackStack() },
                         onAddCard = { if (state is OpenListState.Own) listsViewModel.openAddCard(state.list) },

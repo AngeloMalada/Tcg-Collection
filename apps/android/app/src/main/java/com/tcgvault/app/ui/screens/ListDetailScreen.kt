@@ -66,7 +66,7 @@ import com.tcgvault.app.ui.components.FoilBadge
 import com.tcgvault.app.ui.components.GameBadge
 import com.tcgvault.app.ui.components.PriceText
 import com.tcgvault.app.ui.components.QuantityStepButton
-import com.tcgvault.app.ui.components.VaultSearchBar
+import com.tcgvault.app.ui.components.SearchAndSort
 import com.tcgvault.app.ui.components.cardListAccent
 import com.tcgvault.app.ui.theme.MonoFont
 import com.tcgvault.app.ui.theme.SubtleBorder
@@ -77,6 +77,7 @@ import com.tcgvault.app.ui.theme.VaultEmerald
 import com.tcgvault.app.ui.theme.VaultGold
 import com.tcgvault.app.ui.theme.VaultSurface
 import com.tcgvault.app.ui.theme.VaultSurfaceElevated
+import com.tcgvault.app.ui.viewmodel.EntrySort
 import com.tcgvault.app.ui.viewmodel.OpenListState
 import com.tcgvault.app.ui.viewmodel.TheirCard
 
@@ -86,6 +87,8 @@ fun ListDetailScreen(
     state: OpenListState,
     /** Of the user's own cards, as far as known. */
     prices: Map<PriceRequest, CardPrice>,
+    sort: EntrySort,
+    onSortChange: (EntrySort) -> Unit,
     detailCard: CardWithCollection?,
     onBack: () -> Unit,
     onAddCard: () -> Unit,
@@ -138,6 +141,12 @@ fun ListDetailScreen(
                 ListBody(
                     entries = state.items,
                     keyOf = { "${it.entryKey}|${it.foil}" },
+                    fieldsOf = {
+                        EntrySort.Fields(it.cardName, prices[it.toPriceRequest()], it.card, it.setName ?: it.setCode, it.listQuantity)
+                    },
+                    sort = sort,
+                    onSortChange = onSortChange,
+                    canTrade = false,
                     textOf = { listOf(it.cardName, it.setCode.orEmpty(), it.setName.orEmpty()) },
                     emptyText = "Tap Add card to search for any card, in any version or a specific printing.",
                     header = {
@@ -167,6 +176,12 @@ fun ListDetailScreen(
                 ListBody(
                     entries = state.cards,
                     keyOf = { "${it.entry.entryKey}|${it.entry.foil}" },
+                    fieldsOf = { (entry) ->
+                        EntrySort.Fields(entry.cardName, entry.price, entry.card?.toEntity(), entry.card?.setName ?: entry.card?.setCode, entry.quantity)
+                    },
+                    sort = sort,
+                    onSortChange = onSortChange,
+                    canTrade = list.type != CardListType.OTHER,
                     textOf = { listOf(it.entry.cardName, it.entry.card?.setCode.orEmpty()) },
                     emptyText = "There are no cards on it yet.",
                     header = {
@@ -242,13 +257,21 @@ private fun Header(title: String, onBack: () -> Unit, type: CardListType? = null
 private fun <T> ListBody(
     entries: List<T>,
     keyOf: (T) -> String,
+    fieldsOf: (T) -> EntrySort.Fields,
+    sort: EntrySort,
+    onSortChange: (EntrySort) -> Unit,
+    /** Whether [entries] start with possible trades; otherwise they are in order of name. */
+    canTrade: Boolean,
     textOf: (T) -> List<String>,
     emptyText: String,
     header: @Composable () -> Unit,
     row: @Composable (T, Modifier) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    val visible = remember(entries, query) { FuzzySearch.filter(entries, query, textOf) }
+    val found = remember(entries, query) { FuzzySearch.filter(entries, query, textOf) }
+    val shownSort = if (sort == EntrySort.DEFAULT && !canTrade) EntrySort.NAME else sort
+    // While searching, the best matches come first unless another order was chosen.
+    val visible = if (shownSort == EntrySort.NAME && query.isNotBlank()) found else shownSort.sort(found, fieldsOf)
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -262,7 +285,17 @@ private fun <T> ListBody(
                 if (entries.isEmpty()) {
                     ListMessage("This list is empty", emptyText)
                 } else {
-                    VaultSearchBar(query = query, onQueryChange = { query = it }, placeholder = "Search this list...")
+                    SearchAndSort(
+                        query = query,
+                        onQueryChange = { query = it },
+                        placeholder = "Search this list...",
+                        sort = shownSort,
+                        onSortChange = onSortChange,
+                        options = EntrySort.entries.filter { canTrade || it != EntrySort.DEFAULT },
+                        labelOf = {
+                            if (it == EntrySort.DEFAULT) "Possible trades first" to "Trades" else it.label to it.shortLabel
+                        }
+                    )
                     if (visible.isEmpty()) {
                         ListMessage("No matching cards", "Nothing on this list matches \"${query.trim()}\".")
                     }

@@ -8,8 +8,9 @@ import { filter } from '@tcg-collection/api/search'
 import type { OwnedCard, OwnedSet } from '@/lib/types'
 import { CardImage, CardSheet, Rarity } from './card-sheet'
 import { ProgressBar } from './catalog'
-import { FavoriteButton, GameBadge, Menu, SearchBar, Stepper } from './controls'
+import { FavoriteButton, GameBadge, SearchBar, Stepper } from './controls'
 import { Icon } from './icons'
+import { SortMenu } from './sort-menu'
 import { useQuantity } from './use-change'
 import { useGrowing, useRemembered } from './use-remembered'
 
@@ -18,7 +19,6 @@ const FILTERS = {
   collected: { label: 'Collected', matches: (c: OwnedCard) => c.quantity > 0 },
   missing: { label: 'Missing', matches: (c: OwnedCard) => c.quantity === 0 },
 }
-const SORT_KEYS = Object.keys(SORTS) as Sort[]
 
 /** The title bar of a screen opened from another one. */
 export function BackBar(props: { href?: string; title: string; subtitle?: React.ReactNode }) {
@@ -101,20 +101,7 @@ export function SetCards(props: {
               </button>
             ))}
           </div>
-          <Menu
-            label="Sort cards"
-            align="right"
-            className="pill font-mono text-ink"
-            items={SORT_KEYS.map((key) => ({
-              key,
-              label: SORTS[key].label,
-              selected: key === sort,
-              onSelect: () => setSort(key),
-            }))}
-          >
-            <Icon name="sort" className="size-3.5 text-dim" />
-            {SORTS[sort].short}
-          </Menu>
+          <SortMenu sorts={SORTS} value={sort} onChange={setSort} />
         </div>
         {shown.length === 0 ? (
           <p className="py-20 text-center text-sm text-muted">

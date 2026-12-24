@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -52,17 +53,18 @@ import com.tcgvault.app.ui.components.FavoriteStarButton
 import com.tcgvault.app.ui.components.GameBadge
 import com.tcgvault.app.ui.components.PriceText
 import com.tcgvault.app.ui.components.QuantityStepButton
-import com.tcgvault.app.ui.components.VaultSearchBar
+import com.tcgvault.app.ui.components.ScrollUpOnChange
+import com.tcgvault.app.ui.components.SearchAndSort
 import com.tcgvault.app.ui.components.rarityColor
 import com.tcgvault.app.ui.theme.MonoFont
 import com.tcgvault.app.ui.theme.SubtleBorder
 import com.tcgvault.app.ui.theme.TextMuted
 import com.tcgvault.app.ui.theme.TextPrimary
-import com.tcgvault.app.ui.theme.TextSecondary
 import com.tcgvault.app.ui.theme.VaultEmerald
 import com.tcgvault.app.ui.theme.VaultGold
 import com.tcgvault.app.ui.theme.VaultSurface
 import com.tcgvault.app.ui.theme.VaultSurfaceElevated
+import com.tcgvault.app.ui.viewmodel.EntrySort
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -73,6 +75,8 @@ fun CollectionScreen(
     prices: Map<String, CardPrice>,
     query: String,
     onQueryChange: (String) -> Unit,
+    sort: EntrySort,
+    onSortChange: (EntrySort) -> Unit,
     onAdjustQuantity: (String, Int) -> Unit,
     onToggleCardFavorite: (String) -> Unit,
     cardLists: CardListActions,
@@ -80,6 +84,14 @@ fun CollectionScreen(
 ) {
     var selectedCardId by remember { mutableStateOf<String?>(null) }
     val activeDetail = ownedCards.firstOrNull { it.card.id == selectedCardId }
+
+    val sortedCards = remember(ownedCards, prices, sort) {
+        sort.sort(ownedCards) {
+            EntrySort.Fields(it.card.name, prices[it.card.id], it.card, it.setName, it.ownedQuantity, it.card.isFavorite)
+        }
+    }
+    val listState = rememberLazyListState()
+    ScrollUpOnChange(sort) { listState.scrollToItem(0) }
 
     val animTotal by animateIntAsState(stats.totalCopies, tween(380), label = "statTotal")
     val animUnique by animateIntAsState(stats.uniqueCards, tween(380), label = "statUnique")
@@ -126,10 +138,12 @@ fun CollectionScreen(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        VaultSearchBar(
+        SearchAndSort(
             query = query,
             onQueryChange = onQueryChange,
-            placeholder = "Search collected cards or sets..."
+            placeholder = "Search collected cards or sets...",
+            sort = sort,
+            onSortChange = onSortChange
         )
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -161,10 +175,11 @@ fun CollectionScreen(
             }
         } else {
             LazyColumn(
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = bottomContentPadding)
             ) {
-                items(ownedCards, key = { it.card.id }) { item ->
+                items(sortedCards, key = { it.card.id }) { item ->
                     OwnedCardRow(
                         item = item,
                         price = prices[item.card.id],
