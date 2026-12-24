@@ -26,7 +26,7 @@ import type { CardRow, Game } from '../schema.js'
 import { nameKey, parseDecklist } from '../names.js'
 import { findPrices } from '../prices.js'
 import { validate } from '../validate.js'
-import { gameSchema } from './catalog.js'
+import { gameSchema, searchSchema } from './catalog.js'
 
 /** A deck from the catalog or one of the user's own. */
 async function findDeck(userId: string, preconId: string) {
@@ -169,6 +169,16 @@ export const meRoutes = new Hono<AuthEnv>()
     const { cardId, delta } = c.req.valid('json')
     await mutateItems(userId, (tx) => collectionChanges(tx, userId, new Map([[cardId, delta]])))
     return c.json({ ok: true }, 200)
+  })
+
+  /** Cards of any version by name, with how many copies the user has. */
+  .get('/cards', validate('query', searchSchema), async (c) => {
+    const { game, q } = c.req.valid('query')
+    const [{ cards }, owned] = await Promise.all([
+      catalog.searchCards(game, q),
+      lists.ownedByName(c.get('user').id, game),
+    ])
+    return c.json({ cards: cards.map((card) => ({ ...card, owned: owned.get(nameKey(card.name)) ?? 0 })) }, 200)
   })
 
   .get('/printings', validate('query', z.object({ game: gameSchema, name: text.min(1) })), async (c) => {

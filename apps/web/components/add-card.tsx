@@ -12,6 +12,7 @@ import { Icon } from './icons'
 import { Rolling } from './motion'
 import { toast } from './toast'
 import { save } from './use-change'
+import { useSearch } from './use-search'
 
 type TargetList = Pick<ListSummary, 'id' | 'name' | 'type'>
 
@@ -33,23 +34,7 @@ export function AddCard({ slug, list, onClose }: { slug: GameSlug; list: TargetL
 function NameSearch({ slug, onPick }: { slug: GameSlug; onPick: (name: string) => void }) {
   const { game } = GAMES[slug]
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<{ query: string; names: string[] | null }>()
-  const wanted = query.trim()
-
-  useEffect(() => {
-    if (wanted.length < 2) return
-    let current = true
-    const timer = setTimeout(() => {
-      searchNames(game, wanted).then(
-        (names) => current && setResults({ query: wanted, names }),
-        () => current && setResults({ query: wanted, names: null }),
-      )
-    }, 300)
-    return () => {
-      current = false
-      clearTimeout(timer)
-    }
-  }, [game, wanted])
+  const { wanted, searching, found: names } = useSearch(game, query, searchNames)
 
   const note = 'py-3 text-sm text-muted'
   return (
@@ -58,16 +43,16 @@ function NameSearch({ slug, onPick }: { slug: GameSlug; onPick: (name: string) =
       <div className="mt-2 min-h-72">
         {wanted.length < 2 ? (
           <p className={note}>Type at least two letters.</p>
-        ) : !results || (results.query !== wanted && !results.names?.length) ? (
+        ) : searching && !names?.length ? (
           <p className="py-3">
             <Spinner label="Searching..." />
           </p>
-        ) : results.names === null ? (
+        ) : !names ? (
           <p className={note}>Search is not available right now. Please try again.</p>
-        ) : results.names.length === 0 ? (
+        ) : names.length === 0 ? (
           <p className={note}>No cards match “{wanted}”.</p>
         ) : (
-          results.names.map((n) => (
+          names.map((n) => (
             <button
               key={n}
               type="button"

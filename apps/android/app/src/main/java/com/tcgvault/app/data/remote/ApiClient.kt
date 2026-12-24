@@ -259,6 +259,13 @@ private data class DeckResponse(val cards: List<ApiDeckCard>)
 private data class NamesResponse(val names: List<String>)
 
 @Serializable
+private data class FoundCardsResponse(val cards: List<FoundCard>)
+
+/** A card of any version, with one of its pictures. */
+@Serializable
+data class FoundCard(val name: String, val cardType: String = "", val imageUrl: String? = null)
+
+@Serializable
 private data class PrintingsResponse(val printings: List<ApiPrinting>)
 
 /** Talks to the TCG Collection backend (apps/api): the card catalog, accounts and collection sync. */
@@ -290,6 +297,11 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
         get<NamesResponse>("catalog", "search") {
             addQueryParameter("game", game.name).addQueryParameter("q", query)
         }.names
+
+    suspend fun searchCards(game: TcgGame, query: String): List<FoundCard> =
+        get<FoundCardsResponse>("catalog", "cards") {
+            addQueryParameter("game", game.name).addQueryParameter("q", query)
+        }.cards
 
     suspend fun fetchPrintings(game: TcgGame, name: String): List<ApiPrinting> =
         get<PrintingsResponse>("catalog", "printings") {

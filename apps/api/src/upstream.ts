@@ -235,6 +235,14 @@ export async function fetchMtgProductIds(scryfallIds: string[]): Promise<Map<str
   return new Map(scryfallIds.map((id) => [id, found.get(id) ?? null]))
 }
 
+/** One printing of each of up to 75 cards. Double-faced cards are found by their front face. */
+export async function fetchMtgCardsByName(names: string[]): Promise<CardRow[]> {
+  const { data } = await getJson('https://api.scryfall.com/cards/collection', {
+    identifiers: names.map((name) => ({ name: name.split(' // ')[0] })),
+  })
+  return data.map((c: Json) => parseScryfallCard(c, c.set))
+}
+
 export async function fetchMtgNames(): Promise<string[]> {
   return (await getJson('https://api.scryfall.com/catalog/card-names')).data
 }
@@ -338,11 +346,10 @@ const parseYugiohPrintings = (c: Json): YugiohPrinting[] =>
       rarity: s.set_rarity ?? 'Common',
     }))
 
-/** Printings of the card called exactly [name]. */
-export async function fetchYugiohPrintings(name: string) {
-  const root = await findJson(`${YGO}/cardinfo.php?name=${encodeURIComponent(name)}`)
-  const c = root?.data?.[0]
-  return c ? parseYugiohPrintings(c) : []
+/** Printings of the cards called exactly like one of [names]. */
+export async function fetchYugiohPrintings(...names: string[]) {
+  const root = await findJson(`${YGO}/cardinfo.php?name=${encodeURIComponent(names.join('|'))}`)
+  return ((root?.data ?? []) as Json[]).flatMap(parseYugiohPrintings)
 }
 
 export async function fetchYugiohNames(): Promise<string[]> {

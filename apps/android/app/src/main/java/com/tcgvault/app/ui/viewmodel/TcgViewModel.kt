@@ -18,12 +18,14 @@ import com.tcgvault.app.data.remote.CardPrice
 import com.tcgvault.app.data.remote.GitHubUpdateChecker
 import com.tcgvault.app.data.remote.PriceRequest
 import com.tcgvault.app.data.repository.CardPrices
+import com.tcgvault.app.data.repository.CardSearch
 import com.tcgvault.app.data.repository.TcgRepository
 import com.tcgvault.app.data.sync.AccountState
 import com.tcgvault.app.data.sync.SyncManager
 import com.tcgvault.app.data.sync.SyncStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +37,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 
 /** After Clerk's sign-in screen: joining this device to the account. */
@@ -216,6 +219,28 @@ class TcgViewModel(
                 .let { released -> if (unique) released.map(UniqueCards::setProgress) else released }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Single cards for the catalog's search. The previous results stay while there are no newer ones. */
+    val cardSearch: StateFlow<CardSearch> = run {
+        var game: TcgGame? = null
+        var last = CardSearch()
+        combine(_selectedGame, _setsQuery.map { it.trim() }.distinctUntilChanged()) { g, query -> g to query }
+            .transformLatest { (newGame, query) ->
+                if (newGame != game || query.length < 2) last = CardSearch()
+                game = newGame
+                if (query.length >= 2) {
+                    emit(last.copy(isSearching = true))
+                    delay(300) // wait for typing to pause
+                    last = repository.searchCards(newGame, query)
+                }
+                emit(last)
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CardSearch())
+    }
+
+    /** The user's copies of each card of the selected game, of any version, by normalized name. */
+    val ownedByName: StateFlow<Map<String, Int>> = _selectedGame.flatMapLatest(repository::observeOwnedByName)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     val precons: StateFlow<List<PreconWithSummary>> = combine(_selectedGame, _setsQuery) { game, query ->
         game to query

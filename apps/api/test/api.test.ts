@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../src/db.js'
 import app, { type AppType } from '../src/index.js'
 import { refreshMagicPrices } from '../src/prices.js'
+import { cardNames } from '../src/schema.js'
 
 /** Canned answers of the card databases, by URL fragment. */
 const upstream: Record<string, unknown> = {
@@ -46,6 +47,16 @@ const upstream: Record<string, unknown> = {
     ],
   },
   'cardsetsinfo.php?setcode=SDBE-044': { id: 89631139, set_code: 'SDBE-044' },
+  'cardinfo.php?name=Destiny%20HERO%20-%20Doom%20Overlord%7CDestiny%20HERO%20-%20Unprinted': {
+    data: [
+      {
+        id: 7, name: 'Destiny HERO - Doom Overlord', type: 'Fusion Monster',
+        card_sets: [{ set_name: "Duelist's Pack", set_code: 'DP-EN001', set_rarity: 'Rare' }],
+        card_images: [{ image_url_small: 'https://img/doom.jpg' }],
+      },
+      { id: 8, name: 'Destiny HERO - Unprinted', type: 'Effect Monster' },
+    ],
+  },
   'cardinfo.php?name=Destiny%20Draw': {
     data: [
       {
@@ -542,6 +553,20 @@ test('card names are found with words left out, cut short or misspelled', async 
   expect(await find('YUGIOH', 'destny heor doom')).toHaveLength(2)
   expect(await find('MTG', 'lightnign bolt')).toEqual(['Lightning Bolt'])
   expect(fetchMock).toHaveBeenCalledTimes(2) // each game's names once
+})
+
+test('cards are found with a picture and the copies the user has', async () => {
+  const yugi = await signIn()
+  await client.v1.catalog.sets.$get({ query: {} })
+  const names = ['Destiny HERO - Doom Overlord', 'Destiny HERO - Unprinted']
+  await db.insert(cardNames).values({ game: 'YUGIOH', names }).onConflictDoUpdate({ target: cardNames.game, set: { names } })
+  const query = { game: 'YUGIOH' as const, q: 'destiny hero' }
+  const doom = { name: 'Destiny HERO - Doom Overlord', cardType: 'Fusion Monster', imageUrl: 'https://img/doom.jpg' }
+
+  // One that was never printed has nothing to open.
+  expect((await ok(await client.v1.catalog.cards.$get({ query }))).cards).toEqual([doom])
+  await client.v1.me.collection.$post({ json: { cardId: 'ygo:DP:7', delta: 2 } }, yugi)
+  expect((await ok(await client.v1.me.cards.$get({ query }, yugi))).cards).toEqual([{ ...doom, owned: 2 }])
 })
 
 test('a shared list can be read without an account', async () => {

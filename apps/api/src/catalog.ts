@@ -3,6 +3,7 @@ import { categoryFor, isUniversesBeyond } from './categories.js'
 import { expansionNames, marketKey, productsByName, productsInSet, raritiesInOrder } from './cardmarket.js'
 import { db } from './db.js'
 import { cardNames, type CardRow, cards, type Game, marketExpansions, marketProducts, preconCards, type PreconRow, precons, type SetRow, sets } from './schema.js'
+import { nameKey } from './names.js'
 import * as scan from './scan.js'
 import { search } from './search.js'
 import * as upstream from './upstream.js'
@@ -222,6 +223,45 @@ export async function searchNames(game: Game, query: string): Promise<string[]> 
   return game === 'MTG' ? upstream.searchMtgNames(query) : upstream.searchYugiohNames(query)
 }
 
+/** A card of any version, with one of its pictures. */
+export type FoundCard = Pick<CardRow, 'name' | 'cardType' | 'imageUrl'>
+
+/** Cards whose names match [query], best first. [complete] is false if pictures could not be read just now. */
+export async function searchCards(game: Game, query: string): Promise<{ cards: FoundCard[]; complete: boolean }> {
+  const names = await searchNames(game, query)
+  const byName = new Map<string, FoundCard>()
+  const add = (rows: CardRow[]) => {
+    for (const { name, cardType, imageUrl } of rows) {
+      if (!byName.get(nameKey(name))?.imageUrl) byName.set(nameKey(name), { name, cardType, imageUrl })
+    }
+  }
+  add(await getCardsByName(game, names))
+  const unknown = names.filter((name) => !byName.has(nameKey(name)))
+  let complete = true
+  if (unknown.length > 0) {
+    try {
+      add(await fetchByName(game, unknown))
+    } catch (err) {
+      console.error('Card search:', err)
+      complete = false
+    }
+  }
+  const cards = names.flatMap((name) => {
+    const found = byName.get(nameKey(name))
+    // One that is in none of our sets has no versions to open.
+    return found ? [{ ...found, name }] : complete ? [] : [{ name, cardType: '', imageUrl: null }]
+  })
+  return { cards, complete }
+}
+
+/** Makes cards that are not in the catalog yet part of it. */
+async function fetchByName(game: Game, names: string[]): Promise<CardRow[]> {
+  if (game === 'YUGIOH') return saveYugiohPrintings(await upstream.fetchYugiohPrintings(...names))
+  const found = await upstream.fetchMtgCardsByName(names)
+  await upsertCards(found)
+  return found
+}
+
 export type Printing = { card: CardRow; setName: string; setCode: string; releaseDate: string }
 
 /** Every printing of the card called [name], newest first. */
@@ -287,7 +327,7 @@ export async function refreshMarket() {
       .values(part)
       .onConflictDoUpdate({ target: marketExpansions.id, set: { names: sql`excluded.names` } })
   }
-  const products = [...productsByName(singles, prices)].map(([nameKey, products]) => ({ nameKey, products }))
+  const products = [...productsByName(singles, prices)].map(([key, products]) => ({ nameKey: key, products }))
   for (const part of chunk(products, 2000)) {
     await db
       .insert(marketProducts)

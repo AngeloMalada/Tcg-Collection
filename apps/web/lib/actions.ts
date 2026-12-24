@@ -108,6 +108,11 @@ export async function searchNames(game: Game, q: string) {
   return (await read(publicApi.catalog.search.$get({ query: { game, q } }))).names
 }
 
+/** Cards of any version whose names match [q], with how many copies the user has. */
+export async function searchCards(game: Game, q: string) {
+  return (await read((await userApi()).me.cards.$get({ query: { game, q } }))).cards
+}
+
 export async function findPrintings(game: Game, name: string) {
   return (await read((await userApi()).me.printings.$get({ query: { game, name } }))).printings
 }

@@ -427,6 +427,9 @@ interface TcgDao {
     @Query("SELECT DISTINCT name FROM tcg_cards WHERE game = :game")
     suspend fun getCardNames(game: TcgGame): List<String>
 
+    @Query("SELECT * FROM tcg_cards WHERE game = :game AND name IN (:names)")
+    suspend fun getCardsByNames(game: TcgGame, names: List<String>): List<TcgCardEntity>
+
     @Query(
         """
         SELECT c.*,

@@ -236,6 +236,8 @@ private fun TcgVaultRoot(
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val setsQuery by viewModel.setsQuery.collectAsState()
     val sets by viewModel.sets.collectAsState()
+    val cardSearch by viewModel.cardSearch.collectAsState()
+    val ownedByName by viewModel.ownedByName.collectAsState()
     val isSyncing by viewModel.isSyncingCatalog.collectAsState()
 
     val precons by viewModel.precons.collectAsState()
@@ -418,6 +420,9 @@ private fun TcgVaultRoot(
                         activePreconCards = activePreconCards,
                         isLoadingPreconCards = isLoadingPreconCards,
                         addingPreconId = addingPreconId,
+                        cardSearch = cardSearch,
+                        ownedByName = ownedByName,
+                        onOpenCard = { listsViewModel.showVersions(selectedGame, it) },
                         query = setsQuery,
                         isSyncing = isSyncing,
                         onSelectCategory = viewModel::selectCategory,

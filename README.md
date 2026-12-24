@@ -13,7 +13,8 @@ Both apps have the same screens, and open each other's card lists.
 ## How it fits together
 
 - **Catalog.** Only the API talks to Scryfall, MTGJSON and YGOPRODeck. It stores what it fetches in Neon: set and
-  deck lists daily (Vercel Cron), the cards of a set or deck the first time someone opens it.
+  deck lists daily (Vercel Cron), the cards of a set or deck the first time someone opens it. The catalog searches sets,
+  decks and single cards; `GET /v1/catalog/cards` finds cards of any set by name, also in sets nobody has opened yet.
 - **Accounts.** People sign in at [Clerk](https://clerk.com) with Google, Discord or Microsoft and choose a username, by
   which others find them to share a list. Both apps show Clerk's own screens and send its session token, valid for a
   minute, to the API. The API checks it with Clerk's public keys and makes the account on the first visit
