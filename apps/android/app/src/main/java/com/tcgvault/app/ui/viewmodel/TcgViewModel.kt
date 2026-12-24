@@ -45,7 +45,7 @@ enum class CardOwnershipFilter(val label: String) {
     MISSING("Missing")
 }
 
-enum class CardSortOrder(val label: String, val shortLabel: String) {
+enum class CardSortOrder(override val label: String, override val shortLabel: String) : SortOption {
     NUMBER("Collector #", "#"),
     NAME_ASC("Name (A–Z)", "A–Z"),
     NAME_DESC("Name (Z–A)", "Z–A"),
@@ -78,6 +78,9 @@ class TcgViewModel(
 
     private val _collectionQuery = MutableStateFlow("")
     val collectionQuery: StateFlow<String> = _collectionQuery.asStateFlow()
+
+    private val _collectionSort = MutableStateFlow(EntrySort.DEFAULT)
+    val collectionSort: StateFlow<EntrySort> = _collectionSort.asStateFlow()
 
     private val _uniqueCardsOnly = MutableStateFlow(initialUniqueCardsOnly)
     /** Global setting: condense every printing of a card into a single entry. */
@@ -336,6 +339,10 @@ class TcgViewModel(
         _collectionQuery.value = query
     }
 
+    fun updateCollectionSort(sort: EntrySort) {
+        _collectionSort.value = sort
+    }
+
     fun updateSetCardQuery(query: String) {
         _setCardQuery.value = query
     }
@@ -505,20 +512,6 @@ class TcgViewModel(
         fun naturalNum(raw: String): Int =
             Regex("\\d+").find(raw)?.value?.toIntOrNull() ?: Int.MAX_VALUE
 
-        fun rarityRank(rarity: String): Int {
-            val r = rarity.trim().lowercase()
-            return when {
-                r.contains("quarter century") || r.contains("starlight") || r.contains("ghost") -> 7
-                r.contains("mythic") || r.contains("secret") || r.contains("collector") || r.contains("ultimate") -> 6
-                r.contains("special") || r.contains("bonus") || r.contains("timeshifted") -> 5
-                r.contains("ultra") -> 5
-                r.contains("super") -> 4
-                r.contains("rare") && !r.contains("uncommon") -> 3
-                r.contains("uncommon") -> 2
-                else -> 1
-            }
-        }
-
         val comparator: Comparator<CardWithCollection> = when (sortOrder) {
             CardSortOrder.NUMBER -> compareByDescending<CardWithCollection> { it.card.isFavorite }
                 .thenBy { naturalNum(it.card.collectorNumber) }
@@ -532,7 +525,7 @@ class TcgViewModel(
                 .thenByDescending { it.card.name.lowercase() }
 
             CardSortOrder.RARITY_DESC -> compareByDescending<CardWithCollection> { it.card.isFavorite }
-                .thenByDescending { rarityRank(it.card.rarity) }
+                .thenByDescending { EntrySort.rarityRank(it.card.rarity) }
                 .thenBy { naturalNum(it.card.collectorNumber) }
                 .thenBy { it.card.name }
 

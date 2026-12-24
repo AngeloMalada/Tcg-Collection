@@ -3,12 +3,11 @@ package com.tcgvault.app.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,10 +16,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -71,12 +72,14 @@ fun FloatingNavBar(
     onSelect: (FloatingNavItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Five tabs only just fit on small phones, and with large text the label does not.
-    val width = LocalConfiguration.current.screenWidthDp
-    val tabPadding = if (width >= 420) 20.dp else 12.dp
-    val showLabel = width / LocalDensity.current.fontScale >= 350
+    // With large text on a small phone, the label does not fit.
+    val showLabel = LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale >= 350
     Surface(
-        modifier = modifier.height(FloatingNavBarHeight),
+        modifier = modifier
+            .padding(horizontal = 8.dp)
+            .widthIn(max = 448.dp)
+            .fillMaxWidth()
+            .height(FloatingNavBarHeight),
         shape = CircleShape,
         color = VaultSurfaceElevated.copy(alpha = 0.94f),
         border = BorderStroke(1.dp, SubtleBorder),
@@ -88,13 +91,19 @@ fun FloatingNavBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             items.forEach { item ->
+                val showsLabel = showLabel && item.key == selectedKey
+                val share by animateFloatAsState(
+                    targetValue = if (showsLabel) 3f else 1f,
+                    animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow),
+                    label = "navTabWidth"
+                )
                 FloatingNavTab(
                     item = item,
                     selected = item.key == selectedKey,
                     accent = accent,
-                    padding = tabPadding,
-                    showLabel = showLabel,
-                    onClick = { onSelect(item) }
+                    showsLabel = showsLabel,
+                    onClick = { onSelect(item) },
+                    modifier = Modifier.weight(share)
                 )
             }
         }
@@ -106,9 +115,9 @@ private fun FloatingNavTab(
     item: FloatingNavItem,
     selected: Boolean,
     accent: Color,
-    padding: Dp,
-    showLabel: Boolean,
-    onClick: () -> Unit
+    showsLabel: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier
 ) {
     val background by animateColorAsState(
         targetValue = when {
@@ -130,7 +139,7 @@ private fun FloatingNavTab(
     )
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .height(48.dp)
             .clip(CircleShape)
             .background(background)
@@ -139,8 +148,7 @@ private fun FloatingNavTab(
                 indication = null,
                 role = Role.Tab,
                 onClick = onClick
-            )
-            .padding(horizontal = padding),
+            ),
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -150,13 +158,7 @@ private fun FloatingNavTab(
                 tint = tint,
                 modifier = Modifier.size(22.dp)
             )
-            AnimatedVisibility(
-                visible = selected && showLabel,
-                enter = fadeIn(tween(180)) + expandHorizontally(
-                    spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)
-                ),
-                exit = fadeOut(tween(120)) + shrinkHorizontally(tween(180))
-            ) {
+            AnimatedVisibility(visible = showsLabel, enter = fadeIn(tween(180)), exit = fadeOut(tween(120))) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -164,7 +166,8 @@ private fun FloatingNavTab(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = tint,
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }

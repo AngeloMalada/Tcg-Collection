@@ -86,7 +86,7 @@ export function NavBar({ slug }: { slug: GameSlug }) {
   return (
     <nav
       aria-label="Main"
-      className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-20 flex -translate-x-1/2 gap-1 rounded-full border border-border bg-raised/94 p-1.5 shadow-2xl"
+      className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-20 flex w-[calc(100%-1rem)] max-w-md -translate-x-1/2 gap-1 rounded-full border border-border bg-raised/94 p-1.5 shadow-2xl"
     >
       {TABS.map(([key, name, icon]) => (
         <Link
@@ -94,14 +94,14 @@ export function NavBar({ slug }: { slug: GameSlug }) {
           href={`/${slug}/${key}`}
           aria-label={name}
           aria-current={key === tab ? 'page' : undefined}
-          className={`group flex h-12 items-center rounded-full px-3 text-sm font-semibold transition-colors sm:px-5 ${
+          className={`group flex h-12 grow items-center justify-center rounded-full px-3 text-sm font-semibold transition-colors ${
             key === 'scan'
               ? 'bg-accent text-[light-dark(#fff,#09090b)]'
               : 'text-muted hover:text-ink aria-[current]:bg-accent/16 aria-[current]:text-accent'
           }`}
         >
           <Icon name={icon} className="size-[22px]" />
-          <span className="hidden pl-2 group-aria-[current]:inline">{name}</span>
+          <span className="hidden pl-2 min-[350px]:group-aria-[current]:inline">{name}</span>
         </Link>
       ))}
     </nav>

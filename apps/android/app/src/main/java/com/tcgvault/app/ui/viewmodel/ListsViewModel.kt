@@ -164,6 +164,14 @@ class ListsViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OpenListState.Loading)
 
+    private val _sort = MutableStateFlow(EntrySort.DEFAULT)
+    /** How the cards on every list are sorted. */
+    val sort: StateFlow<EntrySort> = _sort.asStateFlow()
+
+    fun updateSort(sort: EntrySort) {
+        _sort.value = sort
+    }
+
     /** What the cards on an open list of the user cost. Those of others come with their price. */
     val prices: StateFlow<Map<PriceRequest, CardPrice>> = openList
         .map { state -> (state as? OpenListState.Own)?.let { own -> own.list.game to own.items.map { it.toPriceRequest() }.toSet() } }

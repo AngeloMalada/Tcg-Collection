@@ -153,7 +153,8 @@ data class ApiCard(
     val description: String,
     val imageUrl: String? = null,
     /** Only filled in for cards on a list. */
-    val setCode: String? = null
+    val setCode: String? = null,
+    val setName: String? = null
 ) {
     fun toEntity() = TcgCardEntity(
         id, setId, game, name, collectorNumber, rarity, cardType, manaOrStats, description, imageUrl

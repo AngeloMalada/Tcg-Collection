@@ -5,7 +5,7 @@ import type { CardPrice, OwnedCard } from './types'
 export type ShownCard = OwnedCard & { versions?: OwnedCard[] }
 
 const collator = new Intl.Collator('en', { sensitivity: 'base' })
-const naturalNumber = (card: OwnedCard) => Number(/\d+/.exec(card.collectorNumber)?.[0] ?? Infinity)
+const naturalNumber = (card: Pick<OwnedCard, 'collectorNumber'>) => Number(/\d+/.exec(card.collectorNumber)?.[0] ?? Infinity)
 const compare = <T extends string | number>(a: T, b: T) => (a < b ? -1 : a > b ? 1 : 0)
 
 const byNumber = (a: OwnedCard, b: OwnedCard) =>
@@ -62,6 +62,63 @@ export type Sort = keyof typeof SORTS
 /** Favourites always come first. */
 export const sortCards = (cards: ShownCard[], sort: Sort) =>
   cards.toSorted((a, b) => Number(b.favorite) - Number(a.favorite) || SORTS[sort].compare(a, b))
+
+/** What the entries of a collection or list are sorted by; null where an entry has no such thing. */
+export type SortFields = {
+  name: string
+  price: CardPrice | null
+  /** Null for any version of a card. */
+  card: Pick<OwnedCard, 'rarity' | 'setName' | 'collectorNumber' | 'id'> | null
+  quantity: number
+  favorite?: boolean
+}
+type Compare = (a: SortFields, b: SortFields) => number
+
+/** Entries without a value come last, whichever way the others go. */
+const nullsLast =
+  <T,>(of: (e: SortFields) => T | null | undefined, compareValues: (a: T, b: T) => number): Compare =>
+  (a, b) => {
+    const [x, y] = [of(a) ?? null, of(b) ?? null]
+    return x === null || y === null ? Number(x === null) - Number(y === null) : compareValues(x, y)
+  }
+const byName: Compare = (a, b) => collator.compare(a.name, b.name)
+const priceOf = (e: SortFields) => e.price?.amount
+
+export const ENTRY_SORTS = {
+  name: { label: 'Name (A–Z)', short: 'A–Z', compare: byName },
+  nameDesc: { label: 'Name (Z–A)', short: 'Z–A', compare: (a, b) => byName(b, a) },
+  price: { label: 'Price (High → Low)', short: 'Price ↓', compare: nullsLast(priceOf, (a, b) => b - a) },
+  priceAsc: { label: 'Price (Low → High)', short: 'Price ↑', compare: nullsLast(priceOf, (a, b) => a - b) },
+  rarity: {
+    label: 'Rarity (High → Low)',
+    short: 'Rarity',
+    compare: nullsLast((e) => e.card && rarityRank(e.card.rarity), (a, b) => b - a),
+  },
+  set: {
+    label: 'Set (A–Z)',
+    short: 'Set',
+    compare: nullsLast(
+      (e) => e.card,
+      (a, b) =>
+        collator.compare(a.setName, b.setName) ||
+        compare(naturalNumber(a), naturalNumber(b)) ||
+        compare(a.collectorNumber, b.collectorNumber),
+    ),
+  },
+  copies: { label: 'Copies (Most First)', short: 'Copies', compare: (a, b) => b.quantity - a.quantity },
+} satisfies Record<string, { label: string; short: string; compare: Compare }>
+export type EntrySort = keyof typeof ENTRY_SORTS
+
+/** Favourites always come first, and equal entries go by name. */
+export function sortEntries<T>(entries: T[], sort: EntrySort, fieldsOf: (entry: T) => SortFields): T[] {
+  return entries
+    .map((entry) => ({ entry, fields: fieldsOf(entry) }))
+    .sort(
+      ({ fields: a }, { fields: b }) =>
+        Number(b.favorite ?? false) - Number(a.favorite ?? false) || ENTRY_SORTS[sort].compare(a, b) || byName(a, b),
+    )
+    .map(({ entry }) => entry)
+}
 
 /** The Android app's rarity colours; light mode has deeper shades that stay readable on white. */
 export function rarityColor(game: Game, rarity: string): string {

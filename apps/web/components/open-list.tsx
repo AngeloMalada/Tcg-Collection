@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { type ReactNode, useDeferredValue, useEffect, useState } from 'react'
 import { changeList, followList } from '@/lib/actions'
 import { androidAppLink } from '@/lib/android'
+import { ENTRY_SORTS, type EntrySort, sortEntries } from '@/lib/cards'
 import { GAMES, type GameSlug } from '@/lib/games'
 import { cards, countCards, LIST_TYPES, listAsText } from '@/lib/lists'
 import type { ListEntry, OpenedList } from '@/lib/types'
@@ -15,11 +16,14 @@ import { ActionLabel, actionButton, EmptyMessage, FoilBadge, ListBadge, Menu, Se
 import { ListForm } from './list-form'
 import { Price } from './price'
 import { BackBar } from './set-cards'
+import { besideSearch, SortMenu } from './sort-menu'
 import { toast } from './toast'
 import { useChange } from './use-change'
-import { useGrowing } from './use-remembered'
+import { useGrowing, useRemembered } from './use-remembered'
 
 type List = OpenedList['list']
+
+const TRADES_FIRST = { trades: { label: 'Possible trades first', short: 'Trades' }, ...ENTRY_SORTS }
 
 /** Hands [text] to the phone's share menu, or copies it where people paste into a chat themselves. */
 async function share(text: string, copied: string) {
@@ -40,19 +44,28 @@ const matching = (list: List, entry: ListEntry) =>
 /** A list as its owner edits it, or as others see it: with what makes a trade possible first. */
 export function OpenList({ slug, list, entries, signedIn }: { slug: GameSlug } & OpenedList) {
   const [query, setQuery] = useState('')
+  const [chosenSort, setSort] = useRemembered<EntrySort | 'trades'>('list:sort', 'trades')
   const [dialog, setDialog] = useState<'add' | 'edit'>()
   const [openKey, setOpenKey] = useState<string>()
 
+  // Everything on an own list, or one that is neither want nor trade, is as good as the rest.
+  const canTrade = !list.mine && list.type !== 'OTHER'
+  const sort = chosenSort === 'trades' && !canTrade ? 'name' : chosenSort
+
   const canOffer = (e: ListEntry) => list.type === 'WANT' && e.owned > 0
-  const sorted = list.mine
+  const byTrades = !canTrade
     ? entries
     : entries.toSorted(
         (a, b) =>
           Number(matching(list, b) > 0) - Number(matching(list, a) > 0) || Number(canOffer(b)) - Number(canOffer(a)),
       )
   const wanted = useDeferredValue(query)
-  const found = search(sorted, wanted, (e) => [e.cardName, e.card?.setCode ?? '', e.card?.setName ?? ''])
-  const [visible, end] = useGrowing(found, `list:${list.id}`, wanted)
+  const found = search(byTrades, wanted, (e) => [e.cardName, e.card?.setCode ?? '', e.card?.setName ?? ''])
+  const sorted =
+    sort === 'trades' || (wanted.trim() && sort === 'name')
+      ? found // while searching, the best matches first
+      : sortEntries(found, sort, (e) => ({ ...e, name: e.cardName }))
+  const [visible, end] = useGrowing(sorted, `list:${list.id}`, `${wanted}|${sort}`)
   const keyOf = (e: ListEntry) => `${e.foil}|${e.entryKey}`
   const open = entries.find((e) => keyOf(e) === openKey)?.card
   const count = countCards(entries)
@@ -130,7 +143,14 @@ export function OpenList({ slug, list, entries, signedIn }: { slug: GameSlug } &
               : 'There are no cards on it yet.'}
           </EmptyMessage>
         ) : (
-          <SearchBar value={query} onChange={setQuery} placeholder="Search this list..." />
+          <div className="flex gap-2">
+            <SearchBar value={query} onChange={setQuery} placeholder="Search this list..." />
+            {canTrade ? (
+              <SortMenu sorts={TRADES_FIRST} value={sort} onChange={setSort} className={besideSearch} />
+            ) : (
+              <SortMenu sorts={ENTRY_SORTS} value={sort as EntrySort} onChange={setSort} className={besideSearch} />
+            )}
+          </div>
         )}
         {entries.length > 0 && found.length === 0 && (
           <EmptyMessage title="No matching cards">Nothing on this list matches “{wanted.trim()}”.</EmptyMessage>

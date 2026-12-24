@@ -29,17 +29,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +68,8 @@ import com.tcgvault.app.ui.components.CardListActions
 import com.tcgvault.app.ui.components.FavoriteStarButton
 import com.tcgvault.app.ui.components.GameBadge
 import com.tcgvault.app.ui.components.QuantityStepButton
+import com.tcgvault.app.ui.components.ScrollUpOnChange
+import com.tcgvault.app.ui.components.SortMenu
 import com.tcgvault.app.ui.components.VaultSearchBar
 import com.tcgvault.app.ui.components.rarityColor
 import com.tcgvault.app.ui.theme.MonoFont
@@ -106,7 +106,8 @@ fun SetDetailScreen(
     cardLists: CardListActions
 ) {
     var detailCardId by remember { mutableStateOf<String?>(null) }
-    var sortMenuExpanded by remember { mutableStateOf(false) }
+    val gridState = rememberLazyGridState()
+    ScrollUpOnChange(sortOrder) { gridState.scrollToItem(0) }
     val activeDetailCard = cards.firstOrNull { it.card.id == detailCardId }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -200,69 +201,7 @@ fun SetDetailScreen(
                         }
                     }
                 }
-                Box {
-                    Surface(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { sortMenuExpanded = true },
-                        color = VaultSurface,
-                        shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, SubtleBorder)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Sort,
-                                contentDescription = "Sort cards",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = sortOrder.shortLabel,
-                                fontFamily = MonoFont,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-
-                    DropdownMenu(
-                        expanded = sortMenuExpanded,
-                        onDismissRequest = { sortMenuExpanded = false },
-                        modifier = Modifier.background(VaultSurface)
-                    ) {
-                        CardSortOrder.entries.forEach { option ->
-                            val isSelected = option == sortOrder
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = option.label,
-                                        color = if (isSelected) TextPrimary else TextSecondary,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                                    )
-                                },
-                                trailingIcon = {
-                                    if (isSelected) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = "Selected",
-                                            tint = TextPrimary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                },
-                                onClick = {
-                                    onSortChange(option)
-                                    sortMenuExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
+                SortMenu(CardSortOrder.entries, sortOrder, onSortChange)
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -304,6 +243,7 @@ fun SetDetailScreen(
 
                 else -> {
                     LazyVerticalGrid(
+                        state = gridState,
                         columns = GridCells.Adaptive(minSize = 156.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
