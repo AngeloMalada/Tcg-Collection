@@ -20,28 +20,14 @@ export type Game = 'YUGIOH' | 'MTG'
 
 export const users = pgTable('users', {
   id: uuid().primaryKey().defaultRandom(),
-  /** Always stored lower-cased. */
+  /** Who this is at Clerk, where people sign in. Null for an account from before that was never moved. */
+  clerkId: text('clerk_id').unique(),
+  /** As chosen at Clerk. Always stored lower-cased. */
   username: text().notNull().unique(),
-  passwordHash: text('password_hash').notNull(),
   /** Bumped once per write to this user's items; clients sync by asking for everything after a rev. */
   rev: integer().notNull().default(0),
-  failedLogins: integer('failed_logins').notNull().default(0),
-  lockedUntil: timestamp('locked_until', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
-
-export const sessions = pgTable(
-  'sessions',
-  {
-    /** SHA-256 of the bearer token; the token itself is never stored. */
-    tokenHash: text('token_hash').primaryKey(),
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [index().on(t.userId)],
-)
 
 /**
  * Everything a user owns or marked, one row per thing. `kind` + `key` + `data` are described in

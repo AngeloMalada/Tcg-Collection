@@ -67,7 +67,7 @@ const text = z.string().trim().max(500)
 export const meRoutes = new Hono<AuthEnv>()
   .use(requireUser)
 
-  .get('/', (c) => c.json({ username: c.get('user').username }, 200))
+  .get('/', (c) => c.json(c.get('user'), 200))
 
   .post(
     '/sync',

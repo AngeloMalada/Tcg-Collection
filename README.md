@@ -14,8 +14,12 @@ Both apps have the same screens, and open each other's card lists.
 
 - **Catalog.** Only the API talks to Scryfall, MTGJSON and YGOPRODeck. It stores what it fetches in Neon: set and
   deck lists daily (Vercel Cron), the cards of a set or deck the first time someone opens it.
-- **Accounts.** A username and password give a session token that lasts until sign-out. There is no password reset.
-  Ten wrong passwords in a row lock the account for 15 minutes.
+- **Accounts.** People sign in at [Clerk](https://clerk.com) with Google, Discord or Microsoft and choose a username, by
+  which others find them to share a list. Both apps show Clerk's own screens and send its session token, valid for a
+  minute, to the API. The API checks it with Clerk's public keys and makes the account on the first visit
+  (`apps/api/src/auth.ts`). It needs the username in the token: in Clerk's dashboard, Sessions, the custom claim
+  `{"username": "{{user.username}}"}`. This is a development instance of Clerk, which takes up to 100 users and says
+  "Development mode" on its screens.
 - **User data.** Everything a user owns or marks is one row in `user_items`: a kind, a key and a JSON value. The shapes
   are defined in `apps/api/src/items.ts` and mirrored by the Android app in `data/sync/SyncItems.kt`; change them together.
 - **Lists.** A list is public, or private and shared with chosen users. Its link, `/lists/<id>`, opens the Android app
@@ -37,7 +41,8 @@ Both apps have the same screens, and open each other's card lists.
   cards without an English print. "from" also marks a Yu-Gi-Oh! printing sold in several rarities, as its id does not say
   which one it is. The Android app asks `POST /v1/catalog/prices` and shows no prices without a connection.
 - **Web** has a landing page at `/`, which links to the newest APK on GitHub, and the app at `/app`. Links to lists stay
-  outside `/app`, as the Android app opens and sends them. The app talks to the API from the Next.js server only. The session token is in an httpOnly cookie.
+  outside `/app`, as the Android app opens and sends them. The app talks to the API
+  from the Next.js server only. Clerk's middleware (`apps/web/proxy.ts`) keeps the session fresh there.
 
 ## Run it locally
 
@@ -46,7 +51,7 @@ Needs Node 24 and a Postgres database.
 ```bash
 npm install
 cp apps/api/.env.example apps/api/.env          # then set DATABASE_URL
-cp apps/web/.env.example apps/web/.env.local
+cp apps/web/.env.example apps/web/.env.local     # then set CLERK_SECRET_KEY
 npm run db:migrate -w apps/api
 npm run dev:api                                 # http://localhost:8787
 npm run dev:web                                 # http://localhost:3000, in another terminal
@@ -75,8 +80,8 @@ Two Vercel projects are connected to this repository, one per root directory. A 
 
 | Project | Root directory | Environment variables (production) |
 | --- | --- | --- |
-| `tcg-collection-api` | `apps/api` | `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `CRON_SECRET` |
-| `tcg-collection-web` | `apps/web` | `API_URL` |
+| `tcg-collection-api` | `apps/api` | `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `CRON_SECRET`, `CLERK_PUBLISHABLE_KEY` |
+| `tcg-collection-web` | `apps/web` | `API_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` |
 
 Production builds of the API apply pending migrations first. After changing `apps/api/src/schema.ts`, run
 `npm run db:generate -w apps/api` and commit the result. Preview deployments of the API have no database.

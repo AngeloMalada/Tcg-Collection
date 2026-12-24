@@ -6,6 +6,7 @@ export default defineConfig({
     env: {
       DATABASE_URL: process.env.TEST_DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/tcg_test',
       CRON_SECRET: 'cron-secret',
+      CLERK_PUBLISHABLE_KEY: `pk_test_${btoa('clerk.test$')}`,
     },
   },
 })

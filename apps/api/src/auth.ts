@@ -1,108 +1,79 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
-import { promisify } from 'node:util'
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, isNull, ne, or, sql } from 'drizzle-orm'
 import { type Context, Hono } from 'hono'
 import { createMiddleware } from 'hono/factory'
-import { z } from 'zod'
+import { createRemoteJWKSet, errors, jwtVerify } from 'jose'
 import { db } from './db.js'
-import { sessions, users } from './schema.js'
-import { validate } from './validate.js'
+import { users } from './schema.js'
 
 /*
- * Deliberately small: a username and password buy an opaque bearer token that lasts until the
- * user signs out. Passwords are stored as salted scrypt hashes, tokens as SHA-256 hashes.
+ * People sign in with Clerk, in the browser or in the Android app, which then send its short-lived
+ * session token along. Clerk's public keys are enough to check one, so there is no secret here.
  */
 
-const MAX_FAILED_LOGINS = 10
-const LOCK_MINUTES = 15
-
-const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, length: number) => Promise<Buffer>
-
-export async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(16)
-  const hash = await scryptAsync(password, salt, 32)
-  return `${salt.toString('base64')}:${hash.toString('base64')}`
+/** Clerk's address for this application, which a publishable key is nothing but an encoding of. */
+function clerkIssuer(): string {
+  const encoded = process.env.CLERK_PUBLISHABLE_KEY?.split('_')[2]
+  if (!encoded) throw new Error('CLERK_PUBLISHABLE_KEY is not set')
+  return `https://${Buffer.from(encoded, 'base64').toString().replace(/\$$/, '')}`
 }
 
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
-  const [salt, hash] = stored.split(':').map((part) => Buffer.from(part, 'base64'))
-  return timingSafeEqual(await scryptAsync(password, salt!, 32), hash!)
+const issuer = clerkIssuer()
+const publicKeys = createRemoteJWKSet(new URL(`${issuer}/.well-known/jwks.json`))
+
+/** Who a session token belongs to, or nothing if it is not a valid one. */
+async function verify(token: string): Promise<{ clerkId: string; username: string } | undefined> {
+  try {
+    const { payload } = await jwtVerify(token, publicKeys, { issuer, algorithms: ['RS256'], clockTolerance: 5 })
+    // The username is a custom claim, set up in Clerk. A pending session still has a step to complete.
+    if (!payload.sub || typeof payload.username !== 'string' || payload.sts === 'pending') return undefined
+    return { clerkId: payload.sub, username: payload.username.toLowerCase() }
+  } catch (err) {
+    const keysUnavailable = err instanceof errors.JWKSTimeout || (err as { code?: string }).code === 'ERR_JOSE_GENERIC'
+    // Not the fault of the token: whoever gets a 401 for it would be signed out.
+    if (keysUnavailable || !(err instanceof errors.JOSEError)) throw err
+    return undefined
+  }
 }
 
-const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
+type User = { id: string; username: string }
 
-async function createSession(userId: string): Promise<string> {
-  const token = randomBytes(32).toString('base64url')
-  await db.insert(sessions).values({ tokenHash: hashToken(token), userId })
-  return token
+/** The account of a Clerk user. Made on their first visit, and renamed when they are. */
+async function accountOf({ clerkId, username }: { clerkId: string; username: string }): Promise<User> {
+  const columns = { id: users.id, username: users.username }
+  const [known] = await db.select(columns).from(users).where(eq(users.clerkId, clerkId))
+  if (known?.username === username) return known
+  return db.transaction(async (tx) => {
+    // Clerk gives a name to one person at a time, so another account with it was renamed since its last visit.
+    await tx
+      .update(users)
+      .set({ username: sql`${users.id}::text` })
+      .where(and(eq(users.username, username), or(isNull(users.clerkId), ne(users.clerkId, clerkId))))
+    const [user] = await tx
+      .insert(users)
+      .values({ clerkId, username })
+      .onConflictDoUpdate({ target: users.clerkId, set: { username } })
+      .returning(columns)
+    return user!
+  })
 }
 
-export type AuthEnv = { Variables: { user: { id: string; username: string }; tokenHash: string } }
+export type AuthEnv = { Variables: { user: User } }
 
 /** The user whose session token came with the request, if there is one. */
-export async function findUser(c: Context) {
+export async function findUser(c: Context): Promise<User | undefined> {
   const token = c.req.header('Authorization')?.match(/^Bearer (.+)$/)?.[1]
-  if (!token) return undefined
-  const tokenHash = hashToken(token)
-  const [user] = await db
-    .select({ id: users.id, username: users.username })
-    .from(sessions)
-    .innerJoin(users, eq(users.id, sessions.userId))
-    .where(eq(sessions.tokenHash, tokenHash))
-  return user && { user, tokenHash }
+  const session = token && (await verify(token))
+  return session ? accountOf(session) : undefined
 }
 
 export const requireUser = createMiddleware<AuthEnv>(async (c, next) => {
-  const session = await findUser(c)
-  if (!session) return c.json({ error: 'Please sign in again.' }, 401)
-  c.set('user', session.user)
-  c.set('tokenHash', session.tokenHash)
+  const user = await findUser(c)
+  if (!user) return c.json({ error: 'Please sign in again.' }, 401)
+  c.set('user', user)
   return next()
 })
 
-const username = z.string().trim().toLowerCase()
-const registration = z.object({
-  username: username.regex(/^[a-z0-9_.-]{3,32}$/, 'Usernames are 3–32 letters, digits, dots, dashes or underscores.'),
-  password: z.string().min(8, 'Passwords need at least 8 characters.').max(200),
-})
-const credentials = z.object({ username: username.max(100), password: z.string().max(200) })
-
-export const auth = new Hono<AuthEnv>()
-  .post('/register', validate('json', registration), async (c) => {
-    const { username, password } = c.req.valid('json')
-    const [user] = await db
-      .insert(users)
-      .values({ username, passwordHash: await hashPassword(password) })
-      .onConflictDoNothing()
-      .returning({ id: users.id })
-    if (!user) return c.json({ error: 'That username is taken.' }, 409)
-    return c.json({ token: await createSession(user.id), user: { id: user.id, username } }, 201)
-  })
-  .post('/login', validate('json', credentials), async (c) => {
-    const { username, password } = c.req.valid('json')
-    const [user] = await db.select().from(users).where(eq(users.username, username))
-    if (user?.lockedUntil && user.lockedUntil > new Date()) {
-      return c.json({ error: `Too many attempts. Try again in ${LOCK_MINUTES} minutes.` }, 429)
-    }
-    if (!user || !(await verifyPassword(password, user.passwordHash))) {
-      if (user) {
-        const limitReached = sql`${users.failedLogins} + 1 >= ${MAX_FAILED_LOGINS}`
-        await db
-          .update(users)
-          .set({
-            failedLogins: sql`case when ${limitReached} then 0 else ${users.failedLogins} + 1 end`,
-            lockedUntil: sql`case when ${limitReached} then now() + make_interval(mins => ${LOCK_MINUTES}) end`,
-          })
-          .where(eq(users.id, user.id))
-      }
-      return c.json({ error: 'Wrong username or password.' }, 401)
-    }
-    if (user.failedLogins > 0) {
-      await db.update(users).set({ failedLogins: 0, lockedUntil: null }).where(eq(users.id, user.id))
-    }
-    return c.json({ token: await createSession(user.id), user: { id: user.id, username } }, 200)
-  })
-  .post('/logout', requireUser, async (c) => {
-    await db.delete(sessions).where(eq(sessions.tokenHash, c.get('tokenHash')))
-    return c.json({ ok: true }, 200)
-  })
+/** Version 1.10.1 and older of the Android app sign in with a password here. They show this message. */
+export const auth = new Hono().on('POST', ['/login', '/register'], (c) =>
+  c.json({ error: 'You now sign in with Google, Discord or Microsoft. Update the app to do so; your cards stay.' }, 410),
+)

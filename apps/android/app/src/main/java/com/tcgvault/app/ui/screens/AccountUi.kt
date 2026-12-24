@@ -1,46 +1,43 @@
 package com.tcgvault.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.clerk.api.Clerk
+import com.clerk.api.ui.ClerkColors
+import com.clerk.api.ui.ClerkTheme
+import com.clerk.ui.auth.AuthView
 import com.tcgvault.app.data.sync.AccountState
 import com.tcgvault.app.data.sync.SyncStatus
+import com.tcgvault.app.ui.theme.SubtleBorder
 import com.tcgvault.app.ui.theme.TextMuted
 import com.tcgvault.app.ui.theme.TextPrimary
 import com.tcgvault.app.ui.theme.TextSecondary
 import com.tcgvault.app.ui.theme.VaultAccentWhite
 import com.tcgvault.app.ui.theme.VaultBackground
 import com.tcgvault.app.ui.theme.VaultSurface
+import com.tcgvault.app.ui.theme.VaultSurfaceElevated
 import com.tcgvault.app.ui.viewmodel.AccountFormState
 import java.text.DateFormat
 import java.util.Date
@@ -89,92 +86,84 @@ fun AccountSettings(
     }
 }
 
-/** Sign in or create an account. [knownUsername] is set when a session has to be renewed. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Clerk's sign-in screen, which also makes accounts, and then joining this device to the account.
+ * [knownUsername] is set when a session has to be renewed.
+ */
 @Composable
-fun AccountSheet(
+fun SignInScreen(
     form: AccountFormState,
     knownUsername: String?,
-    onSubmit: (username: String, password: String, createAccount: Boolean) -> Unit,
+    onSignedIn: () -> Unit,
+    onRetry: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var createAccount by remember { mutableStateOf(knownUsername == null) }
-    var username by remember { mutableStateOf(knownUsername.orEmpty()) }
-    var password by remember { mutableStateOf("") }
-    val canSubmit = username.isNotBlank() && password.isNotEmpty() && !form.isBusy
-    val submit = { if (canSubmit) onSubmit(username, password, createAccount) }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = VaultSurface,
-        contentColor = TextPrimary
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+    // A window of its own, as it also opens from sheets.
+    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(
+            modifier = Modifier.fillMaxSize().background(VaultBackground).safeDrawingPadding(),
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = if (createAccount) "Create an account" else "Sign in",
-                style = MaterialTheme.typography.titleLarge,
-                color = TextPrimary
-            )
-            Text(
-                text = "Backs up your collection and keeps it the same on every device and on the web. " +
-                    "Cards already on this device are kept." +
-                    if (createAccount) " There is no password reset, so keep your password somewhere safe." else "",
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary
-            )
-            OutlinedTextField(
-                value = username,
-                onValueChange = { username = it },
-                label = { Text("Username") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.None,
-                    autoCorrect = false,
-                    imeAction = ImeAction.Next
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = { Text(if (createAccount) "Password (8 characters or more)" else "Password") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-                isError = form.error != null,
-                supportingText = form.error?.let { { Text(it) } },
-                modifier = Modifier.fillMaxWidth()
-            )
-            Button(
-                onClick = submit,
-                enabled = canSubmit,
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = VaultAccentWhite,
-                    contentColor = VaultBackground
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = if (form.isBusy) "One moment…" else if (createAccount) "Create account" else "Sign in",
-                    fontWeight = FontWeight.SemiBold
+            val isClerkReady by Clerk.isInitialized.collectAsState()
+            val startProblem by Clerk.initializationError.collectAsState()
+            when {
+                form.error != null -> SignInProblem(form.error, "Try again", onRetry, onDismiss)
+                !isClerkReady && startProblem != null ->
+                    SignInProblem("Could not reach the server. Check your connection.", null, {}, onDismiss)
+                form.isBusy || !isClerkReady -> CircularProgressIndicator(color = VaultAccentWhite)
+                else -> AuthView(
+                    clerkTheme = clerkTheme(),
+                    logo = {
+                        Text(
+                            text = if (knownUsername != null) {
+                                "Sign in as $knownUsername to keep syncing this collection."
+                            } else {
+                                "Keeps your collection backed up and the same on every device."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                    },
+                    onDismiss = onDismiss,
+                    onAuthComplete = onSignedIn
                 )
-            }
-            TextButton(onClick = { createAccount = !createAccount }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (createAccount) "I already have an account" else "Create a new account")
             }
         }
     }
 }
+
+@Composable
+private fun SignInProblem(message: String, action: String?, onAction: () -> Unit, onDismiss: () -> Unit) {
+    Column(
+        modifier = Modifier.padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(message, style = MaterialTheme.typography.bodyLarge, color = TextPrimary, textAlign = TextAlign.Center)
+        if (action != null) TextButton(onAction) { Text(action) }
+        TextButton(onDismiss) { Text("Close") }
+    }
+}
+
+@Composable
+private fun clerkTheme() = ClerkTheme(
+    colors = ClerkColors(
+        primary = VaultAccentWhite,
+        primaryForeground = VaultBackground,
+        background = VaultBackground,
+        foreground = TextPrimary,
+        mutedForeground = TextSecondary,
+        input = VaultSurface,
+        inputForeground = TextPrimary,
+        muted = VaultSurfaceElevated,
+        border = SubtleBorder,
+        neutral = TextMuted,
+        ring = TextMuted,
+        secondaryButtonBackground = VaultSurface,
+        secondaryButtonForeground = TextPrimary
+    )
+)
 
 /** Asked when the last changes could not be uploaded before signing out. */
 @Composable

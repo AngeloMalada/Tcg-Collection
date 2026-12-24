@@ -261,7 +261,7 @@ fun SetsScreen(
                             item = item,
                             onClick = { onSetClick(item.set.id) },
                             onToggleFavorite = { onToggleSetFavorite(item.set.id) },
-                            modifier = Modifier.animateItemPlacement()
+                            modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                         )
                     }
                 }
@@ -326,7 +326,7 @@ fun SetsScreen(
                             onAdd = { onAddPreconToCollection(preconItem.precon.id) },
                             onRemove = { onRemovePreconFromCollection(preconItem.precon.id) },
                             onToggleFavorite = { onTogglePreconFavorite(preconItem.precon.id) },
-                            modifier = Modifier.animateItemPlacement()
+                            modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                         )
                     }
                 }

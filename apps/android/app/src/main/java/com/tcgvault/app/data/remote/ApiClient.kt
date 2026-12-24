@@ -31,9 +31,6 @@ class ApiException(val status: Int, message: String) : IOException(message)
 @Serializable
 data class ApiUser(val id: String, val username: String)
 
-@Serializable
-data class ApiSession(val token: String, val user: ApiUser)
-
 /** One thing the user owns or marked; [data] is null when it was removed. See data/sync/SyncItems.kt. */
 @Serializable
 data class ApiItem(val kind: String, val key: String, val data: JsonElement?)
@@ -46,9 +43,7 @@ data class SyncResponse(val rev: Int, val items: List<ApiItem>)
 
 /** The account and sync half of the backend, separate so tests can stand in for it. */
 interface AccountApi {
-    suspend fun register(username: String, password: String): ApiSession
-    suspend fun login(username: String, password: String): ApiSession
-    suspend fun logout(token: String)
+    suspend fun me(token: String): ApiUser
     suspend fun sync(token: String, request: SyncRequest): SyncResponse
 }
 
@@ -212,9 +207,6 @@ private data class NamesResponse(val names: List<String>)
 @Serializable
 private data class PrintingsResponse(val printings: List<ApiPrinting>)
 
-@Serializable
-private data class Credentials(val username: String, val password: String)
-
 /** Talks to the TCG Collection backend (apps/api): the card catalog, accounts and collection sync. */
 class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
 
@@ -264,15 +256,7 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
 
     // --- Account ---
 
-    override suspend fun register(username: String, password: String): ApiSession =
-        post("auth/register", json.encodeToString(Credentials(username, password)))
-
-    override suspend fun login(username: String, password: String): ApiSession =
-        post("auth/login", json.encodeToString(Credentials(username, password)))
-
-    override suspend fun logout(token: String) {
-        post<JsonElement>("auth/logout", "", token)
-    }
+    override suspend fun me(token: String): ApiUser = get("me", token = token)
 
     override suspend fun sync(token: String, request: SyncRequest): SyncResponse =
         post("me/sync", json.encodeToString(request), token)

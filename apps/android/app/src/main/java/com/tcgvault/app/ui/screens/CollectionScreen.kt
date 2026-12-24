@@ -186,7 +186,7 @@ fun CollectionScreen(
                         onClick = { selectedCardId = item.card.id },
                         onAdjust = { delta -> onAdjustQuantity(item.card.id, delta) },
                         onToggleFavorite = { onToggleCardFavorite(item.card.id) },
-                        modifier = Modifier.animateItemPlacement()
+                        modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                     )
                 }
             }

@@ -1,5 +1,4 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { Icon } from '@/components/icons'
 import { latestApk } from '@/lib/release'
@@ -28,9 +27,9 @@ export default async function LandingPage() {
           <img src="/icon.svg" alt="" width={32} height={32} />
           TCG Collection
         </span>
-        <Link href="/app" className="flex h-11 items-center text-sm font-medium text-dim hover:text-ink">
+        <a href="/app" className="flex h-11 items-center text-sm font-medium text-dim hover:text-ink">
           Open web app
-        </Link>
+        </a>
       </header>
 
       <main>
@@ -44,9 +43,9 @@ export default async function LandingPage() {
               trades with friends.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              <Link href="/app" className={`${button} bg-ink text-bg`}>
+              <a href="/app" className={`${button} bg-ink text-bg`}>
                 Open web app
-              </Link>
+              </a>
               {download}
             </div>
             <p className="mono mt-4">{about.filter(Boolean).join(' · ')}</p>
@@ -103,9 +102,9 @@ export default async function LandingPage() {
                   Works in any browser, on a computer, iPhone or Android phone. Create an account and start adding
                   cards.
                 </p>
-                <Link href="/app" className={`${button} mt-auto bg-ink text-bg max-sm:w-full`}>
+                <a href="/app" className={`${button} mt-auto bg-ink text-bg max-sm:w-full`}>
                   Open web app
-                </Link>
+                </a>
               </div>
               <div className="flex flex-col items-start">
                 <h3 className="text-lg font-semibold">On Android</h3>

@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/** After Clerk's sign-in screen: joining this device to the account. */
 data class AccountFormState(val isBusy: Boolean = false, val error: String? = null)
 
 enum class CardOwnershipFilter(val label: String) {
@@ -156,18 +157,20 @@ class TcgViewModel(
     fun showAccountSheet() {
         _accountForm.value = AccountFormState()
         _isAccountSheetVisible.value = true
+        // Signed in before, but without a connection to join the account.
+        if (syncManager.hasSession) joinAccount()
     }
 
     fun hideAccountSheet() {
         _isAccountSheetVisible.value = false
     }
 
-    fun submitAccount(username: String, password: String, createAccount: Boolean) {
+    /** Call once the user has signed in. */
+    fun joinAccount() {
         if (_accountForm.value.isBusy) return
         viewModelScope.launch {
             _accountForm.value = AccountFormState(isBusy = true)
-            val result =
-                if (createAccount) syncManager.register(username, password) else syncManager.signIn(username, password)
+            val result = syncManager.join()
             _accountForm.value = AccountFormState(error = result.exceptionOrNull()?.message)
             if (result.isSuccess) hideAccountSheet()
         }

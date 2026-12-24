@@ -16,8 +16,8 @@ import com.tcgvault.app.data.remote.AccountApi
 import com.tcgvault.app.data.remote.ApiClient
 import com.tcgvault.app.data.remote.ApiException
 import com.tcgvault.app.data.remote.ApiItem
-import com.tcgvault.app.data.remote.ApiSession
 import com.tcgvault.app.data.remote.ApiUser
+import com.tcgvault.app.data.remote.Session
 import com.tcgvault.app.data.remote.SyncRequest
 import com.tcgvault.app.data.remote.SyncResponse
 import com.tcgvault.app.data.repository.TcgRepository
@@ -47,20 +47,13 @@ class SyncManagerTest {
         private var rev = 0
         var offline = false
         var sessionEnded = false
-        var username = "ash"
 
         /** Runs while a sync request is under way, after the device has collected its changes. */
         var duringSync: suspend () -> Unit = {}
 
         fun data(kind: String, key: String) = items[kind to key]?.item?.data
 
-        override suspend fun register(username: String, password: String) = login(username, password)
-        override suspend fun login(username: String, password: String): ApiSession {
-            this.username = username
-            return ApiSession("token", ApiUser("id-$username", username))
-        }
-
-        override suspend fun logout(token: String) = Unit
+        override suspend fun me(token: String) = ApiUser("id-$token", token)
 
         override suspend fun sync(token: String, request: SyncRequest): SyncResponse {
             if (offline) throw IOException("no route to host")
@@ -80,14 +73,26 @@ class SyncManagerTest {
         }
     }
 
+    /** Whoever signed in is their own token here. */
+    private class FakeSession : Session {
+        var username: String? = null
+        var offline = false
+        override val isActive get() = username != null
+        override suspend fun token() = if (offline) throw IOException("no route to host") else username
+        override suspend fun end() {
+            username = null
+        }
+    }
+
     private inner class Device {
         val context: Context = ApplicationProvider.getApplicationContext()
         val db = Room.inMemoryDatabaseBuilder(context, TcgDatabase::class.java).allowMainThreadQueries().build()
             .also { databases += it }
         val dao = db.tcgDao()
         val repository = TcgRepository(dao, ApiClient("http://127.0.0.1:9"))
+        val session = FakeSession()
         val sync = SyncManager(
-            db, repository, server,
+            db, repository, server, session,
             context.getSharedPreferences("account${databases.size}", Context.MODE_PRIVATE).also { it.edit().clear().commit() },
             CoroutineScope(Dispatchers.Unconfined)
         )
@@ -100,8 +105,12 @@ class SyncManagerTest {
 
         suspend fun own(cardId: String, quantity: Int) = dao.setCardQuantity(cardId, quantity)
         suspend fun owned(cardId: String) = dao.getCollectionEntry(cardId)?.quantity
+        suspend fun signIn(username: String): Result<Unit> {
+            session.username = username
+            return sync.join()
+        }
         suspend fun signInAndSync(username: String = "ash") {
-            sync.signIn(username, "password").getOrThrow()
+            signIn(username).getOrThrow()
             sync.syncNow().getOrThrow()
         }
     }
@@ -234,9 +243,22 @@ class SyncManagerTest {
         assertEquals(1, phone.owned("mtg:dmu:1"))
 
         server.sessionEnded = false
-        assertTrue(phone.sync.signIn("misty", "password").isFailure)
+        assertTrue(phone.signIn("misty").isFailure)
         phone.signInAndSync("ash")
         assertTrue(server.data("collection", "mtg:dmu:1").toString().contains("\"quantity\":1"))
+    }
+
+    @Test
+    fun onlyASessionThatIsOverAsksToSignInAgain() = runBlocking {
+        val phone = Device().apply { addCatalog(); signInAndSync() }
+        phone.session.offline = true
+        assertTrue(phone.sync.syncNow().isFailure)
+        assertEquals(AccountState.SignedIn("ash"), phone.sync.account.value)
+
+        phone.session.offline = false
+        phone.session.end()
+        assertNull(phone.sync.withToken { it }.getOrThrow())
+        assertEquals(AccountState.SignInAgain("ash"), phone.sync.account.value)
     }
 
     @Test

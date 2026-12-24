@@ -94,7 +94,7 @@ internal object NamedListsMigration : Migration(6, 7) {
     private fun SupportSQLiteDatabase.addSyncItem(kind: SyncKind, key: String, data: String, applied: String) =
         execSQL(
             "INSERT OR REPLACE INTO sync_items (kind, `key`, data, applied) VALUES (?, ?, ?, ?)",
-            arrayOf(kind.wireName, key, data, applied.toInt())
+            arrayOf<Any>(kind.wireName, key, data, applied.toInt())
         )
 
     private fun <T> SupportSQLiteDatabase.rows(sql: String, read: (List<String>) -> T): List<T> =

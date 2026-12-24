@@ -23,6 +23,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@clerk/nextjs": "^7.15.3",
     "@gutenye/ocr-models": "^1.4.2",
     "hono": "^5.0.5",
     "next": "^16.5.3",
