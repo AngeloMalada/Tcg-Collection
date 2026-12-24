@@ -78,8 +78,8 @@ class MetaDecksTest {
         own("ygo:A:2", "Toon World", 3)
         val deck = openDeck()
         suspend fun create(id: String, missingOnly: Boolean): List<Pair<String, Int>> {
-            val list = CardListEntity(id, "Toon", TcgGame.YUGIOH, CardListType.WANT)
-            repository.createList(list, deck.forList(missingOnly), deck.deck.cards.mapNotNull { it.card?.toEntity() })
+            val list = CardListEntity(id, "Toon", TcgGame.YUGIOH, CardListType.WANT, missingOnly = missingOnly)
+            repository.createList(list, deck.forList(), deck.deck.cards.mapNotNull { it.card?.toEntity() })
             val items = repository.observeListItems(id).first()
             assertEquals(listOf(true), items.map { it.card == null && !it.foil }.distinct())
             assertEquals("k.jpg", items.first { it.cardName == "Kuriboh" }.imageUrl)
@@ -87,6 +87,25 @@ class MetaDecksTest {
         }
         assertEquals(listOf("Kuriboh" to 3, "Toon World" to 3), create("whole", false))
         assertEquals(listOf("Kuriboh" to 2), create("missing", true))
-        assertEquals("any:YUGIOH:kuriboh", repository.observeListItems("missing").first().single().entryKey)
+        val kuriboh = repository.observeListItems("missing").first().single()
+        assertEquals("any:YUGIOH:kuriboh", kuriboh.entryKey)
+
+        // It keeps up with the collection, which the list of the whole deck does not.
+        suspend fun missing() = repository.observeListItems("missing").first().map { it.cardName to it.listQuantity }
+        suspend fun counts() = repository.observeLists(TcgGame.YUGIOH).first().associate { it.list.id to it.cards }
+        suspend fun wanted() = dao.observeListedNames(TcgGame.YUGIOH, CardListType.WANT).first().associate { it.name to it.quantity }
+        assertEquals(mapOf("whole" to 6, "missing" to 2), counts())
+        assertEquals(5, wanted()["Kuriboh"])
+        own("ygo:B:1", "Kuriboh", 1)
+        assertEquals(listOf("Kuriboh" to 1), missing())
+        own("ygo:B:1", "Kuriboh", 2)
+        assertEquals(emptyList<Any>(), missing())
+        assertEquals(mapOf("whole" to 6, "missing" to 0), counts())
+        repository.adjustListItem("missing", kuriboh, 1) // one more than the user has
+        assertEquals(listOf("Kuriboh" to 1), missing())
+        repository.adjustListItem("missing", kuriboh, -1)
+        own("ygo:B:1", "Kuriboh", 1)
+        own("ygo:A:2", "Toon World", 1)
+        assertEquals(listOf("Kuriboh" to 1, "Toon World" to 2), missing())
     }
 }

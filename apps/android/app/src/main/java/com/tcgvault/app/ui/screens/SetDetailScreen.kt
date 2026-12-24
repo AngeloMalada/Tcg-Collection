@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.tcgvault.app.data.local.model.CardWithCollection
@@ -103,7 +104,8 @@ fun SetDetailScreen(
     onCardQuickAdd: (String) -> Unit,
     onAdjustQuantity: (String, Int) -> Unit,
     onToggleCardFavorite: (String) -> Unit,
-    cardLists: CardListActions
+    cardLists: CardListActions,
+    bottomContentPadding: Dp
 ) {
     var detailCardId by remember { mutableStateOf<String?>(null) }
     val gridState = rememberLazyGridState()
@@ -247,7 +249,7 @@ fun SetDetailScreen(
                         columns = GridCells.Adaptive(minSize = 156.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 24.dp)
+                        contentPadding = PaddingValues(bottom = bottomContentPadding)
                     ) {
                         items(cards, key = { it.card.id }) { item ->
                             SetCardTile(

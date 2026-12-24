@@ -28,9 +28,8 @@ class OwnedMetaDeck(val deck: MetaDeck, ownedByName: Map<String, Int>) {
     val owned: Int = cards.sumOf { it.owned }
     val missing: Int = total - owned
 
-    /** The cards for a list made from this deck: all of them, or the copies the user does not have. */
-    fun forList(missingOnly: Boolean): List<ListedCard> = cards
-        .groupBy({ it.card.name }) { if (missingOnly) it.card.quantity - it.owned else it.card.quantity }
+    /** The cards for a list made from this deck, one entry for all places a card has in it. */
+    fun forList(): List<ListedCard> = deck.cards
+        .groupBy({ it.name }, { it.quantity })
         .map { (name, quantities) -> ListedCard(name, quantities.sum()) }
-        .filter { it.quantity > 0 }
 }

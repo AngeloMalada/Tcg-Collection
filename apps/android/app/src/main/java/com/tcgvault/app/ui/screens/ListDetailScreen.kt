@@ -47,10 +47,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.tcgvault.app.data.local.model.CardListItem
-import com.tcgvault.app.data.local.model.CardWithCollection
 import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.FuzzySearch
 import com.tcgvault.app.data.model.TcgGame
@@ -60,8 +60,6 @@ import com.tcgvault.app.data.remote.ApiList
 import com.tcgvault.app.data.remote.CardPrice
 import com.tcgvault.app.data.remote.PriceRequest
 import com.tcgvault.app.ui.components.AnimatedCounterText
-import com.tcgvault.app.ui.components.CardDetailBottomSheet
-import com.tcgvault.app.ui.components.CardListActions
 import com.tcgvault.app.ui.components.FoilBadge
 import com.tcgvault.app.ui.components.GameBadge
 import com.tcgvault.app.ui.components.PriceText
@@ -89,7 +87,6 @@ fun ListDetailScreen(
     prices: Map<PriceRequest, CardPrice>,
     sort: EntrySort,
     onSortChange: (EntrySort) -> Unit,
-    detailCard: CardWithCollection?,
     onBack: () -> Unit,
     onAddCard: () -> Unit,
     onEdit: () -> Unit,
@@ -97,16 +94,16 @@ fun ListDetailScreen(
     onShareLink: () -> Unit,
     onShareText: () -> Unit,
     onFollow: (ApiList, Boolean) -> Unit,
+    /** A card of the user's own list. */
+    onOpenOwnCard: (cardId: String) -> Unit,
+    /** A card of someone else's. */
     onOpenCard: (ApiCard) -> Unit,
-    onCloseCard: () -> Unit,
+    /** A card in any version. */
+    onOpenVersions: (TcgGame, name: String) -> Unit,
     onSignIn: () -> Unit,
     onRetry: () -> Unit,
-    onAdjustQuantity: (String, Int) -> Unit,
-    onToggleCardFavorite: (String) -> Unit,
-    cardLists: CardListActions
+    bottomContentPadding: Dp
 ) {
-    var ownCardId by remember { mutableStateOf<String?>(null) }
-
     Column(modifier = Modifier.fillMaxSize()) {
         when (state) {
             OpenListState.Loading -> {
@@ -148,7 +145,9 @@ fun ListDetailScreen(
                     onSortChange = onSortChange,
                     canTrade = false,
                     textOf = { listOf(it.cardName, it.setCode.orEmpty(), it.setName.orEmpty()) },
-                    emptyText = "Tap Add card to search for any card, in any version or a specific printing.",
+                    bottomContentPadding = bottomContentPadding,
+                    emptyText = if (list.missingOnly) "No cards are missing: every card of it is in your collection."
+                    else "Tap Add card to search for any card, in any version or a specific printing.",
                     header = {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ListActionButton("Add card", onAddCard, Modifier.weight(1f), Icons.Default.Add, primary = true)
@@ -161,7 +160,9 @@ fun ListDetailScreen(
                         item = item,
                         price = prices[item.toPriceRequest()],
                         type = list.type,
-                        onClick = item.card?.let { card -> { ownCardId = card.id } },
+                        onClick = {
+                            item.card?.let { onOpenOwnCard(it.id) } ?: onOpenVersions(list.game, item.cardName)
+                        },
                         onAdjust = { onAdjustItem(item, it) },
                         modifier = modifier
                     )
@@ -183,6 +184,7 @@ fun ListDetailScreen(
                     onSortChange = onSortChange,
                     canTrade = list.type != CardListType.OTHER,
                     textOf = { listOf(it.entry.cardName, it.entry.card?.setCode.orEmpty()) },
+                    bottomContentPadding = bottomContentPadding,
                     emptyText = "There are no cards on it yet.",
                     header = {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,27 +205,15 @@ fun ListDetailScreen(
                         type = list.type,
                         game = list.game,
                         // Cards of a deck someone typed in exist only in their account.
-                        onClick = card.entry.card?.takeIf { !it.id.startsWith("custom:") }?.let { { onOpenCard(it) } },
+                        onClick = {
+                            card.entry.card?.takeIf { !it.id.startsWith("custom:") }?.let(onOpenCard)
+                                ?: onOpenVersions(list.game, card.entry.cardName)
+                        },
                         modifier = modifier
                     )
                 }
             }
         }
-    }
-
-    val ownCard = (state as? OpenListState.Own)?.items
-        ?.firstNotNullOfOrNull { item -> item.asCardWithCollection()?.takeIf { it.card.id == ownCardId } }
-    (ownCard ?: detailCard)?.let { item ->
-        CardDetailBottomSheet(
-            item = item,
-            onDismiss = {
-                ownCardId = null
-                onCloseCard()
-            },
-            onAdjustQuantity = { onAdjustQuantity(item.card.id, it) },
-            onToggleFavorite = { onToggleCardFavorite(item.card.id) },
-            lists = cardLists
-        )
     }
 }
 
@@ -263,6 +253,7 @@ private fun <T> ListBody(
     /** Whether [entries] start with possible trades; otherwise they are in order of name. */
     canTrade: Boolean,
     textOf: (T) -> List<String>,
+    bottomContentPadding: Dp,
     emptyText: String,
     header: @Composable () -> Unit,
     row: @Composable (T, Modifier) -> Unit
@@ -277,7 +268,7 @@ private fun <T> ListBody(
             .fillMaxSize()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)
+        contentPadding = PaddingValues(top = 12.dp, bottom = bottomContentPadding)
     ) {
         item(key = "header") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -373,7 +364,7 @@ private fun OwnRow(
     item: CardListItem,
     price: CardPrice?,
     type: CardListType,
-    onClick: (() -> Unit)?,
+    onClick: () -> Unit,
     onAdjust: (Int) -> Unit,
     modifier: Modifier
 ) {
@@ -424,7 +415,7 @@ private fun OwnRow(
 }
 
 @Composable
-private fun TheirRow(card: TheirCard, type: CardListType, game: TcgGame, onClick: (() -> Unit)?, modifier: Modifier) {
+private fun TheirRow(card: TheirCard, type: CardListType, game: TcgGame, onClick: () -> Unit, modifier: Modifier) {
     val (entry, match) = card
     val myType = if (type == CardListType.TRADE) CardListType.WANT else CardListType.TRADE
     val accent = cardListAccent(myType)
@@ -471,7 +462,7 @@ private fun EntryRow(
     price: CardPrice?,
     status: String,
     statusColor: Color,
-    onClick: (() -> Unit)?,
+    onClick: () -> Unit,
     modifier: Modifier,
     highlight: Color? = null,
     trailing: @Composable () -> Unit
@@ -480,7 +471,7 @@ private fun EntryRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .let { if (onClick != null) it.clickable(onClick = onClick) else it },
+            .clickable(onClick = onClick),
         color = VaultSurface,
         shape = RoundedCornerShape(8.dp),
         border = BorderStroke(1.dp, highlight?.copy(alpha = 0.6f) ?: SubtleBorder)

@@ -95,13 +95,9 @@ export function withOwned<T extends { name: string; quantity: number }>(cards: T
   })
 }
 
-/** The cards for a list made from a deck: all of them, or the copies the user does not own yet. */
-export function listFromDeck(cards: MetaCard[], owned: Map<string, number>, missingOnly: boolean) {
-  const wanted = withOwned(cards, owned).map((c) => ({
-    name: c.name,
-    quantity: missingOnly ? c.quantity - c.owned : c.quantity,
-  }))
-  const totals = countBy(wanted, (c) => c.name, (c) => c.quantity)
-  const names = new Map(wanted.map((c) => [nameKey(c.name), c.name]))
-  return [...totals].flatMap(([key, quantity]) => (quantity > 0 ? [{ name: names.get(key)!, quantity }] : []))
+/** The cards for a list made from a deck, one entry for all places a card has in it. */
+export function listFromDeck(cards: MetaCard[]) {
+  const totals = countBy(cards, (c) => c.name, (c) => c.quantity)
+  const names = new Map(cards.map((c) => [nameKey(c.name), c.name]))
+  return [...totals].map(([key, quantity]) => ({ name: names.get(key)!, quantity }))
 }

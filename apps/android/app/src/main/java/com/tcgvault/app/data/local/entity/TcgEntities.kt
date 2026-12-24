@@ -89,7 +89,9 @@ data class CardListEntity(
     val type: CardListType,
     /** Everyone may see a public list; a private one only the people it is shared with. */
     val isPublic: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** Its any-version cards say how many are needed in all; it shows the ones the user still lacks. */
+    val missingOnly: Boolean = false
 )
 
 /**

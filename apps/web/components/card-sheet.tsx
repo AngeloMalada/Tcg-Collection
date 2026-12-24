@@ -34,8 +34,15 @@ export function Rarity({ card }: { card: Pick<ShownCard, 'game' | 'rarity'> }) {
   )
 }
 
-/** Everything about one card, with its owned copies and its place on the lists. */
-export function CardSheet({ card, onClose }: { card: ShownCard; onClose: () => void }) {
+/** Everything about one card, with its owned copies and its place on the lists for whoever is signed in. */
+export function CardSheet(props: {
+  card: ShownCard
+  signedIn?: boolean
+  /** Appears at once, in place of another sheet. */
+  still?: boolean
+  onClose: () => void
+}) {
+  const { card, signedIn = true } = props
   const [quantity, step] = useQuantity(card)
   return (
     <Dialog
@@ -44,10 +51,11 @@ export function CardSheet({ card, onClose }: { card: ShownCard; onClose: () => v
         <span className="flex items-center gap-2">
           <GameBadge game={card.game} />
           <span className="mono">#{card.collectorNumber}</span>
-          <FavoriteButton type="card" id={card.id} name={card.name} favorite={card.favorite} />
+          {signedIn && <FavoriteButton type="card" id={card.id} name={card.name} favorite={card.favorite} />}
         </span>
       }
-      onClose={onClose}
+      still={props.still}
+      onClose={props.onClose}
     >
       <div className="flex gap-4">
         <CardImage src={card.imageUrl} className="w-28 self-start rounded-md sm:w-44" fallback={<GameBadge game={card.game} />} />
@@ -65,18 +73,22 @@ export function CardSheet({ card, onClose }: { card: ShownCard; onClose: () => v
       {card.description && (
         <p className="mt-4 border-t border-border pt-3 text-sm whitespace-pre-line text-dim">{card.description}</p>
       )}
-      <div
-        className={`mt-4 flex items-center justify-between rounded-lg border bg-raised px-3.5 py-2.5 transition-colors ${quantity > 0 ? 'border-emerald/55' : 'border-border'}`}
-      >
-        <div>
-          <p className="text-sm font-medium">Owned copies</p>
-          <p className={`text-xs ${quantity > 0 ? 'text-emerald' : 'text-muted'}`}>
-            {quantity > 0 ? 'In collection' : 'Not in collection'}
-          </p>
-        </div>
-        <Stepper value={quantity} of={`Copies of ${card.name}`} onStep={step} />
-      </div>
-      <CardLists card={card} />
+      {signedIn && (
+        <>
+          <div
+            className={`mt-4 flex items-center justify-between rounded-lg border bg-raised px-3.5 py-2.5 transition-colors ${quantity > 0 ? 'border-emerald/55' : 'border-border'}`}
+          >
+            <div>
+              <p className="text-sm font-medium">Owned copies</p>
+              <p className={`text-xs ${quantity > 0 ? 'text-emerald' : 'text-muted'}`}>
+                {quantity > 0 ? 'In collection' : 'Not in collection'}
+              </p>
+            </div>
+            <Stepper value={quantity} of={`Copies of ${card.name}`} onStep={step} />
+          </div>
+          <CardLists card={card} />
+        </>
+      )}
     </Dialog>
   )
 }

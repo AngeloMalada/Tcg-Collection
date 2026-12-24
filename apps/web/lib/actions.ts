@@ -44,7 +44,7 @@ export async function changeOwnedPrecon(id: string, delta: 1 | -1) {
 
 export type ListSettings = { name: string; type: ListType; public: boolean }
 
-/** With a [deck], its cards go on the list: all of them, or only those the user does not have. */
+/** With a [deck], its cards go on the list: all of them, or only those the user lacks, now and later. */
 export async function createList(
   game: Game,
   settings: ListSettings,
@@ -110,6 +110,13 @@ export async function searchNames(game: Game, q: string) {
 
 export async function findPrintings(game: Game, name: string) {
   return (await read((await userApi()).me.printings.$get({ query: { game, name } }))).printings
+}
+
+/** The printings of a card, also for visitors who are not signed in. */
+export async function openPrintings(game: Game, name: string, signedIn: boolean) {
+  if (signedIn) return findPrintings(game, name)
+  const { printings } = await read(publicApi.catalog.printings.$get({ query: { game, name } }))
+  return printings.map((p) => ({ ...p, owned: 0, favorite: false }))
 }
 
 export async function openDeck(id: string) {

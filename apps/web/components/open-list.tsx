@@ -12,6 +12,7 @@ import type { ListEntry, OpenedList } from '@/lib/types'
 import { AddCard } from './add-card'
 import { CardRow, rowGrid } from './card-row'
 import { CardSheet } from './card-sheet'
+import { CardVersions } from './card-versions'
 import { ActionLabel, actionButton, EmptyMessage, FoilBadge, ListBadge, Menu, SearchBar, Stepper } from './controls'
 import { ListForm } from './list-form'
 import { useGlide } from './motion'
@@ -48,7 +49,7 @@ export function OpenList({ slug, list, entries, signedIn }: { slug: GameSlug } &
   const [chosenSort, setSort] = useRemembered<EntrySort | 'trades'>('list:sort', 'trades')
   const [dialog, setDialog] = useState<'add' | 'edit'>()
   const glide = useGlide()
-  const [openKey, setOpenKey] = useState<string>()
+  const [opened, setOpened] = useState<ListEntry>()
 
   // Everything on an own list, or one that is neither want nor trade, is as good as the rest.
   const canTrade = !list.mine && list.type !== 'OTHER'
@@ -69,7 +70,8 @@ export function OpenList({ slug, list, entries, signedIn }: { slug: GameSlug } &
       : sortEntries(found, sort, (e) => ({ ...e, name: e.cardName }))
   const [visible, end] = useGrowing(sorted, `list:${list.id}`, `${wanted}|${sort}`)
   const keyOf = (e: ListEntry) => `${e.foil}|${e.entryKey}`
-  const open = entries.find((e) => keyOf(e) === openKey)?.card
+  // A card may leave the list while it is open: a list of missing cards does without those just collected.
+  const open = opened && (entries.find((e) => keyOf(e) === keyOf(opened)) ?? opened)
   const count = countCards(entries)
 
   const shareLink = () =>
@@ -115,7 +117,7 @@ export function OpenList({ slug, list, entries, signedIn }: { slug: GameSlug } &
           />
         </div>
       </header>
-      <main className="enter page pt-3 pb-16">
+      <main className="enter page pt-3 pb-28">
         {list.mine ? (
           <div className="mb-2.5 grid grid-cols-3 gap-2">
             <button type="button" className={actionButton(true)} onClick={() => setDialog('add')}>
@@ -139,8 +141,10 @@ export function OpenList({ slug, list, entries, signedIn }: { slug: GameSlug } &
           </>
         )}
         {entries.length === 0 ? (
-          <EmptyMessage title="This list is empty">
-            {list.mine
+          <EmptyMessage title={list.missingOnly ? 'No cards are missing' : 'This list is empty'}>
+            {list.missingOnly
+              ? 'Every card of it is in the collection.'
+              : list.mine
               ? 'Use Add card to search for any card, in any version or a specific printing.'
               : 'There are no cards on it yet.'}
           </EmptyMessage>
@@ -159,7 +163,7 @@ export function OpenList({ slug, list, entries, signedIn }: { slug: GameSlug } &
         )}
         <ul ref={glide} className={rowGrid}>
           {visible.map((entry) => {
-            const onOpen = signedIn && entry.card ? () => setOpenKey(keyOf(entry)) : undefined
+            const onOpen = () => setOpened(entry)
             return list.mine ? (
               <OwnEntry key={keyOf(entry)} list={list} entry={entry} onOpen={onOpen} />
             ) : (
@@ -169,7 +173,10 @@ export function OpenList({ slug, list, entries, signedIn }: { slug: GameSlug } &
         </ul>
         <div ref={end} />
       </main>
-      {open && <CardSheet card={open} onClose={() => setOpenKey(undefined)} />}
+      {open?.card && <CardSheet card={open.card} signedIn={signedIn} onClose={() => setOpened(undefined)} />}
+      {open && !open.card && (
+        <CardVersions game={list.game} name={open.cardName} signedIn={signedIn} onClose={() => setOpened(undefined)} />
+      )}
       {dialog === 'add' && <AddCard slug={slug} list={list} onClose={() => setDialog(undefined)} />}
       {dialog === 'edit' && <ListForm slug={slug} list={list} onClose={() => setDialog(undefined)} />}
     </>
@@ -256,7 +263,7 @@ function Printing({ entry, game }: { entry: ListEntry; game: List['game'] }) {
   )
 }
 
-function OwnEntry({ list, entry, onOpen }: { list: List; entry: ListEntry; onOpen?: () => void }) {
+function OwnEntry({ list, entry, onOpen }: { list: List; entry: ListEntry; onOpen: () => void }) {
   const [quantity, change] = useChange(entry.quantity)
   const { foil, cardId, cardName } = entry
   const owned = entry.ownedPrinting ?? entry.owned
@@ -292,7 +299,7 @@ function OwnEntry({ list, entry, onOpen }: { list: List; entry: ListEntry; onOpe
   )
 }
 
-function TheirEntry(props: { list: List; entry: ListEntry; onOpen?: () => void; signedIn: boolean }) {
+function TheirEntry(props: { list: List; entry: ListEntry; onOpen: () => void; signedIn: boolean }) {
   const { list, entry } = props
   const match = matching(list, entry)
   const accent = LIST_TYPES[list.type === 'TRADE' ? 'WANT' : 'TRADE'].accent

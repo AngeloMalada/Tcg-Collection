@@ -8,14 +8,14 @@ export const listRoutes = new Hono().get('/:id', async (c) => {
   const list = await openList(c.req.param('id').toLowerCase(), user?.id)
   if (list === 'missing') return c.json({ error: 'This list does not exist any more.' }, 404)
   if (list === 'private') return c.json({ error: 'This is a private list.', signedIn: user !== undefined }, 403)
-  const { id, name, game, type, owner } = list
+  const { id, name, game, type, owner, missingOnly = false } = list
   const [entries, following] = await Promise.all([
     listEntries(list, user?.id),
     user ? isFollowing(id, user.id) : false,
   ])
   return c.json(
     {
-      list: { id, name, game, type, public: list.public, owner, mine: list.ownerId === user?.id, following },
+      list: { id, name, game, type, public: list.public, owner, mine: list.ownerId === user?.id, following, missingOnly },
       signedIn: user !== undefined,
       entries,
     },

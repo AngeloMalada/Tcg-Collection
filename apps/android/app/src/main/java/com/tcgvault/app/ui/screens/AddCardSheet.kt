@@ -305,7 +305,7 @@ private fun VersionStep(
 
 /** One printing to choose from. */
 @Composable
-private fun PrintingRow(printing: CardPrintingOption, selected: Boolean, onClick: () -> Unit) {
+internal fun PrintingRow(printing: CardPrintingOption, selected: Boolean, onClick: () -> Unit) {
     val card = printing.card
     VersionRow(
         selected = selected,
@@ -393,7 +393,7 @@ private fun VersionRow(
 }
 
 @Composable
-private fun SheetNote(text: String) {
+internal fun SheetNote(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
@@ -403,7 +403,7 @@ private fun SheetNote(text: String) {
 }
 
 @Composable
-private fun SheetLoading(text: String) {
+internal fun SheetLoading(text: String) {
     Row(
         modifier = Modifier.padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

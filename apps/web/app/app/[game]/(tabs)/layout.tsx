@@ -1,7 +1,7 @@
-import { GameSelector, NavBar, ThemeToggle } from '@/components/chrome'
+import { GameSelector, ThemeToggle } from '@/components/chrome'
 import { gameFrom } from '@/lib/api'
 
-/** The screens reached from the bar at the bottom. */
+/** The screens opened by the bar at the bottom. */
 export default async function TabsLayout({ children, params }: LayoutProps<'/app/[game]'>) {
   const { slug } = await gameFrom(params)
   return (
@@ -13,7 +13,6 @@ export default async function TabsLayout({ children, params }: LayoutProps<'/app
         </div>
       </header>
       <main className="page pb-28">{children}</main>
-      <NavBar slug={slug} />
     </>
   )
 }
