@@ -11,6 +11,7 @@ import com.tcgvault.app.data.local.model.CardOnList
 import com.tcgvault.app.data.local.model.CardWithCollection
 import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.ListLine
+import com.tcgvault.app.data.model.OwnedMetaDeck
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.model.TradeMatch
 import com.tcgvault.app.data.model.listAsText
@@ -97,6 +98,8 @@ data class ListFormState(
     /** Null for a new list. */
     val list: CardListEntity?,
     val game: TcgGame,
+    /** The tournament deck a new list is made from. */
+    val deck: OwnedMetaDeck? = null,
     val isSaving: Boolean = false,
     /** Null until known, and when that failed ([peopleError]). */
     val people: List<String>? = null,
@@ -298,6 +301,12 @@ class ListsViewModel(
         _form.value = ListFormState(list, list?.game ?: game, people = if (list == null) emptyList() else null)
     }
 
+    /** For a new list with the cards of a tournament deck. */
+    fun openForm(deck: OwnedMetaDeck) {
+        openForm(TcgGame.YUGIOH)
+        _form.value = _form.value?.copy(deck = deck)
+    }
+
     fun closeForm() {
         peopleJob?.cancel()
         _form.value = null
@@ -333,15 +342,29 @@ class ListsViewModel(
         _form.value = _form.value?.copy(people = if (name in people) people - name else people + name)
     }
 
-    /** Saves the list on this device at once; whom it is shared with needs a connection. */
-    fun saveList(name: String, type: CardListType, isPublic: Boolean, onCreated: (String) -> Unit) {
+    /**
+     * Saves the list on this device at once; whom it is shared with needs a connection. A list made
+     * from a deck gets its cards, or with [missingOnly] those the user does not have.
+     */
+    fun saveList(
+        name: String,
+        type: CardListType,
+        isPublic: Boolean,
+        missingOnly: Boolean,
+        onCreated: (String) -> Unit
+    ) {
         val form = _form.value ?: return
         if (form.isSaving || name.isBlank()) return
         _form.value = form.copy(isSaving = true)
         viewModelScope.launch {
             val list = (form.list ?: CardListEntity(UUID.randomUUID().toString(), "", form.game, type))
                 .copy(name = name.trim(), type = type, isPublic = isPublic)
-            repository.saveList(list)
+            if (form.deck == null) {
+                repository.saveList(list)
+            } else {
+                val printings = form.deck.deck.cards.mapNotNull { it.card?.toEntity() }
+                repository.createList(list, form.deck.forList(missingOnly), printings)
+            }
             val people = form.people
             if (isSignedIn && people != null && people.toSet() != savedPeople.toSet()) {
                 syncManager.syncNow()

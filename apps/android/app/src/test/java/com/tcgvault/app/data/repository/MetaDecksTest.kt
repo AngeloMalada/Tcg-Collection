@@ -1,0 +1,92 @@
+package com.tcgvault.app.data.repository
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.tcgvault.app.data.local.TcgDatabase
+import com.tcgvault.app.data.local.entity.CardListEntity
+import com.tcgvault.app.data.local.entity.CollectionEntryEntity
+import com.tcgvault.app.data.local.entity.TcgCardEntity
+import com.tcgvault.app.data.model.CardListType
+import com.tcgvault.app.data.model.OwnedMetaDeck
+import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.remote.ApiClient
+import com.tcgvault.app.data.remote.DeckSection
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33], application = android.app.Application::class)
+class MetaDecksTest {
+    private val server = MockWebServer()
+    private val api = ApiClient(server.url("/").toString())
+    private val database = Room.inMemoryDatabaseBuilder(
+        ApplicationProvider.getApplicationContext<Context>(), TcgDatabase::class.java
+    ).allowMainThreadQueries().build()
+    private val dao = database.tcgDao()
+    private val repository = TcgRepository(dao, api)
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+        database.close()
+    }
+
+    private suspend fun own(id: String, name: String, quantity: Int) {
+        dao.insertCardsIgnore(listOf(TcgCardEntity(id, id.substringBeforeLast(':'), TcgGame.YUGIOH, name, "1", "Common", "", "", "")))
+        dao.upsertCollectionEntry(CollectionEntryEntity(id, quantity))
+    }
+
+    private suspend fun openDeck(): OwnedMetaDeck {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"id":"toon-7","name":"Toon","player":"Pegasus","tournament":"Regional","placement":"Winner","players":null,
+                "played":"4 days ago","url":"https://ygoprodeck.com/deck/toon-7","cards":[
+                {"section":"main","name":"Toon World","cardType":"Spell Card","imageUrl":null,"quantity":3,"card":null},
+                {"section":"main","name":"Kuriboh","cardType":"Monster","imageUrl":"k.jpg","quantity":1,"card":
+                {"id":"ygo:NEW:1","setId":"ygo:NEW","game":"YUGIOH","name":"Kuriboh","collectorNumber":"NEW-1","rarity":"Rare",
+                "cardType":"Monster","manaOrStats":"","description":"","imageUrl":"k.jpg"}},
+                {"section":"side","name":"Kuriboh","cardType":"Monster","imageUrl":"k.jpg","quantity":2,"card":null}]}"""
+            )
+        )
+        return OwnedMetaDeck(api.fetchMetaDeck("toon-7"), repository.observeOwnedByName(TcgGame.YUGIOH).first())
+    }
+
+    @Test
+    fun ownedCopiesOfAnyVersionAreHandedOutOverTheDeck() = runBlocking {
+        own("ygo:A:1", "Kuriboh", 1)
+        own("ygo:B:1", "kuriboh", 1)
+        own("ygo:A:2", "Toon World", 5)
+        val deck = openDeck()
+        assertEquals("/v1/catalog/meta/decks/toon-7", server.takeRequest().path)
+        assertEquals(listOf(3, 1, 1), deck.cards.map { it.owned })
+        assertEquals(DeckSection.SIDE, deck.cards.last().card.section)
+        assertEquals(listOf(6, 5, 1), listOf(deck.total, deck.owned, deck.missing))
+    }
+
+    @Test
+    fun aListIsMadeFromTheWholeDeckOrFromWhatIsMissing() = runBlocking {
+        own("ygo:A:1", "Kuriboh", 1)
+        own("ygo:A:2", "Toon World", 3)
+        val deck = openDeck()
+        suspend fun create(id: String, missingOnly: Boolean): List<Pair<String, Int>> {
+            val list = CardListEntity(id, "Toon", TcgGame.YUGIOH, CardListType.WANT)
+            repository.createList(list, deck.forList(missingOnly), deck.deck.cards.mapNotNull { it.card?.toEntity() })
+            val items = repository.observeListItems(id).first()
+            assertEquals(listOf(true), items.map { it.card == null && !it.foil }.distinct())
+            assertEquals("k.jpg", items.first { it.cardName == "Kuriboh" }.imageUrl)
+            return items.map { it.cardName to it.listQuantity }
+        }
+        assertEquals(listOf("Kuriboh" to 3, "Toon World" to 3), create("whole", false))
+        assertEquals(listOf("Kuriboh" to 2), create("missing", true))
+        assertEquals("any:YUGIOH:kuriboh", repository.observeListItems("missing").first().single().entryKey)
+    }
+}

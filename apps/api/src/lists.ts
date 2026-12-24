@@ -192,15 +192,25 @@ export async function cardStates(userId: string, ids?: string[]) {
   return (id: string) => ({ quantity: owned.get(id)?.quantity ?? 0, favorite: favorites.has(id) })
 }
 
+/** The user's copies of each card, of any version. Look names up with [nameKey]. */
+export async function ownedByName(userId: string, game: Game) {
+  const owned = await readItems(userId, 'collection')
+  const cards = await cardsById(userId, [...owned.keys()])
+  return countBy(
+    [...cards.values()].filter((card) => card.game === game),
+    (card) => card.name,
+    (card) => owned.get(card.id)?.quantity ?? 0,
+  )
+}
+
 /** What the viewer has of the cards on a list, by card name where any printing counts. */
 async function viewerState(userId: string, game: Game) {
   const [owned, lists, listCards, stateOf] = await Promise.all([
-    readItems(userId, 'collection'),
+    ownedByName(userId, game),
     readItems(userId, 'card_list'),
     readItems(userId, 'list_card'),
     cardStates(userId),
   ])
-  const cards = [...(await cardsById(userId, [...owned.keys()])).values()].filter((card) => card.game === game)
   const listed = (type: 'WANT' | 'TRADE') =>
     countBy(
       [...listCards.values()].filter((c) => {
@@ -212,11 +222,7 @@ async function viewerState(userId: string, game: Game) {
     )
   return {
     stateOf,
-    owned: countBy(
-      cards,
-      (card) => card.name,
-      (card) => owned.get(card.id)?.quantity ?? 0,
-    ),
+    owned,
     want: listed('WANT'),
     trade: listed('TRADE'),
   }

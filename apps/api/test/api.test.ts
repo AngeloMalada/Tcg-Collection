@@ -110,6 +110,34 @@ const upstream: Record<string, unknown> = {
       { idProduct: 12, trend: null, avg30: 5.5, low: 3 },
     ],
   },
+  'getTopArchetypes.php': {
+    dateCutoffStart: '2026-12-04',
+    total: 100,
+    archetypes: [
+      { arch_1: 'Blue-Eyes', quantity: 40, arch_1_img: 89631139 },
+      { arch_1: 'Duelist&apos;s HERO', quantity: 10 },
+    ],
+  },
+  'tournament/getDecks.php': [
+    {
+      deck_name: 'Blue-Eyes Turbo', pretty_url: 'blue-eyes-turbo-7', tournamentPlayerName: 'Seto K.',
+      tournamentName: 'Domino Regional', tournamentPlacement: 'Winner', tournamentPlayerCount: 41, submit_date: '4 days ago',
+    },
+    { deck_name: null, pretty_url: null, tournamentName: 'Domino Regional', tournamentPlacement: 'Top 8' },
+    { deck_name: 'New', pretty_url: 'new-8', tournamentName: 'Domino Regional', tournamentPlacement: 'Top 4' },
+  ],
+  'deck/blue-eyes-turbo-7': `<script>
+    var maindeckjs = '["89631139","89631139","89631140","45809008"]';
+    var extradeckjs = '["00000001"]';
+    var sidedeckjs = '["45809008","45809008"]';
+  </script>`,
+  'cardinfo.php?id=89631139,89631140,45809008,1': {
+    data: [
+      { id: 89631139, name: 'Blue-Eyes White Dragon', type: 'Normal Monster', card_images: [{ id: 89631139, image_url_small: 'https://img/be.jpg' }, { id: 89631140 }] },
+      { id: 45809008, name: 'Destiny Draw', type: 'Spell Card' },
+      { id: 1, name: 'Fusion', type: 'Fusion Monster', card_sets: [{ set_name: "Duelist's Pack", set_code: 'DP-EN001', set_rarity: 'Rare' }], card_images: [{ id: 1, image_url_small: 'https://img/f.jpg' }] },
+    ],
+  },
   'api/v7/cardinfo.php': {
     data: ['Destiny HERO - Doom Lord', 'Destiny HERO - Doom Overlord', 'Overlord Exchange', 'Destiny Draw', 'Blue-Eyes White Dragon'].map((name) => ({ name })),
   },
@@ -123,7 +151,9 @@ upstream['clerk.test/.well-known/jwks.json'] = {
 const fetchMock = vi.fn(async (input: string | URL) => {
   const url = String(input)
   const match = Object.keys(upstream).find((k) => url.includes(k))
-  return match ? Response.json(upstream[match]) : new Response('{}', { status: 404 })
+  const answer = match && upstream[match]
+  if (typeof answer === 'string') return new Response(answer) // a web page
+  return answer ? Response.json(answer) : new Response('{}', { status: 404 })
 })
 vi.stubGlobal('fetch', fetchMock)
 
@@ -132,7 +162,7 @@ const client = testClient(app as AppType)
 
 beforeAll(() => migrate(db, { migrationsFolder: './migrations' }))
 beforeEach(async () => {
-  await db.execute(sql`truncate users, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids`)
+  await db.execute(sql`truncate users, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages`)
   fetchMock.mockClear()
 })
 afterAll(() => db.$client.end())
@@ -621,4 +651,79 @@ test('collections and lists show what cards cost: that printing, or the cheapest
   ]
   const { prices } = await ok(await client.v1.catalog.prices.$post({ json: { game: 'YUGIOH', cards } }))
   expect(prices).toEqual([{ amount: 0.1, from: true }, { amount: 0.1, from: true }, null])
+})
+
+const meta = client.v1.catalog.meta
+const count = (part: string) => fetchMock.mock.calls.filter(([url]) => String(url).includes(part)).length
+/** Makes everything that was read about tournament decks two days old. */
+const age = () => db.execute(sql`update meta_pages set fetched_at = now() - interval '2 days'`)
+
+test('the top archetypes and their decks are read once a day, and kept when that fails', async () => {
+  const first = await ok(await meta.$get())
+  expect(first).toEqual({
+    since: '2026-12-04',
+    total: 100,
+    archetypes: [
+      { name: 'Blue-Eyes', decks: 40, imageUrl: 'https://images.ygoprodeck.com/images/cards_small/89631139.jpg' },
+      { name: "Duelist's HERO", decks: 10, imageUrl: null },
+    ],
+  })
+  const { decks } = await ok(await meta.decks.$get({ query: { archetype: 'Blue-Eyes' } }))
+  expect(decks.map((d) => d.id)).toEqual(['blue-eyes-turbo-7', 'new-8'])
+  expect(decks[0]).toMatchObject({ player: 'Seto K.', placement: 'Winner', players: 41, played: '4 days ago' })
+  expect((await meta.decks.$get({ query: { archetype: 'Nothing' } })).status).toBe(404)
+  await ok(await meta.$get())
+  expect([count('getTopArchetypes'), count('getDecks')]).toEqual([1, 1])
+
+  await age()
+  const answer = upstream['getTopArchetypes.php']
+  upstream['getTopArchetypes.php'] = { error: 'Changed' }
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    expect(await ok(await meta.$get())).toEqual(first)
+    await vi.waitFor(() => expect(log).toHaveBeenCalled())
+    expect(await ok(await meta.$get())).toEqual(first)
+  } finally {
+    upstream['getTopArchetypes.php'] = answer
+    log.mockRestore()
+  }
+})
+
+test('a list can be made from a tournament deck: from all of it, or from what is missing', async () => {
+  const as = await signIn()
+  const deck = client.v1.me.decks[':id']
+  // Only decks from the tournaments are looked up.
+  expect((await deck.$get({ param: { id: 'blue-eyes-turbo-7' } }, as)).status).toBe(404)
+  await ok(await meta.decks.$get({ query: { archetype: 'Blue-Eyes' } }))
+
+  await ok(await client.v1.catalog.sets.$get({ query: {} }))
+  await ok(await client.v1.catalog.sets[':id'].cards.$get({ param: { id: 'ygo:SDBE' } }))
+  await ok(await client.v1.catalog.printings.$get({ query: { game: 'YUGIOH', name: 'Destiny Draw' } }))
+  const printings = await ok(await client.v1.me.printings.$get({ query: { game: 'YUGIOH', name: 'Destiny Draw' } }, as))
+  const changes = [BLUE_EYES, ...printings.printings.map((p) => p.card.id)].map((key) => ({ kind: 'collection' as const, key, data: entry(1) }))
+  expect(changes.length).toBeGreaterThan(2) // two versions of Destiny Draw
+  await sync(as, { since: 0, changes: changes.slice(0, 3) })
+
+  const opened = await ok(await deck.$get({ param: { id: 'blue-eyes-turbo-7' } }, as))
+  expect(opened.url).toBe('https://ygoprodeck.com/deck/blue-eyes-turbo-7')
+  expect(opened.cards.map((c) => [c.section, c.name, c.quantity, c.owned])).toEqual([
+    ['main', 'Blue-Eyes White Dragon', 3, 1], // one of them with other artwork
+    ['main', 'Destiny Draw', 1, 1],
+    ['extra', 'Fusion', 1, 0],
+    ['side', 'Destiny Draw', 2, 1],
+  ])
+
+  const from = async (missingOnly: boolean) => {
+    const id = await makeList(as, { game: 'YUGIOH', deck: { id: 'blue-eyes-turbo-7', missingOnly } })
+    const { entries } = await ok(await open(id, as))
+    expect(entries.every((e) => e.cardId === null && !e.foil)).toBe(true)
+    expect(entries.find((e) => e.cardName === 'Fusion')!.imageUrl).toBe('https://img/f.jpg')
+    return entries.map((e) => [e.cardName, e.quantity])
+  }
+  expect(await from(false)).toEqual([['Blue-Eyes White Dragon', 3], ['Destiny Draw', 3], ['Fusion', 1]])
+  expect(await from(true)).toEqual([['Blue-Eyes White Dragon', 2], ['Destiny Draw', 1], ['Fusion', 1]])
+  expect(count('ygoprodeck.com/deck/')).toBe(1)
+
+  const json = { id: randomUUID(), name: 'X', game: 'YUGIOH' as const, type: 'WANT' as const, public: false, people: [], deck: { id: 'unknown-1', missingOnly: false } }
+  expect((await client.v1.me.lists.$post({ json }, as)).status).toBe(404)
 })

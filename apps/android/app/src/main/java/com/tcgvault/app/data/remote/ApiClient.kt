@@ -135,6 +135,60 @@ data class MarketVersion(
 @Serializable
 data class MarketCard(val name: String, val searchUrl: String, val versions: List<MarketVersion>)
 
+/** The Yu-Gi-Oh! archetypes with the most top places in tournaments [since] the current format began. */
+@Serializable
+data class MetaRanking(val since: String, /** Top places of all archetypes. */ val total: Int, val archetypes: List<MetaArchetype>)
+
+@Serializable
+data class MetaArchetype(val name: String, val decks: Int, val imageUrl: String? = null)
+
+@Serializable
+data class MetaDeckSummary(
+    val id: String,
+    val name: String,
+    val player: String,
+    val tournament: String,
+    val placement: String,
+    /** How many people played in the tournament. */
+    val players: Int? = null,
+    /** Such as "4 days ago". */
+    val played: String
+)
+
+@Serializable
+private data class MetaDecksResponse(val decks: List<MetaDeckSummary>)
+
+/** A tournament deck with its cards, and its page on YGOPRODeck. */
+@Serializable
+data class MetaDeck(
+    val id: String,
+    val name: String,
+    val player: String,
+    val tournament: String,
+    val placement: String,
+    val players: Int? = null,
+    val url: String,
+    val cards: List<MetaCard>
+)
+
+@Serializable
+enum class DeckSection(val label: String) {
+    @SerialName("main") MAIN("Main deck"),
+    @SerialName("extra") EXTRA("Extra deck"),
+    @SerialName("side") SIDE("Side deck")
+}
+
+@Serializable
+data class MetaCard(
+    val section: DeckSection,
+    val name: String,
+    val cardType: String,
+    val imageUrl: String? = null,
+    val quantity: Int,
+    /** One of its printings, if it has any yet. */
+    val card: ApiCard? = null
+)
+
 @Serializable
 data class ApiCard(
     val id: String,
@@ -253,6 +307,14 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
     /** Where Cardmarket sells this card. */
     suspend fun findOnCardmarket(cardId: String): MarketCard =
         get("catalog", "cardmarket") { addQueryParameter("cardId", cardId) }
+
+    /** The decks that do best in Yu-Gi-Oh! tournaments. */
+    suspend fun fetchMetaRanking(): MetaRanking = get("catalog", "meta")
+
+    suspend fun fetchMetaDecks(archetype: String): List<MetaDeckSummary> =
+        get<MetaDecksResponse>("catalog", "meta", "decks") { addQueryParameter("archetype", archetype) }.decks
+
+    suspend fun fetchMetaDeck(id: String): MetaDeck = get("catalog", "meta", "decks", id)
 
     // --- Account ---
 

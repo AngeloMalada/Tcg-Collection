@@ -90,7 +90,9 @@ import com.tcgvault.app.ui.components.LocalOpenOnCardmarket
 import com.tcgvault.app.ui.components.TopLeftGameSelector
 import com.tcgvault.app.data.sync.AccountState
 import com.tcgvault.app.ui.screens.AccountSettings
+import com.tcgvault.app.ui.screens.ArchetypeScreen
 import com.tcgvault.app.ui.screens.CollectionScreen
+import com.tcgvault.app.ui.screens.MetaDeckScreen
 import com.tcgvault.app.ui.screens.SignInScreen
 import com.tcgvault.app.ui.screens.SignOutAnywayDialog
 import com.tcgvault.app.ui.screens.ListsScreen
@@ -113,6 +115,8 @@ import com.tcgvault.app.ui.theme.VaultEmerald
 import com.tcgvault.app.ui.theme.VaultSurface
 import com.tcgvault.app.ui.theme.VaultSurfaceElevated
 import com.tcgvault.app.ui.viewmodel.ListsViewModel
+import com.tcgvault.app.ui.viewmodel.Load
+import com.tcgvault.app.ui.viewmodel.MetaViewModel
 import com.tcgvault.app.ui.viewmodel.OpenListState
 import com.tcgvault.app.ui.viewmodel.CardmarketViewModel
 import com.tcgvault.app.ui.viewmodel.ScanViewModel
@@ -160,6 +164,7 @@ class MainActivity : ComponentActivity() {
                         ),
                         scanViewModel = viewModel(factory = ScanViewModel.Factory(app)),
                         cardmarketViewModel = cardmarket,
+                        metaViewModel = viewModel(factory = MetaViewModel.Factory(app)),
                         linkedListId = linkedListId.value,
                         onLinkedListOpened = { linkedListId.value = null },
                         lightMode = lightMode,
@@ -207,6 +212,7 @@ private fun TcgVaultRoot(
     listsViewModel: ListsViewModel,
     scanViewModel: ScanViewModel,
     cardmarketViewModel: CardmarketViewModel,
+    metaViewModel: MetaViewModel,
     linkedListId: String?,
     onLinkedListOpened: () -> Unit,
     lightMode: Boolean,
@@ -254,6 +260,10 @@ private fun TcgVaultRoot(
     val addCard by listsViewModel.addCard.collectAsState()
     val listsMessage by listsViewModel.message.collectAsState()
     val cardLists = remember { CardListActions(listsViewModel::listsOf, listsViewModel::adjustCardOnList) }
+
+    val ranking by metaViewModel.ranking.collectAsState()
+    val metaDecks by metaViewModel.decks.collectAsState()
+    val metaDeck by metaViewModel.deck.collectAsState()
 
     val market by cardmarketViewModel.state.collectAsState()
 
@@ -417,7 +427,44 @@ private fun TcgVaultRoot(
                         onCreateCustomPrecon = viewModel::createCustomPrecon,
                         onToggleSetFavorite = viewModel::toggleSetFavorite,
                         onTogglePreconFavorite = viewModel::togglePreconFavorite,
+                        ranking = ranking,
+                        onLoadRanking = metaViewModel::loadRanking,
+                        onOpenArchetype = {
+                            metaViewModel.openArchetype(it) // before the screen could show the previous one's decks
+                            navController.navigate("archetype/${Uri.encode(it)}") { launchSingleTop = true }
+                        },
                         bottomContentPadding = floatingBarClearance
+                    )
+                }
+
+                composable(
+                    route = "archetype/{name}",
+                    arguments = listOf(navArgument("name") { type = NavType.StringType })
+                ) { entry ->
+                    val name = entry.arguments?.getString("name").orEmpty()
+                    LaunchedEffect(name) { metaViewModel.openArchetype(name) }
+                    ArchetypeScreen(
+                        archetype = name,
+                        decks = metaDecks,
+                        onBack = { navController.popBackStack() },
+                        onOpen = { navController.navigate("deck/${Uri.encode(it.id)}") { launchSingleTop = true } },
+                        onRetry = { metaViewModel.openArchetype(name) }
+                    )
+                }
+
+                composable(
+                    route = "deck/{deckId}",
+                    arguments = listOf(navArgument("deckId") { type = NavType.StringType })
+                ) { entry ->
+                    val deckId = entry.arguments?.getString("deckId").orEmpty()
+                    LaunchedEffect(deckId) { metaViewModel.openDeck(deckId) }
+                    // Until the deck that was open before has made way for this one.
+                    val state = metaDeck.takeUnless { it is Load.Ready && it.value.deck.id != deckId } ?: Load.Loading
+                    MetaDeckScreen(
+                        state = state,
+                        onBack = { navController.popBackStack() },
+                        onCreateList = listsViewModel::openForm,
+                        onRetry = { metaViewModel.openDeck(deckId) }
                     )
                 }
 
@@ -630,7 +677,9 @@ private fun TcgVaultRoot(
             onSearchPeople = listsViewModel::searchPeople,
             onTogglePerson = listsViewModel::togglePerson,
             onSignIn = viewModel::showAccountSheet,
-            onSave = { name, type, isPublic -> listsViewModel.saveList(name, type, isPublic, ::openList) },
+            onSave = { name, type, isPublic, missingOnly ->
+                listsViewModel.saveList(name, type, isPublic, missingOnly, ::openList)
+            },
             onDelete = {
                 navController.popBackStack()
                 form.list?.let { listsViewModel.deleteList(it.id) }

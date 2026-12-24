@@ -91,6 +91,9 @@ export type Change = { kind: ItemKind; key: string; data: unknown }
 
 export const listCardKey = (listId: string, foil: boolean, entryKey: string) => `${listId}|${foil}|${entryKey}`
 
+/** The place on a list of any version of a card. */
+export const anyVersionKey = (game: string, name: string) => `any:${game}:${name.toLowerCase()}`
+
 /** The list that took the place of the want or trade list of [game]. */
 export function legacyListId(userId: string, listType: string, game: string) {
   const hash = createHash('md5').update(`${userId}:${listType}:${game}`).digest('hex')

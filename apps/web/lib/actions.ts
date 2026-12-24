@@ -44,9 +44,15 @@ export async function changeOwnedPrecon(id: string, delta: 1 | -1) {
 
 export type ListSettings = { name: string; type: ListType; public: boolean }
 
-export async function createList(game: Game, settings: ListSettings, people: string[]): Promise<Result> {
+/** With a [deck], its cards go on the list: all of them, or only those the user does not have. */
+export async function createList(
+  game: Game,
+  settings: ListSettings,
+  people: string[],
+  deck?: { id: string; missingOnly: boolean },
+): Promise<Result> {
   const id = crypto.randomUUID()
-  const json = { id, game, ...settings, people }
+  const json = { id, game, ...settings, people, deck }
   const failed = await send((await userApi()).me.lists.$post({ json }))
   if (failed) return failed
   redirect(`/lists/${id}`)

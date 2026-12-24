@@ -48,6 +48,7 @@ import com.tcgvault.app.data.local.model.PreconWithSummary
 import com.tcgvault.app.data.local.model.SetWithProgress
 import com.tcgvault.app.data.model.SetCategoryClassifier
 import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.remote.MetaRanking
 import com.tcgvault.app.ui.components.FavoriteStarButton
 import com.tcgvault.app.ui.components.VaultSearchBar
 import com.tcgvault.app.ui.theme.MonoFont
@@ -61,6 +62,7 @@ import com.tcgvault.app.ui.theme.VaultEmerald
 import com.tcgvault.app.ui.theme.VaultGold
 import com.tcgvault.app.ui.theme.VaultSurface
 import com.tcgvault.app.ui.theme.VaultSurfaceElevated
+import com.tcgvault.app.ui.viewmodel.Load
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -83,8 +85,13 @@ fun SetsScreen(
     onCreateCustomPrecon: (String, TcgGame, String, Int, String, Boolean) -> Unit,
     onToggleSetFavorite: (String) -> Unit,
     onTogglePreconFavorite: (String) -> Unit,
+    ranking: Load<MetaRanking>,
+    onLoadRanking: () -> Unit,
+    onOpenArchetype: (String) -> Unit,
     bottomContentPadding: Dp = 24.dp
 ) {
+    val isMeta = selectedGame == TcgGame.YUGIOH && selectedCategory == SetCategoryClassifier.META_CATEGORY
+    LaunchedEffect(isMeta) { if (isMeta) onLoadRanking() }
     var inspectedPrecon by remember { mutableStateOf<PreconWithSummary?>(null) }
     var showCreatePreconDialog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -152,7 +159,7 @@ fun SetsScreen(
             placeholder = "Search sets, precons, or codes..."
         )
 
-        if (groupedSets.isNotEmpty() || precons.isNotEmpty()) {
+        if (groupedSets.isNotEmpty() || precons.isNotEmpty() || isMeta) {
             Spacer(modifier = Modifier.height(10.dp))
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -187,6 +194,17 @@ fun SetsScreen(
                     )
                 }
 
+                if (selectedGame == TcgGame.YUGIOH) {
+                    item(key = SetCategoryClassifier.META_CATEGORY) {
+                        CategoryPill(
+                            label = "Meta",
+                            count = (ranking as? Load.Ready)?.value?.archetypes?.size,
+                            selected = isMeta,
+                            onClick = { onSelectCategory(SetCategoryClassifier.META_CATEGORY) }
+                        )
+                    }
+                }
+
                 item(key = "ALL") {
                     CategoryPill(
                         label = "All",
@@ -200,7 +218,9 @@ fun SetsScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        if (!showPreconsSection && visibleSetGroups.isEmpty()) {
+        if (isMeta) {
+            MetaRankingList(ranking, query, onOpenArchetype, onLoadRanking, bottomContentPadding)
+        } else if (!showPreconsSection && visibleSetGroups.isEmpty()) {
             Surface(
                 color = VaultSurface,
                 shape = RoundedCornerShape(8.dp),
@@ -364,7 +384,8 @@ fun SetsScreen(
 @Composable
 private fun CategoryPill(
     label: String,
-    count: Int,
+    /** Null when it is not known yet. */
+    count: Int?,
     selected: Boolean,
     onClick: () -> Unit
 ) {
@@ -403,12 +424,14 @@ private fun CategoryPill(
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = textColor
             )
-            Text(
-                text = "$count",
-                fontFamily = MonoFont,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (selected) VaultBackground.copy(alpha = 0.65f) else TextMuted
-            )
+            if (count != null) {
+                Text(
+                    text = "$count",
+                    fontFamily = MonoFont,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) VaultBackground.copy(alpha = 0.65f) else TextMuted
+                )
+            }
         }
     }
 }

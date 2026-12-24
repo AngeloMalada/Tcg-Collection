@@ -40,6 +40,10 @@ Both apps have the same screens, and open each other's card lists.
   An entry for any version costs what the cheapest does, leaving out Magic cards that may not be played and Yu-Gi-Oh!
   cards without an English print. "from" also marks a Yu-Gi-Oh! printing sold in several rarities, as its id does not say
   which one it is. The Android app asks `POST /v1/catalog/prices` and shows no prices without a connection.
+- **Meta.** The Yu-Gi-Oh! catalog ranks the decks that do best in TCG tournaments, with their decklists from YGOPRODeck
+  (`apps/api/src/meta.ts`). A list can be made from a deck: from all of it, or only from the cards the user lacks. The
+  ranking is read once a day, a decklist once, and the last ones stay when that fails: these pages of YGOPRODeck are not
+  part of its documented API and may change.
 - **Web** has a landing page at `/`, which links to the newest APK on GitHub, and the app at `/app`. Links to lists stay
   outside `/app`, as the Android app opens and sends them. The app talks to the API
   from the Next.js server only. Clerk's middleware (`apps/web/proxy.ts`) keeps the session fresh there.

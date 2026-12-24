@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import * as catalog from '../catalog.js'
+import { archetypeDecks, findMetaDeck, ranking } from '../meta.js'
 import { nameKey } from '../names.js'
 import { findPrices } from '../prices.js'
 import { validate } from '../validate.js'
@@ -91,6 +92,24 @@ export const catalogRoutes = new Hono()
       { entries: named.map((l) => ({ ...l, imageUrl: l.imageUrl ?? images.get(nameKey(l.name)) ?? null })) },
       200,
     )
+  })
+  /** The Yu-Gi-Oh! archetypes that do best in tournaments, their decks, and the cards of a deck. */
+  .get('/meta', async (c) => {
+    const found = await ranking()
+    c.header('Cache-Control', cacheFor(1))
+    return c.json(found, 200)
+  })
+  .get('/meta/decks', validate('query', z.object({ archetype: z.string().min(1).max(200) })), async (c) => {
+    const decks = await archetypeDecks(c.req.valid('query').archetype)
+    if (!decks) return c.json({ error: 'No such archetype.' }, 404)
+    c.header('Cache-Control', cacheFor(1))
+    return c.json({ decks }, 200)
+  })
+  .get('/meta/decks/:id', async (c) => {
+    const deck = await findMetaDeck(c.req.param('id'))
+    if (!deck) return c.json({ error: 'No such deck.' }, 404)
+    c.header('Cache-Control', cacheFor(24))
+    return c.json(deck, 200)
   })
   .get('/cardmarket', validate('query', z.object({ cardId: z.string().min(1).max(200) })), async (c) => {
     const found = await catalog.findOnCardmarket(c.req.valid('query').cardId)

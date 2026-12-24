@@ -21,6 +21,8 @@ object ReleaseDateFilter {
 
 object SetCategoryClassifier {
     const val PRECONS_CATEGORY = "Precons"
+    /** The decks that do best in tournaments. */
+    const val META_CATEGORY = "Meta"
     const val UNIVERSES_BEYOND_CATEGORY = "Universes Beyond"
 
     private val UB_SET_CODES = setOf(
