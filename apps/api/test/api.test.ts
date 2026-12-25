@@ -1134,6 +1134,10 @@ test('collections and lists show what cards cost: that printing, or the cheapest
   ]
   const { prices } = await ok(await client.v1.catalog.prices.$post({ json: { game: 'YUGIOH', cards } }))
   expect(prices).toEqual([{ amount: 0.1, from: true }, { amount: 0.1, from: true }, null])
+
+  const ofSet = await ok(await client.v1.catalog.sets[':id'].prices.$get({ param: { id: 'mtg:fdn' } }))
+  expect(ofSet.prices[cat]).toEqual({ amount: 0.25, from: false })
+  expect((await client.v1.catalog.sets[':id'].prices.$get({ param: { id: 'mtg:none' } })).status).toBe(404)
 })
 
 test('the value of a collection is kept daily, and says what changed it', async () => {

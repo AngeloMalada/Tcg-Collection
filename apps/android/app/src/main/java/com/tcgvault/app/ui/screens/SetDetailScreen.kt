@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.tcgvault.app.data.local.model.CardWithCollection
 import com.tcgvault.app.data.local.model.SetWithProgress
+import com.tcgvault.app.data.remote.CardPrice
 import com.tcgvault.app.ui.components.AnimatedCounterText
 import com.tcgvault.app.ui.components.CardDetailBottomSheet
 import com.tcgvault.app.ui.components.CardListActions
@@ -72,6 +73,7 @@ import com.tcgvault.app.ui.components.QuantityStepButton
 import com.tcgvault.app.ui.components.ScrollUpOnChange
 import com.tcgvault.app.ui.components.SortMenu
 import com.tcgvault.app.ui.components.VaultSearchBar
+import com.tcgvault.app.ui.components.euros
 import com.tcgvault.app.ui.components.rarityColor
 import com.tcgvault.app.ui.theme.MonoFont
 import com.tcgvault.app.ui.theme.SubtleBorder
@@ -92,6 +94,7 @@ import com.tcgvault.app.ui.viewmodel.CardSortOrder
 fun SetDetailScreen(
     setProgress: SetWithProgress?,
     cards: List<CardWithCollection>,
+    prices: Map<String, CardPrice>,
     query: String,
     ownershipFilter: CardOwnershipFilter,
     sortOrder: CardSortOrder,
@@ -254,6 +257,7 @@ fun SetDetailScreen(
                         items(cards, key = { it.card.id }) { item ->
                             SetCardTile(
                                 item = item,
+                                price = prices[item.card.id],
                                 onTapAdd = { onCardQuickAdd(item.card.id) },
                                 onAdjust = { delta -> onAdjustQuantity(item.card.id, delta) },
                                 onInspect = { detailCardId = item.card.id },
@@ -282,6 +286,7 @@ fun SetDetailScreen(
 @Composable
 private fun SetCardTile(
     item: CardWithCollection,
+    price: CardPrice?,
     onTapAdd: () -> Unit,
     onAdjust: (Int) -> Unit,
     onInspect: () -> Unit,
@@ -442,6 +447,17 @@ private fun SetCardTile(
                 color = rarityColor(card.game, card.rarity),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
+            )
+
+            // Keeps its place while the price is not known.
+            Text(
+                text = price?.let { (if (it.from) "from " else "") + euros(it.amount) }.orEmpty(),
+                fontFamily = MonoFont,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 2.dp)
             )
 
             Spacer(modifier = Modifier.height(7.dp))

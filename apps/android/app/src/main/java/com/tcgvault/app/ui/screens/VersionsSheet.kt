@@ -20,6 +20,7 @@ import com.tcgvault.app.ui.viewmodel.CardVersions
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VersionsSheet(versions: CardVersions, onSelect: (CardPrintingOption) -> Unit, onDismiss: () -> Unit) {
+    val prices = rememberPrices(versions.printings)
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = VaultSurface, contentColor = TextPrimary) {
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -40,7 +41,7 @@ fun VersionsSheet(versions: CardVersions, onSelect: (CardPrintingOption) -> Unit
                     SheetNote("No versions found. Check your connection and try again.")
                 }
                 else -> items(versions.printings, key = { it.card.id }) { printing ->
-                    PrintingRow(printing, selected = false, onClick = { onSelect(printing) })
+                    PrintingRow(printing, prices[printing.card.id], selected = false, onClick = { onSelect(printing) })
                 }
             }
         }

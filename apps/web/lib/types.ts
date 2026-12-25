@@ -41,5 +41,5 @@ export type MetaDeckSummary = InferResponseType<V1['catalog']['meta']['decks']['
 /** A tournament deck with the user's copies of its cards. */
 export type MetaDeck = InferResponseType<Me['decks'][':id']['$get'], 200>
 export type FoundCard = InferResponseType<Me['cards']['$get'], 200>['cards'][number]
-export type Printing = InferResponseType<Me['printings']['$get'], 200>['printings'][number]
+export type Printing = InferResponseType<Me['printings']['$get'], 200>['printings'][number] & { price: CardPrice | null }
 export type SharedEntry = InferResponseType<V1['catalog']['shared-list']['$post'], 200>['entries'][number]

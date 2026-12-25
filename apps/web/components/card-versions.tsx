@@ -35,7 +35,7 @@ export function CardVersions(props: { game: Game; name: string; signedIn: boolea
       {printings ? (
         <ul className="grid grid-cols-1 gap-1.5">
           {printings.map((printing) => (
-            <li key={printing.card.id} className="grid">
+            <li key={printing.card.id} className="grid grid-cols-1">
               <PrintingOption
                 slug={slugOf(game)}
                 printing={printing}

@@ -36,7 +36,8 @@ class CardPrices(private val api: ApiClient, private val now: () -> Long = Syste
             known.value[Key(game, card)]?.let { now() - it.at > if (it.price != null) 12 * HOUR else HOUR / 60 } ?: true
         }
         try {
-            for (part in missing.chunked(500)) {
+            // As many as the server finds without putting some off until later.
+            for (part in missing.chunked(300)) {
                 val prices = api.fetchPrices(game, part)
                 known.update { all -> all + part.zip(prices) { card, price -> Key(game, card) to Known(price, now()) } }
             }

@@ -4,12 +4,13 @@ import { useEffect, useState, useTransition } from 'react'
 import { changeList, findPrintings, searchNames } from '@/lib/actions'
 import { type Game, GAMES, type GameSlug } from '@/lib/games'
 import { LIST_TYPES } from '@/lib/lists'
-import type { ListSummary, Printing } from '@/lib/types'
+import type { CardPrice, ListSummary, Printing } from '@/lib/types'
 import { CardImage } from './card-sheet'
 import { actionButton, GameBadge, SearchBar, Spinner, StepButton, Switch } from './controls'
 import { Dialog } from './dialog'
 import { Icon } from './icons'
 import { Rolling } from './motion'
+import { Price } from './price'
 import { toast } from './toast'
 import { save } from './use-change'
 import { useSearch } from './use-search'
@@ -138,7 +139,8 @@ function PickVersion(props: { slug: GameSlug; list: TargetList; name: string; on
           <PrintingOption
             key={printing.card.id}
             slug={props.slug}
-            printing={printing}
+            // Known for the version that is not foil.
+            printing={foil ? { ...printing, price: null } : printing}
             owned={printing.owned}
             selected={chosen === printing}
             onSelect={() => setChosen(printing)}
@@ -183,7 +185,7 @@ export function PrintingOption(props: {
   selected?: boolean
   onSelect: () => void
 }) {
-  const { card, setName, setCode, releaseDate } = props.printing
+  const { card, setName, setCode, releaseDate, price } = props.printing
   return (
     <Version
       slug={props.slug}
@@ -192,6 +194,7 @@ export function PrintingOption(props: {
       title={setName}
       subtitle={[`${setCode} #${card.collectorNumber}`, card.rarity, releaseDate.slice(0, 4)].filter(Boolean).join(' · ')}
       owned={props.owned}
+      price={price}
       onSelect={props.onSelect}
     />
   )
@@ -204,6 +207,7 @@ function Version(props: {
   title: string
   subtitle: string
   owned: number
+  price?: CardPrice | null
   onSelect: () => void
 }) {
   return (
@@ -217,9 +221,12 @@ function Version(props: {
       <CardImage src={props.imageUrl} className="w-9 rounded" fallback={<GameBadge game={GAMES[props.slug].game} />} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{props.title}</span>
-        <span className="mono block truncate">{props.subtitle}</span>
+        <span className="mono block">{props.subtitle}</span>
       </span>
-      {props.owned > 0 && <span className="text-xs text-emerald">Own {props.owned}</span>}
+      <span className="grid shrink-0 justify-items-end gap-0.5">
+        {props.price && <Price price={props.price} />}
+        {props.owned > 0 && <span className="text-xs text-emerald">Own {props.owned}</span>}
+      </span>
     </button>
   )
 }

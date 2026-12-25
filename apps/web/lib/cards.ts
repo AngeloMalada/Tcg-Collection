@@ -2,7 +2,7 @@ import type { Game } from './games'
 import type { CardPrice, OwnedCard } from './types'
 
 /** A card as shown; [versions] when it stands for several printings ("Unique cards only"). */
-export type ShownCard = OwnedCard & { versions?: OwnedCard[] }
+export type ShownCard = OwnedCard & { versions?: OwnedCard[]; price?: CardPrice | null }
 
 const collator = new Intl.Collator('en', { sensitivity: 'base' })
 const naturalNumber = (card: Pick<OwnedCard, 'collectorNumber'>) => Number(/\d+/.exec(card.collectorNumber)?.[0] ?? Infinity)
@@ -46,6 +46,10 @@ function rarityRank(rarity: string): number {
   return has('rare') ? 3 : 1
 }
 
+/** Cards without a price come last, whichever way the others go. */
+const byPrice = (direction: 1 | -1) => (a: ShownCard, b: ShownCard) =>
+  a.price && b.price ? direction * (a.price.amount - b.price.amount) : Number(!a.price) - Number(!b.price)
+
 export const SORTS = {
   number: { label: 'Collector #', short: '#', compare: byNumber },
   name: { label: 'Name (A–Z)', short: 'A–Z', compare: (a, b) => collator.compare(a.name, b.name) },
@@ -55,8 +59,10 @@ export const SORTS = {
     short: 'Rarity',
     compare: (a, b) => rarityRank(b.rarity) - rarityRank(a.rarity) || byNumber(a, b),
   },
+  price: { label: 'Price (High → Low)', short: 'Price ↓', compare: (a, b) => byPrice(-1)(a, b) || byNumber(a, b) },
+  priceAsc: { label: 'Price (Low → High)', short: 'Price ↑', compare: (a, b) => byPrice(1)(a, b) || byNumber(a, b) },
   owned: { label: 'Owned (Most First)', short: 'Owned', compare: (a, b) => b.quantity - a.quantity || byNumber(a, b) },
-} satisfies Record<string, { label: string; short: string; compare: (a: OwnedCard, b: OwnedCard) => number }>
+} satisfies Record<string, { label: string; short: string; compare: (a: ShownCard, b: ShownCard) => number }>
 export type Sort = keyof typeof SORTS
 
 /** Favourites always come first. */
