@@ -2,10 +2,12 @@
 
 import { auth } from '@clerk/nextjs/server'
 import { revalidatePath } from 'next/cache'
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { publicApi, read, userApi } from './api'
 import type { Game, GameSlug } from './games'
 import type { TextLine } from './ocr'
+import type { Settings } from './settings'
 import type { SharedLine } from './shared-list'
 import { newsOf } from './chat'
 import type { ListType, Message, Ranking } from './types'
@@ -30,6 +32,11 @@ async function send(request: Promise<ApiResponse>): Promise<Result> {
     return { error: UNREACHABLE }
   }
   revalidatePath('/', 'layout') // counts appear on several pages
+}
+
+/** The tour starts by itself only once. Set here, because Safari forgets cookies set in the browser after a week. */
+export async function rememberTour() {
+  ;(await cookies()).set('tour' satisfies keyof Settings, 'seen', { maxAge: 31536000, sameSite: 'lax' })
 }
 
 export async function changeQuantity(cardId: string, delta: number) {

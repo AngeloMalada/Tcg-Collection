@@ -76,8 +76,9 @@ export default function PrivacyPage() {
 
       <h2>Cookies</h2>
       <p>
-        We only use cookies that the website needs: Clerk’s, which keep you signed in, and three that remember your
-        settings for a year (the game, the theme, and whether to show unique cards only). None are for advertising or
+        We only use cookies that the website needs: Clerk’s, which keep you signed in, and four that remember
+        your settings for a year (the game, the theme, whether to show unique cards only, and that you have seen the guided
+        tour). None are for advertising or
         tracking.
       </p>
 

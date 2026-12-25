@@ -54,7 +54,7 @@ export function GameSelector({ slug }: { slug: GameSlug }) {
     >
       <GameLogo slug={slug} />
       {/* There is little room at the top of a phone. */}
-      <span className="sm:hidden">{GAMES[slug].name.split(':')[0]}</span>
+      <span className="max-[350px]:hidden sm:hidden">{GAMES[slug].name.split(':')[0]}</span>
       <span className="max-sm:hidden">{GAMES[slug].name}</span>
       <Icon name="down" className="size-4 text-dim transition-transform group-aria-expanded:rotate-180" />
     </Menu>
@@ -97,6 +97,7 @@ export function DuelLink({ slug }: { slug: GameSlug }) {
   return (
     <Link
       href={`/app/${slug}/duel`}
+      data-tour="duel"
       aria-label="Duel mode"
       className="press flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface text-sm font-semibold sm:px-2.5"
     >
@@ -110,6 +111,7 @@ export function SettingsLink({ slug }: { slug: GameSlug }) {
   return (
     <Link
       href={`/app/${slug}/settings`}
+      data-tour="settings"
       aria-label="Account and settings"
       aria-current={useTab() === 'settings' ? 'page' : undefined}
       className="press rounded-full border border-border aria-[current]:border-accent aria-[current]:ring-1 aria-[current]:ring-accent"
@@ -152,6 +154,7 @@ export function NavBar({ slug }: { slug: GameSlug }) {
         <Link
           key={key}
           href={`/app/${slug}/${key}`}
+          data-tour={`nav-${key}`}
           aria-label={key === 'lists' && hasNews ? `${name}, something new` : name}
           aria-current={key === tab ? 'page' : undefined}
           className={`press relative flex h-12 flex-1 items-center justify-center rounded-full ${

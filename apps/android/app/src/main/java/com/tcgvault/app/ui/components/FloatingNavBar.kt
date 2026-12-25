@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tcgvault.app.ui.theme.SubtleBorder
+import com.tcgvault.app.ui.tourTarget
 import com.tcgvault.app.ui.theme.TextMuted
 import com.tcgvault.app.ui.theme.VaultBackground
 import com.tcgvault.app.ui.theme.VaultSurfaceElevated
@@ -82,7 +83,9 @@ fun FloatingNavBar(
                     selected = item.key == selectedKey,
                     accent = accent,
                     onClick = { onSelect(item) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .tourTarget("nav-${item.key}")
                 )
             }
         }

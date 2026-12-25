@@ -68,6 +68,7 @@ import com.tcgvault.app.ui.theme.VaultBackground
 import com.tcgvault.app.ui.theme.VaultEmerald
 import com.tcgvault.app.ui.theme.VaultSurface
 import com.tcgvault.app.ui.theme.VaultSurfaceElevated
+import com.tcgvault.app.ui.tourTarget
 import com.tcgvault.app.ui.viewmodel.Load
 import com.tcgvault.app.ui.viewmodel.OpenFriend
 import com.tcgvault.app.ui.viewmodel.PeopleSearch
@@ -78,7 +79,8 @@ fun ListsOrFriends(showsFriends: Boolean, news: Int, onSelect: (friends: Boolean
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .tourTarget("friends"),
         color = VaultSurface,
         shape = RoundedCornerShape(8.dp),
         border = BorderStroke(1.dp, SubtleBorder)

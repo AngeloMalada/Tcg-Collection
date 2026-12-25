@@ -69,6 +69,12 @@ class TcgVaultApp : Application(), ImageLoaderFactory {
         return show
     }
 
+    fun isTourSeen(): Boolean = prefs.getBoolean("tour_seen", false)
+
+    fun saveTourSeen() {
+        prefs.edit().putBoolean("tour_seen", true).apply()
+    }
+
     override fun newImageLoader(): ImageLoader {
         val okHttpClient = OkHttpClient.Builder()
             .followRedirects(true)
