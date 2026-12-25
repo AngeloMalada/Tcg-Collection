@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import {
   bigint,
   boolean,
+  check,
   date,
   doublePrecision,
   index,
@@ -16,24 +17,31 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import type { MarketProduct } from './cardmarket.js'
+import { TIERS } from './tiers.js'
 
 export type Game = 'YUGIOH' | 'MTG'
 
 // --- Accounts ---
 
-export const users = pgTable('users', {
-  id: uuid().primaryKey().defaultRandom(),
-  /** Who this is at Clerk, where people sign in. Null for an account from before that was never moved. */
-  clerkId: text('clerk_id').unique(),
-  /** As chosen at Clerk. Always stored lower-cased. */
-  username: text().notNull().unique(),
-  /** Bumped once per write to this user's items; clients sync by asking for everything after a rev. */
-  rev: integer().notNull().default(0),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  /** From how many percent on a price change of a card is worth an alert (see alerts.ts); null for none. */
-  alertCollection: integer('alert_collection'),
-  alertWants: integer('alert_wants'),
-})
+export const users = pgTable(
+  'users',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    /** Who this is at Clerk, where people sign in. Null for an account from before that was never moved. */
+    clerkId: text('clerk_id').unique(),
+    /** As chosen at Clerk. Always stored lower-cased. */
+    username: text().notNull().unique(),
+    /** Bumped once per write to this user's items; clients sync by asking for everything after a rev. */
+    rev: integer().notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    /** From how many percent on a price change of a card is worth an alert (see alerts.ts); null for none. */
+    alertCollection: integer('alert_collection'),
+    alertWants: integer('alert_wants'),
+    /** Who has premium features, see tiers.ts. Accounts from before the premium model are LEGACY. */
+    tier: text({ enum: TIERS }).notNull().default('LEGACY'),
+  },
+  (t) => [check('users_tier', sql`${t.tier} in ('LEGACY', 'FREE', 'PREMIUM')`)],
+)
 
 /** Accounts that were just deleted: a session token of theirs stays valid for a minute, and must not make a new one. */
 export const deletedAccounts = pgTable('deleted_accounts', {

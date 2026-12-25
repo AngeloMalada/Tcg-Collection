@@ -3,6 +3,7 @@ package com.tcgvault.app.ui.viewmodel
 import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.data.local.model.CardWithCollection
 import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.remote.CardPrice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -25,6 +26,16 @@ class UniqueCardsTest {
             ownedQuantity = owned,
             foilQuantity = foil
         )
+
+    @Test
+    fun setCardsSortByPriceWithUnpricedOnesLast() {
+        val cards = listOf(card("none", "A", "1"), card("cheap", "B", "2"), card("dear", "C", "3"))
+        val prices = mapOf("cheap" to CardPrice(0.1, false), "dear" to CardPrice(32.0, false))
+        fun sorted(sort: CardSortOrder) = TcgViewModel.sortByPrice(cards, prices, sort).map { it.card.id }
+        assertEquals(listOf("dear", "cheap", "none"), sorted(CardSortOrder.PRICE_DESC))
+        assertEquals(listOf("cheap", "dear", "none"), sorted(CardSortOrder.PRICE_ASC))
+        assertEquals(listOf("none", "cheap", "dear"), sorted(CardSortOrder.NUMBER))
+    }
 
     @Test
     fun condense_mergesVariantsIntoBasePrintingAndSumsCounts() {

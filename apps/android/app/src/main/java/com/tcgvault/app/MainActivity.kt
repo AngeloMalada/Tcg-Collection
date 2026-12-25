@@ -96,6 +96,7 @@ import com.tcgvault.app.ui.components.CardDetailBottomSheet
 import com.tcgvault.app.ui.components.CardListActions
 import com.tcgvault.app.ui.components.LocalCardPrices
 import com.tcgvault.app.ui.components.LocalOpenOnCardmarket
+import com.tcgvault.app.ui.screens.LocalPriceSource
 import com.tcgvault.app.ui.components.TopLeftGameSelector
 import com.tcgvault.app.data.remote.Portfolio
 import com.tcgvault.app.data.sync.AccountState
@@ -210,6 +211,7 @@ class MainActivity : ComponentActivity() {
                 val prices: PricesViewModel = viewModel(factory = PricesViewModel.Factory(app))
                 CompositionLocalProvider(
                     LocalOpenOnCardmarket provides { cardmarket.find(it) },
+                    LocalPriceSource provides app.repository.prices,
                     LocalCardPrices provides { card -> CardPrices(card, app.syncManager, prices) }
                 ) {
                     TcgVaultRoot(
@@ -335,6 +337,7 @@ private fun TcgVaultRoot(
     val uniqueCardsOnly by viewModel.uniqueCardsOnly.collectAsState()
 
     val activeSet by viewModel.activeSet.collectAsState()
+    val activeSetPrices by viewModel.activeSetPrices.collectAsState()
     val activeSetCards by viewModel.activeSetCards.collectAsState()
     val setCardQuery by viewModel.setCardQuery.collectAsState()
     val setCardFilter by viewModel.setCardFilter.collectAsState()
@@ -696,6 +699,7 @@ private fun TcgVaultRoot(
                     SetDetailScreen(
                         setProgress = activeSet,
                         cards = activeSetCards,
+                        prices = activeSetPrices,
                         query = setCardQuery,
                         ownershipFilter = setCardFilter,
                         sortOrder = setCardSort,

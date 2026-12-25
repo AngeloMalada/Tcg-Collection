@@ -2,15 +2,16 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useDeferredValue, useState } from 'react'
-import { condense, type ShownCard, type Sort, SORTS, sortCards } from '@/lib/cards'
+import { useDeferredValue, useEffect, useState } from 'react'
+import { cheapest, condense, type ShownCard, type Sort, SORTS, sortCards } from '@/lib/cards'
 import { filter } from '@tcg-collection/api/search'
-import type { OwnedCard, OwnedSet } from '@/lib/types'
+import type { CardPrice, OwnedCard, OwnedSet } from '@/lib/types'
 import { CardImage, CardSheet, Rarity } from './card-sheet'
 import { ProgressBar } from './catalog'
 import { FavoriteButton, GameBadge, SearchBar, Stepper } from './controls'
 import { Icon } from './icons'
 import { Rolling, useGlide } from './motion'
+import { Price } from './price'
 import { SortMenu } from './sort-menu'
 import { useQuantity } from './use-change'
 import { useGrowing, useRemembered } from './use-remembered'
@@ -52,6 +53,8 @@ export function BackBar(props: { href?: string; title: string; subtitle?: React.
 export function SetCards(props: {
   set: OwnedSet | Omit<OwnedSet, 'collected' | 'favorite'>
   cards: OwnedCard[]
+  /** By card id. */
+  prices: Promise<Record<string, CardPrice>>
   unique: boolean
   back: string
 }) {
@@ -62,7 +65,18 @@ export function SetCards(props: {
   const glide = useGlide()
   const [openId, setOpenId] = useState<string>()
 
-  const condensed = (cards: OwnedCard[]): ShownCard[] => (props.unique ? condense(cards) : cards)
+  const [prices, setPrices] = useState<Record<string, CardPrice>>()
+  useEffect(() => {
+    let current = true
+    props.prices.then((found) => current && setPrices(found))
+    return () => {
+      current = false
+    }
+  }, [props.prices])
+  const priceOf = (card: ShownCard) => prices && cheapest((card.versions ?? [card]).map((v) => prices[v.id] ?? null))
+
+  const condensed = (cards: OwnedCard[]) =>
+    (props.unique ? condense(cards) : cards).map((card: ShownCard): ShownCard => ({ ...card, price: priceOf(card) }))
   const all = condensed(props.cards)
   const collected = all.filter((c) => c.quantity > 0).length
   const wanted = useDeferredValue(query)
@@ -171,6 +185,9 @@ function CardTile({ card, onOpen }: { card: ShownCard; onOpen: () => void }) {
       </div>
       <p className="mt-0.5 flex">
         <Rarity card={card} />
+      </p>
+      <p className="mt-0.5 h-5 truncate text-xs leading-5 text-muted">
+        {card.price ? <Price price={card.price} className="text-sm! font-semibold!" /> : card.price === null && 'No price'}
       </p>
       <div className="mt-2 rounded-md bg-bg p-1 *:justify-between">
         <Stepper

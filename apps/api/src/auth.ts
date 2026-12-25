@@ -4,6 +4,7 @@ import { createMiddleware } from 'hono/factory'
 import { createRemoteJWKSet, errors, jwtVerify } from 'jose'
 import { db } from './db.js'
 import { deletedAccounts, listFollows, listShares, userItems, users } from './schema.js'
+import { NEW_ACCOUNT_TIER, type Tier } from './tiers.js'
 
 /*
  * People sign in with Clerk, in the browser or in the Android app, which then send its short-lived
@@ -38,11 +39,11 @@ async function verify(token: string): Promise<{ clerkId: string; username: strin
 /** Every session token from before this has expired: they are valid for a minute. */
 const TOKENS_EXPIRED = sql`now() - interval '2 minutes'`
 
-type User = { id: string; username: string }
+type User = { id: string; username: string; tier: Tier }
 
 /** The account of a Clerk user. Made on their first visit, and renamed when they are. Nothing if it was just deleted. */
 async function accountOf({ clerkId, username }: { clerkId: string; username: string }): Promise<User | undefined> {
-  const columns = { id: users.id, username: users.username }
+  const columns = { id: users.id, username: users.username, tier: users.tier }
   const [known] = await db.select(columns).from(users).where(eq(users.clerkId, clerkId))
   if (known?.username === username) return known
   return db.transaction(async (tx) => {
@@ -60,7 +61,7 @@ async function accountOf({ clerkId, username }: { clerkId: string; username: str
       .where(and(eq(users.username, username), or(isNull(users.clerkId), ne(users.clerkId, clerkId))))
     const [user] = await tx
       .insert(users)
-      .values({ clerkId, username })
+      .values({ clerkId, username, tier: NEW_ACCOUNT_TIER })
       .onConflictDoUpdate({ target: users.clerkId, set: { username } })
       .returning(columns)
     return user!

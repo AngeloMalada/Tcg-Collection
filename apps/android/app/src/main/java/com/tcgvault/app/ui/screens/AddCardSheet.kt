@@ -39,7 +39,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,8 +52,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.remote.CardPrice
+import com.tcgvault.app.data.remote.PriceRequest
+import com.tcgvault.app.data.repository.CardPrices
 import com.tcgvault.app.data.repository.CardPrintingOption
 import com.tcgvault.app.ui.components.GameBadge
+import com.tcgvault.app.ui.components.PriceText
 import com.tcgvault.app.ui.components.QuantityStepButton
 import com.tcgvault.app.ui.components.VaultSearchBar
 import com.tcgvault.app.ui.components.cardListAccent
@@ -194,6 +200,7 @@ private fun VersionStep(
     var foil by remember(name) { mutableStateOf(false) }
     var quantity by remember(name) { mutableIntStateOf(1) }
     val selected = state.printings.firstOrNull { it.card.id == selectedId }
+    val prices = rememberPrices(state.printings, foil)
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) {
@@ -233,7 +240,7 @@ private fun VersionStep(
             item(key = "none") { SheetNote("No printings found. You can still add it as any version.") }
         }
         items(state.printings, key = { it.card.id }) { printing ->
-            PrintingRow(printing, selected = selectedId == printing.card.id, onClick = { selectedId = printing.card.id })
+            PrintingRow(printing, prices[printing.card.id], selected = selectedId == printing.card.id, onClick = { selectedId = printing.card.id })
         }
     }
 
@@ -303,9 +310,26 @@ private fun VersionStep(
     }
 }
 
+/** Where the versions to choose from have their prices from. */
+val LocalPriceSource = staticCompositionLocalOf<CardPrices?> { null }
+
+/** What each of [printings] costs, by card id, as far as known. */
+@Composable
+internal fun rememberPrices(printings: List<CardPrintingOption>?, foil: Boolean = false): Map<String, CardPrice> {
+    val source = LocalPriceSource.current
+    // Not again when only the user's copies change.
+    val cards = printings.orEmpty().map { PriceRequest(it.card.id, it.card.name, foil) }
+    val game = printings?.firstOrNull()?.card?.game
+    val prices by produceState(emptyMap<String, CardPrice>(), source, game, cards) {
+        if (source == null || game == null) return@produceState
+        source.observe(game, cards).collect { found -> value = found.entries.associate { (card, price) -> card.cardId!! to price } }
+    }
+    return prices
+}
+
 /** One printing to choose from. */
 @Composable
-internal fun PrintingRow(printing: CardPrintingOption, selected: Boolean, onClick: () -> Unit) {
+internal fun PrintingRow(printing: CardPrintingOption, price: CardPrice?, selected: Boolean, onClick: () -> Unit) {
     val card = printing.card
     VersionRow(
         selected = selected,
@@ -316,6 +340,7 @@ internal fun PrintingRow(printing: CardPrintingOption, selected: Boolean, onClic
             .filter { it.isNotBlank() }
             .joinToString(" · "),
         owned = printing.ownedQuantity,
+        price = price,
         onClick = onClick
     )
 }
@@ -328,6 +353,7 @@ private fun VersionRow(
     title: String,
     subtitle: String,
     owned: Int,
+    price: CardPrice? = null,
     onClick: () -> Unit
 ) {
     Surface(
@@ -377,16 +403,19 @@ private fun VersionRow(
                     fontFamily = MonoFont,
                     style = MaterialTheme.typography.labelMedium,
                     color = TextMuted,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (owned > 0) {
-                Text(
-                    text = "Own $owned",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = VaultEmerald
-                )
+            Column(horizontalAlignment = Alignment.End) {
+                price?.let { PriceText(it) }
+                if (owned > 0) {
+                    Text(
+                        text = "Own $owned",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = VaultEmerald
+                    )
+                }
             }
         }
     }

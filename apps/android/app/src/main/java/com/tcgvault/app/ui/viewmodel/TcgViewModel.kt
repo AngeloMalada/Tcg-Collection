@@ -26,6 +26,7 @@ import com.tcgvault.app.data.sync.SyncStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -54,6 +55,8 @@ enum class CardSortOrder(override val label: String, override val shortLabel: St
     NAME_ASC("Name (A–Z)", "A–Z"),
     NAME_DESC("Name (Z–A)", "Z–A"),
     RARITY_DESC("Rarity (High → Low)", "Rarity"),
+    PRICE_DESC("Price (High → Low)", "Price ↓"),
+    PRICE_ASC("Price (Low → High)", "Price ↑"),
     OWNED_DESC("Owned (Most First)", "Owned")
 }
 
@@ -342,7 +345,26 @@ class TcgViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val activeSetCards: StateFlow<List<CardWithCollection>> = combine(
+    /** What the cards of the open set cost, by card id; a condensed entry costs what its cheapest printing does. */
+    val activeSetPrices: StateFlow<Map<String, CardPrice>> = _activeSetId
+        .flatMapLatest { setId -> if (setId == null) flowOf(emptyList()) else repository.observeCardsInSet(setId, "") }
+        .map { cards -> cards.map { it.card.copy(isFavorite = false) } }
+        .distinctUntilChanged()
+        .combine(_uniqueCardsOnly) { cards, unique -> cards to unique }
+        .flatMapLatest { (cards, unique) ->
+            val requests = cards.associateWith { PriceRequest(it.id, it.name, foil = false) }
+            val entries = if (unique) cards.groupBy { it.name }.values else cards.map(::listOf)
+            repository.prices.observe(cards.firstOrNull()?.game ?: TcgGame.YUGIOH, requests.values).map { prices ->
+                entries.flatMap { printings ->
+                    val price = CardPrices.cheapest(printings.map { prices[requests[it]] })
+                    if (price == null) emptyList() else printings.map { it.id to price }
+                }.toMap()
+            }
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    private val matchingSetCards: Flow<List<CardWithCollection>> = combine(
         _activeSetId,
         _setCardQuery,
         _setCardFilter,
@@ -374,6 +396,10 @@ class TcgViewModel(
                 sortSetCards(filtered, sortOrder)
             }
         }
+    }
+
+    val activeSetCards: StateFlow<List<CardWithCollection>> = combine(matchingSetCards, activeSetPrices, _setCardSort) { cards, prices, sort ->
+        sortByPrice(cards, prices, sort)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val activePreconCards: StateFlow<List<PreconCardDetail>> = _activePreconId
@@ -586,7 +612,8 @@ class TcgViewModel(
             Regex("\\d+").find(raw)?.value?.toIntOrNull() ?: Int.MAX_VALUE
 
         val comparator: Comparator<CardWithCollection> = when (sortOrder) {
-            CardSortOrder.NUMBER -> compareByDescending<CardWithCollection> { it.card.isFavorite }
+            // By price they are sorted afterwards, and those that cost the same stay in this order.
+            CardSortOrder.NUMBER, CardSortOrder.PRICE_DESC, CardSortOrder.PRICE_ASC -> compareByDescending<CardWithCollection> { it.card.isFavorite }
                 .thenBy { naturalNum(it.card.collectorNumber) }
                 .thenBy { it.card.collectorNumber }
                 .thenBy { it.card.name }
@@ -609,6 +636,20 @@ class TcgViewModel(
                 .thenBy { it.card.name }
         }
         return cards.sortedWith(comparator)
+    }
+
+    companion object {
+        /** Favourites stay first, and cards without a price come last. */
+        internal fun sortByPrice(cards: List<CardWithCollection>, prices: Map<String, CardPrice>, sort: CardSortOrder): List<CardWithCollection> {
+            val byAmount: Comparator<Double> = when (sort) {
+                CardSortOrder.PRICE_DESC -> reverseOrder()
+                CardSortOrder.PRICE_ASC -> naturalOrder()
+                else -> return cards
+            }
+            return cards.sortedWith(
+                compareByDescending<CardWithCollection> { it.card.isFavorite }.thenBy(nullsLast(byAmount)) { prices[it.card.id]?.amount }
+            )
+        }
     }
 
     class Factory(

@@ -92,6 +92,13 @@
       "when": 1798216446491,
       "tag": "0012_card_rarities",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798219992619,
+      "tag": "0013_careless_makkari",
+      "breakpoints": true
     }
   ]
 }

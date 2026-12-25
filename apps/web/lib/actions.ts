@@ -175,14 +175,20 @@ export async function readRanking(format: string): Promise<Ranking | { error: st
 }
 
 export async function findPrintings(game: Game, name: string) {
-  return (await read((await userApi()).me.printings.$get({ query: { game, name } }))).printings
+  return withPrices(game, (await read((await userApi()).me.printings.$get({ query: { game, name } }))).printings)
+}
+
+async function withPrices<P extends { card: { id: string; name: string } }>(game: Game, printings: P[]) {
+  const cards = printings.slice(0, 500).map(({ card }) => ({ cardId: card.id, name: card.name, foil: false }))
+  const prices = await read(publicApi.catalog.prices.$post({ json: { game, cards } })).then((r) => r.prices, () => [])
+  return printings.map((p, i) => ({ ...p, price: prices[i] ?? null }))
 }
 
 /** The printings of a card, also for visitors who are not signed in. */
 export async function openPrintings(game: Game, name: string, signedIn: boolean) {
   if (signedIn) return findPrintings(game, name)
   const { printings } = await read(publicApi.catalog.printings.$get({ query: { game, name } }))
-  return printings.map((p) => ({ ...p, owned: 0, favorite: false }))
+  return withPrices(game, printings.map((p) => ({ ...p, owned: 0, favorite: false })))
 }
 
 export async function openDeck(id: string) {

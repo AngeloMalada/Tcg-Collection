@@ -31,6 +31,7 @@ import type { CardRow, Game } from '../schema.js'
 import { nameKey, parseDecklist } from '../names.js'
 import { portfolio } from '../portfolio.js'
 import { findPrices } from '../prices.js'
+import { hasPremium } from '../tiers.js'
 import { publicPushKey, pushTarget, subscribe, unsubscribe } from '../push.js'
 import { trade } from '../trade.js'
 import { toCsv } from '../transfer.js'
@@ -89,7 +90,7 @@ export const meRoutes = new Hono<AuthEnv>()
   .delete('/', async (c) => ((await deleteUser(c)) ? c.json({ ok: true }, 200) : c.json({ error: 'Please sign in again.' }, 401)))
   .use(requireUser)
 
-  .get('/', (c) => c.json(c.get('user'), 200))
+  .get('/', (c) => c.json({ ...c.get('user'), premium: hasPremium(c.get('user').tier) }, 200))
 
   .post(
     '/sync',

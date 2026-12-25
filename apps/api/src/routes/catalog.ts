@@ -3,7 +3,7 @@ import { z } from 'zod'
 import * as catalog from '../catalog.js'
 import { archetypeDecks, findMetaDeck, magicFormats, magicRanking, ranking } from '../meta.js'
 import { nameKey } from '../names.js'
-import { findPrices } from '../prices.js'
+import { findPrices, findSettledPrices } from '../prices.js'
 import { matchRows, parseFile } from '../transfer.js'
 import { validate } from '../validate.js'
 
@@ -52,6 +52,15 @@ export const catalogRoutes = new Hono()
     if (!found) return c.json({ error: 'No such set.' }, 404)
     c.header('Cache-Control', cacheFor(24))
     return c.json(found, 200)
+  })
+  /** What the cards of a set cost on Cardmarket, by card id; those without a price are left out. */
+  .get('/sets/:id/prices', async (c) => {
+    const found = await catalog.getSetWithCards(c.req.param('id'))
+    if (!found) return c.json({ error: 'No such set.' }, 404)
+    const { set, cards } = found
+    const prices = await findSettledPrices(set.game, cards.map(({ id, name }) => ({ cardId: id, name, foil: false })))
+    c.header('Cache-Control', cacheFor(1))
+    return c.json({ prices: Object.fromEntries(cards.flatMap((card, i) => (prices[i] ? [[card.id, prices[i]]] : []))) }, 200)
   })
   .get('/precons', byGame, async (c) => {
     const precons = await catalog.listPrecons(c.req.valid('query').game)
