@@ -7,7 +7,7 @@ export default async function ChatPage({ params }: PageProps<'/app/[game]/friend
   const latest = await read((await userApi()).me.friends[':name'].messages.$get({ param: { name }, query: {} }))
   return (
     <>
-      <title>{`Chat with ${name} · TCG Collection`}</title>
+      <title>{`Chat with ${name} · Sidedecked`}</title>
       <Chat key={name} slug={slug} name={name} latest={latest} />
     </>
   )

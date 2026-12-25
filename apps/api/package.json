@@ -1,5 +1,5 @@
 {
-  "name": "@tcg-collection/api",
+  "name": "@sidedecked/api",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",

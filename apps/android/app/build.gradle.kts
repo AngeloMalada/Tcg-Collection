@@ -16,18 +16,18 @@ val keystoreProps = Properties().apply {
 }
 
 android {
-    namespace = "com.tcgvault.app"
+    namespace = "com.sidedecked.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.tcgvault.app"
+        applicationId = "com.sidedecked.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 47
-        versionName = "1.28.0"
+        versionCode = 48
+        versionName = "1.29.0"
 
         // Point a build at another backend with -PapiBaseUrl=http://10.0.2.2:8787 (this computer, from the emulator)
-        val apiBaseUrl = providers.gradleProperty("apiBaseUrl").getOrElse("https://tcg-collection-api.vercel.app")
+        val apiBaseUrl = providers.gradleProperty("apiBaseUrl").getOrElse("https://sidedecked-api.vercel.app")
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -198,8 +198,8 @@ tasks.register("runDebug") {
     doLast {
         val adb = android.adbExecutable.absolutePath
         val proc = ProcessBuilder(
-            adb, "shell", "am", "start", "-n", "com.tcgvault.app/.MainActivity"
+            adb, "shell", "am", "start", "-n", "com.sidedecked.app/.MainActivity"
         ).inheritIO().start()
-        check(proc.waitFor() == 0) { "Failed to launch com.tcgvault.app/.MainActivity" }
+        check(proc.waitFor() == 0) { "Failed to launch com.sidedecked.app/.MainActivity" }
     }
 }

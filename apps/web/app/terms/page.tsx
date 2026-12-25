@@ -2,14 +2,14 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { TextPage } from '@/components/site'
 
-export const metadata: Metadata = { title: 'Terms of service', description: 'The rules for using TCG Collection.' }
+export const metadata: Metadata = { title: 'Terms of service', description: 'The rules for using Sidedecked.' }
 
 export default function TermsPage() {
   return (
     <TextPage title="Terms of service" updated="25 December 2026">
       <p>
-        These terms apply when you use the TCG Collection website or Android app, which Angelo Malada (“we”) runs. By
-        using them, you agree to these terms. If you do not, please do not use TCG Collection.
+        These terms apply when you use the Sidedecked website or Android app, which Angelo Malada (“we”) runs. By
+        using them, you agree to these terms. If you do not, please do not use Sidedecked.
       </p>
 
       <h2>Your account</h2>
@@ -26,7 +26,7 @@ export default function TermsPage() {
         <li>overload the service, or collect its data automatically</li>
         <li>
           copy, change or republish the app or its code; the{' '}
-          <a href="https://github.com/AngeloMalada/Tcg-Collection/blob/main/LICENSE">license</a> has the details
+          <a href="https://github.com/AngeloMalada/Sidedecked/blob/main/LICENSE">license</a> has the details
         </li>
       </ul>
 
@@ -46,7 +46,7 @@ export default function TermsPage() {
 
       <h2>No guarantees</h2>
       <p>
-        TCG Collection is free and comes as it is. We try to keep it working and correct, but cannot promise that it is
+        Sidedecked is free and comes as it is. We try to keep it working and correct, but cannot promise that it is
         always available, free of mistakes, or that data is never lost. As far as the law allows, we are not liable for
         damage that results from using it. Nothing here limits the rights that the law gives you as a consumer, or our
         liability where it cannot be limited.
@@ -60,7 +60,7 @@ export default function TermsPage() {
 
       <h2>Other people’s property</h2>
       <p>
-        Card names, texts and pictures belong to their owners, including Konami and Wizards of the Coast. TCG Collection is
+        Card names, texts and pictures belong to their owners, including Konami and Wizards of the Coast. Sidedecked is
         not affiliated with them or with Cardmarket.
       </p>
 

@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 
-const REPOSITORY = 'https://github.com/AngeloMalada/Tcg-Collection'
+const REPOSITORY = 'https://github.com/AngeloMalada/Sidedecked'
 /** Where people can also report problems. Everyone can read what is there. */
 export const ISSUES = `${REPOSITORY}/issues`
 const EMAIL = 'admin@kurra.agency'
@@ -13,7 +13,7 @@ export function SiteHeader() {
     <header className="page flex w-full h-16 items-center justify-between">
       <Link href="/" className="flex h-11 items-center gap-2.5 font-semibold">
         <img src="/icon.svg" alt="" width={32} height={32} />
-        TCG Collection
+        Sidedecked
       </Link>
       <a href="/app" className="flex h-11 items-center text-sm font-medium text-dim hover:text-ink">
         Open web app
@@ -34,7 +34,7 @@ export function SiteFooter() {
       <div className="page py-12">
         <div className="grid gap-10 md:grid-cols-[1.4fr_2fr]">
           <div>
-            <p className="font-semibold">TCG Collection</p>
+            <p className="font-semibold">Sidedecked</p>
             <p className="mt-2 max-w-xs text-sm text-dim">
               Your Yu-Gi-Oh! and Magic: The Gathering cards, on the web and on Android.
             </p>
@@ -58,11 +58,11 @@ export function SiteFooter() {
         </div>
         <div className="mt-10 grid gap-3 border-t border-border pt-6 text-xs leading-relaxed text-muted *:max-w-3xl">
           <p>
-            TCG Collection is not affiliated with, or endorsed by, Konami, Wizards of the Coast or Cardmarket. Yu-Gi-Oh!
+            Sidedecked is not affiliated with, or endorsed by, Konami, Wizards of the Coast or Cardmarket. Yu-Gi-Oh!
             and its cards belong to their respective owners.
           </p>
           <p>
-            TCG Collection is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by
+            Sidedecked is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by
             Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
           </p>
           <p>© 2026 Angelo Malada. All rights reserved.</p>

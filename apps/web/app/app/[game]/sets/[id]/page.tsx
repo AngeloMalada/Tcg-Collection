@@ -13,7 +13,7 @@ export default async function SetPage({ params }: PageProps<'/app/[game]/sets/[i
   )
   return (
     <>
-      <title>{`${set.name} · TCG Collection`}</title>
+      <title>{`${set.name} · Sidedecked`}</title>
       <SetCards
         set={set}
         cards={cards}

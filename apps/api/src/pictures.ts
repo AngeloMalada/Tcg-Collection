@@ -9,7 +9,7 @@ import { pictures } from './schema.js'
  */
 
 const SOURCE = 'https://images.ygoprodeck.com/images'
-const PICTURES = 'https://tcg-collection-api.vercel.app/v1/pictures'
+const PICTURES = 'https://sidedecked-api.vercel.app/v1/pictures'
 const MAX_BYTES = 2_000_000
 
 /** Our copy of a picture at YGOPRODeck; any other address as it is. */

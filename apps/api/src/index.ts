@@ -61,7 +61,7 @@ app.get('/cron/refresh-catalog', async (c) => {
 })
 
 const routes = app
-  .get('/', (c) => c.json({ name: 'TCG Collection API' }, 200))
+  .get('/', (c) => c.json({ name: 'Sidedecked API' }, 200))
   .route('/v1/auth', auth)
   .route('/v1/catalog', catalogRoutes)
   .route('/v1/lists', listRoutes)

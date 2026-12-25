@@ -6,8 +6,8 @@ export default function manifest(): MetadataRoute.Manifest {
     ({ src: `/icons/${purpose ?? 'icon'}-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose }) as const
   return {
     id: '/app',
-    name: 'TCG Collection',
-    short_name: 'TCG Collection',
+    name: 'Sidedecked',
+    short_name: 'Sidedecked',
     description: 'Track your Magic and Yu-Gi-Oh! cards.',
     start_url: '/app',
     scope: '/',

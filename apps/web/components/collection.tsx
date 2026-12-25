@@ -3,7 +3,7 @@
 import { useDeferredValue, useState } from 'react'
 import { cheapest, condense, ENTRY_SORTS, type EntrySort, type ShownCard, sortEntries } from '@/lib/cards'
 import type { GameSlug } from '@/lib/games'
-import { search } from '@tcg-collection/api/search'
+import { search } from '@sidedecked/api/search'
 import type { CardPrice, Collection as CollectionData } from '@/lib/types'
 import { CardRow, rowGrid } from './card-row'
 import { CardSheet, Rarity } from './card-sheet'

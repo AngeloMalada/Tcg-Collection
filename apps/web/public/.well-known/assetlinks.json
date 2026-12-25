@@ -3,7 +3,7 @@
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
-      "package_name": "com.tcgvault.app",
+      "package_name": "com.sidedecked.app",
       "sha256_cert_fingerprints": [
         "75:2A:39:52:27:88:91:E4:82:4B:AE:8B:92:0B:CD:4C:12:8A:EF:87:EE:FA:80:EE:F8:E5:E8:A8:D0:83:0B:A2"
       ]
