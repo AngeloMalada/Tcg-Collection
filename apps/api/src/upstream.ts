@@ -1,4 +1,4 @@
-import { yugiohPreconType } from './categories.js'
+import { yugiohBox, yugiohPreconType } from './categories.js'
 import type { MagicPrice, Product } from './cardmarket.js'
 import type { CardRow, Game } from './schema.js'
 
@@ -295,15 +295,18 @@ export function parseYugiohSets(data: Json[]): { sets: NewSet[]; precons: NewPre
         products,
       })
     }
-    if (preconType && !precons.has(code)) {
+    const product = preconType ?? (yugiohBox(name) && 'Box Set')
+    if (product && !precons.has(code)) {
       precons.set(code, {
         id: `precon:ygo:set:${code}`,
         game: 'YUGIOH',
         name,
-        category: preconType,
+        category: product,
         releaseYear: Number(s.tcg_date.slice(0, 4)),
         setCode: code,
-        description: `Official Yu-Gi-Oh! ${preconType} (${s.num_of_cards} cards).`,
+        description:
+          `Official Yu-Gi-Oh! ${product} (${s.num_of_cards} cards).` +
+          (isSpeedDuelBox(name) ? ' The Secret Rares that differ from box to box are not included.' : ''),
         deckFileName: null,
       })
     }
@@ -312,6 +315,9 @@ export function parseYugiohSets(data: Json[]): { sets: NewSet[]; precons: NewPre
 }
 
 export const fetchYugiohSets = async () => parseYugiohSets(await getJson(`${YGO}/cardsets.php`))
+
+/** These have some Secret Rares at random, of cards that are in the box as Commons too. */
+export const isSpeedDuelBox = (setName: string) => /^speed duel/i.test(setName) && yugiohBox(setName) !== undefined
 
 function parseYugiohCard(c: Json) {
   const line = [c.atk != null && `ATK ${c.atk}`, c.def != null && `DEF ${c.def}`].filter(Boolean).join(' / ')
@@ -339,11 +345,16 @@ function oneOfEachRarity(printings: Json[], setName: string): Version[] {
     const same = found.get(key)
     found.set(key, same ? { ...same, copies: same.copies + version.copies } : version)
   }
+  const box = yugiohBox(setName)
   const all = [...found.values()]
   const real = all.filter(({ rarity }) => !NOT_A_RARITY.test(rarity))
   // A short print is a common card of which there are fewer.
   const distinct = real.filter(({ rarity }) => !(found.has('common') && /short print$/i.test(rarity)))
-  return (distinct.length > 0 ? distinct : all.slice(0, 1)).map((v) => (yugiohPreconType(setName) ? v : { ...v, copies: 1 }))
+  return (distinct.length > 0 ? distinct : all.slice(0, 1)).map((v) => {
+    if (yugiohPreconType(setName)) return v
+    // The commons of a Speed Duel box have a number for each deck they are in.
+    return { ...v, copies: box?.copies?.[v.number] ?? (isSpeedDuelBox(setName) && v.rarity === 'Common' ? v.copies : 1) }
+  })
 }
 
 const rarityOf = ({ set_rarity }: Json): string => (set_rarity || 'Common').replace(/^PL/, 'Pl')
@@ -354,6 +365,8 @@ function versionsInSet(printings: Json[], setName: string): Version[] {
   const versions = printings
     .toSorted((a, b) => Number(isForeign(a)) - Number(isForeign(b)))
     .map((p) => ({ number: p.set_code, rarity: rarityOf(p), copies: 1 }))
+  // The new cards of the Kaiba set, which are as rare as the others.
+  if (/ultimate kaiba set$/i.test(setName)) return versions.map((v) => (v.rarity === 'New' ? { ...v, rarity: 'Ultra Rare' } : v))
   return HAS_EXTENDED_ART.test(setName) ? withExtendedArt(versions) : versions
 }
 

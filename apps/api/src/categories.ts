@@ -33,6 +33,28 @@ export function yugiohPreconType(setName: string): string | null {
   return null
 }
 
+/**
+ * Yu-Gi-Oh! products other than decks that everyone gets the same cards from, by name. [copies] says of which
+ * numbers there is more than one card.
+ */
+const YUGIOH_BOXES: Record<string, { copies?: Record<string, number> }> = {
+  'duel devastator': {},
+  'noble knights of the round table box set': {
+    copies: { 'NKRT-EN009': 2, 'NKRT-EN018': 2, 'NKRT-EN019': 2, 'NKRT-EN021': 2, 'NKRT-EN022': 2 },
+  },
+  '25th anniversary ultimate kaiba set': { copies: { 'KC01-EN000': 3 } },
+  'the pot collection': {},
+  'yu-gi-oh! advent calendar (2018)': {},
+  'yu-gi-oh! advent calendar (2019)': {},
+  'speed duel: battle city box': {},
+  'speed duel: streets of battle city': {},
+  'speed duel gx: duel academy box': {},
+  'speed duel gx: midterm paradox': {},
+  'speed duel gx: duelists of shadows': {},
+}
+
+export const yugiohBox = (setName: string) => YUGIOH_BOXES[setName.trim().toLowerCase()]
+
 const MTG_CATEGORIES: Record<string, string> = {
   expansion: 'Expansions',
   core: 'Core Sets',

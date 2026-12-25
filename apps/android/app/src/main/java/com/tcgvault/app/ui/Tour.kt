@@ -88,7 +88,7 @@ val TOUR = listOf(
     ),
     TourStep(
         "Whole decks",
-        "Under Precons you find every structure deck and other ready-made deck, to add to your collection in one go. Meta shows the Yu-Gi-Oh! decks that do best in tournaments, and turns one into a list of the cards you’re missing.",
+        "Under Precons you find every structure deck, and boxes like Duel Devastator, to add to your collection in one go. Meta shows the Yu-Gi-Oh! decks that do best in tournaments, and turns one into a list of the cards you’re missing.",
         "categories", "sets", SetCategoryClassifier.PRECONS_CATEGORY
     ),
     TourStep(
