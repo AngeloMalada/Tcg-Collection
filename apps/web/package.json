@@ -1,5 +1,5 @@
 {
-  "name": "@tcg-collection/web",
+  "name": "@sidedecked/web",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
@@ -15,7 +15,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
-    "@tcg-collection/api": "*",
+    "@sidedecked/api": "*",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

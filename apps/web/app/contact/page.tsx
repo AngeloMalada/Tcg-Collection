@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { EmailLink, ISSUES, TextPage } from '@/components/site'
 
-export const metadata: Metadata = { title: 'Contact', description: 'How to report a problem or ask a question about TCG Collection.' }
+export const metadata: Metadata = { title: 'Contact', description: 'How to report a problem or ask a question about Sidedecked.' }
 
 export default function ContactPage() {
   return (

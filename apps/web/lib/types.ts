@@ -1,4 +1,4 @@
-import type { AppType } from '@tcg-collection/api'
+import type { AppType } from '@sidedecked/api'
 import type { hc, InferResponseType } from 'hono/client'
 
 type V1 = ReturnType<typeof hc<AppType>>['v1']

@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "TcgCollection"
+rootProject.name = "Sidedecked"
 include(":app")

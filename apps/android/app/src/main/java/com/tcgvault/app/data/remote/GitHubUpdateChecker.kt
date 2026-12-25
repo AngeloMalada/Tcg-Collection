@@ -25,7 +25,7 @@ data class AppUpdateInfo(
  */
 class GitHubUpdateChecker(
     private val owner: String = "AngeloMalada",
-    private val repo: String = "Tcg-Collection"
+    private val repo: String = "Sidedecked"
 ) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -38,7 +38,7 @@ class GitHubUpdateChecker(
         runCatching {
             val request = Request.Builder()
                 .url("https://api.github.com/repos/$owner/$repo/releases/latest")
-                .header("User-Agent", "TcgCollectionTracker/$currentVersion")
+                .header("User-Agent", "Sidedecked/$currentVersion")
                 .header("Accept", "application/vnd.github+json")
                 .build()
 

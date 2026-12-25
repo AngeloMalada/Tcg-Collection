@@ -83,7 +83,7 @@ class TcgVaultApp : Application(), ImageLoaderFactory {
             .followSslRedirects(true)
             .addInterceptor { chain ->
                 val request = chain.request().newBuilder()
-                    .header("User-Agent", "TcgVaultAndroid/1.0")
+                    .header("User-Agent", "SidedeckedAndroid/1.0")
                     .header("Accept", "*/*")
                     .build()
                 chain.proceed(request)

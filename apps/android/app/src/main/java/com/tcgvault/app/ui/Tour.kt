@@ -72,7 +72,7 @@ class TourStep(
 
 val TOUR = listOf(
     TourStep(
-        "Welcome to TCG Collection",
+        "Welcome to Sidedecked",
         "Here is a short tour of everything you can do. You can leave it at any time.",
         tab = "sets"
     ),

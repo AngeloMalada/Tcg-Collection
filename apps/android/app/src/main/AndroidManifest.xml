@@ -38,12 +38,17 @@
                 <data android:scheme="tcgvault" android:host="lists" />
             </intent-filter>
             <!-- The https link of a list. The web app's .well-known/assetlinks.json lists this app's
-                 signing certificate, so Android opens these links here without asking. Keep this
-                 the only https host: Android 11 and older verify all of them or none. -->
+                 signing certificate, so Android opens these links here without asking. Both
+                 hosts are that web app, the second under its old name. Add no other https host:
+                 Android 11 and older verify all of them or none. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="sidedecked.vercel.app"
+                    android:pathPrefix="/lists/" />
                 <data
                     android:scheme="https"
                     android:host="tcg-collection-web.vercel.app"

@@ -307,7 +307,7 @@ data class FoundCard(val name: String, val cardType: String = "", val imageUrl: 
 @Serializable
 private data class PrintingsResponse(val printings: List<ApiPrinting>)
 
-/** Talks to the TCG Collection backend (apps/api): the card catalog, accounts and collection sync. */
+/** Talks to the Sidedecked backend (apps/api): the card catalog, accounts and collection sync. */
 class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
 
     private val base = baseUrl.toHttpUrl()
@@ -512,7 +512,7 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
 
     private suspend fun execute(request: Request.Builder, token: String?): String = withContext(Dispatchers.IO) {
         if (token != null) request.header("Authorization", "Bearer $token")
-        val built = request.header("User-Agent", "TcgCollectionAndroid/${BuildConfig.VERSION_NAME}").build()
+        val built = request.header("User-Agent", "SidedeckedAndroid/${BuildConfig.VERSION_NAME}").build()
         client.newCall(built).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {

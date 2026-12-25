@@ -9,11 +9,12 @@ class CardListsTest {
 
     @Test
     fun linksOfListsAreRecognised() {
-        assertEquals("https://tcg-collection-web.vercel.app/lists/$id", ListLink.to(id))
+        assertEquals("https://sidedecked.vercel.app/lists/$id", ListLink.to(id))
         assertEquals(id, ListLink.listIdIn(ListLink.to(id)))
         assertEquals(id, ListLink.listIdIn("tcgvault://lists/$id"))
+        assertEquals(id, ListLink.listIdIn("https://tcg-collection-web.vercel.app/lists/$id"))
         assertEquals(id, ListLink.listIdIn(ListLink.to(id.uppercase()) + "?utm=chat"))
-        assertNull(ListLink.listIdIn("https://tcg-collection-web.vercel.app/lists/mine"))
+        assertNull(ListLink.listIdIn("https://sidedecked.vercel.app/lists/mine"))
         assertNull(ListLink.listIdIn("https://example.com/lists/$id"))
     }
 

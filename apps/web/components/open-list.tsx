@@ -1,6 +1,6 @@
 'use client'
 
-import { search } from '@tcg-collection/api/search'
+import { search } from '@sidedecked/api/search'
 import Link from 'next/link'
 import { type ReactNode, useDeferredValue, useEffect, useState } from 'react'
 import { changeList, followList } from '@/lib/actions'
@@ -365,7 +365,7 @@ export function ListMessage(props: { title: string; children: ReactNode; signIn?
           </Link>
         )}
         <Link href="/app" className={actionButton()}>
-          Go to TCG Collection
+          Go to Sidedecked
         </Link>
       </div>
     </main>

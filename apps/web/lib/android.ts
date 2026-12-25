@@ -1,5 +1,5 @@
 /** Where the Android app is published. The app itself looks for updates there too. */
-export const LATEST_RELEASE = 'https://github.com/AngeloMalada/Tcg-Collection/releases/latest'
+export const LATEST_RELEASE = 'https://github.com/AngeloMalada/Sidedecked/releases/latest'
 
 /**
  * An address that opens a list in the Android app, or its download page when it is not installed.
