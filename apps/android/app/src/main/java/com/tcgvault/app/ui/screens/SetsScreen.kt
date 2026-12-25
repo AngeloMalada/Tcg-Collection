@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -81,6 +82,7 @@ fun SetsScreen(
     /** Copies of any version, by [TradeMatcher.normalizeName]. */
     ownedByName: Map<String, Int>,
     onOpenCard: (name: String) -> Unit,
+    onScanToAdd: () -> Unit,
     query: String,
     isSyncing: Boolean,
     onSelectCategory: (String?) -> Unit,
@@ -165,11 +167,15 @@ fun SetsScreen(
             .padding(horizontal = 16.dp)
     ) {
         Spacer(modifier = Modifier.height(10.dp))
-        VaultSearchBar(
-            query = query,
-            onQueryChange = onQueryChange,
-            placeholder = "Search cards, sets, or precons..."
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            VaultSearchBar(
+                query = query,
+                onQueryChange = onQueryChange,
+                placeholder = "Search cards, sets, or precons...",
+                modifier = Modifier.weight(1f)
+            )
+            ListActionButton("Scan to add", onScanToAdd, icon = Icons.Default.PhotoCamera)
+        }
 
         if (groupedSets.isNotEmpty() || precons.isNotEmpty() || isMeta || isCards || query.isNotBlank()) {
             Spacer(modifier = Modifier.height(10.dp))

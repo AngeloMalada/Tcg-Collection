@@ -257,8 +257,8 @@ class TcgRepository(
             .sortedWith(compareByDescending<CardPrintingOption> { it.releaseDate }.thenBy { it.setCode }.thenBy { it.card.collectorNumber })
     }
 
-    /** The id of the card whose printed code is in this text, or null. Needs a connection. */
-    suspend fun findCardByCode(game: TcgGame, lines: List<ApiTextLine>): String? {
+    /** The card whose printed code is in this text, or null. Needs a connection. */
+    suspend fun findCardByCode(game: TcgGame, lines: List<ApiTextLine>): ApiPrinting? {
         if (lines.none { it.text.contains(NUMBER) }) return null // every code has one
         // The limits of the server; no card has more text than that.
         return api.findCardByCode(game, lines.take(100).map { it.copy(text = it.text.take(300)) })

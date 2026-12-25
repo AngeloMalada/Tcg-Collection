@@ -108,7 +108,16 @@ export function Catalog(props: {
 
   return (
     <>
-      <SearchBar value={query} onChange={setQuery} placeholder="Search cards, sets, or precons..." />
+      <div className="flex gap-2">
+        <SearchBar value={query} onChange={setQuery} placeholder="Search cards, sets, or precons..." />
+        <Link
+          href={`/app/${slug}/sets/scan`}
+          className="press flex h-[42px] shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium"
+        >
+          <Icon name="scan" className="size-[18px]" />
+          Scan to add
+        </Link>
+      </div>
       <div role="group" aria-label="Category" className="pills mt-2.5">
         {pills.map(([name, count]) => (
           <button key={name} type="button" className="pill" aria-pressed={name === category} onClick={() => setCategory(name)}>

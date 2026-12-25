@@ -22,8 +22,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,9 +40,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -53,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -69,7 +74,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -83,12 +90,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Observer
 import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.local.model.CardWithCollection
+import com.tcgvault.app.ui.components.AnimatedCounterText
+import com.tcgvault.app.ui.components.QuantityStepButton
 import com.tcgvault.app.ui.components.gameAccentColor
 import com.tcgvault.app.ui.theme.SubtleBorder
+import com.tcgvault.app.ui.theme.TextMuted
 import com.tcgvault.app.ui.theme.TextPrimary
 import com.tcgvault.app.ui.theme.TextSecondary
 import com.tcgvault.app.ui.theme.VaultAccentWhite
 import com.tcgvault.app.ui.theme.VaultBackground
+import com.tcgvault.app.ui.theme.VaultEmerald
 import com.tcgvault.app.ui.theme.VaultSurface
 import com.tcgvault.app.ui.viewmodel.ScanState
 import java.util.concurrent.Executors
@@ -123,6 +135,69 @@ fun ScanScreen(
     }
 }
 
+/** Scans one card after the other into the collection, and lists them below. */
+@Composable
+fun ScanToAddScreen(
+    game: TcgGame,
+    state: ScanState,
+    added: List<CardWithCollection>,
+    onBack: () -> Unit,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    /** Both are called on the thread of the camera. */
+    wantsPicture: () -> Boolean,
+    onPicture: (Bitmap) -> Unit,
+    onPhoto: (Uri) -> Unit,
+    onAdjust: (cardId: String, delta: Int) -> Unit,
+    onOpenCard: (cardId: String) -> Unit,
+    bottomContentPadding: Dp = 24.dp
+) {
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(state.added) { if (state.added.isNotEmpty()) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    Column(Modifier.fillMaxSize()) {
+        Header("Scan to add", "Into your collection", TextMuted, onBack)
+        // Not a lazy list: the camera would stop when scrolled out of sight.
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(top = 6.dp, bottom = bottomContentPadding),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            CameraPanel(game, state, onStart, onStop, wantsPicture, onPicture, onPhoto, cameraHeight = 0.34f)
+            if (added.isNotEmpty()) SectionTitle("Added just now")
+            for (entry in added) key(entry.card.id) { AddedCard(entry, onAdjust, onOpenCard) }
+        }
+    }
+}
+
+@Composable
+private fun AddedCard(entry: CardWithCollection, onAdjust: (String, Int) -> Unit, onOpen: (String) -> Unit) {
+    val card = entry.card
+    val count = entry.ownedQuantity
+    Panel(onClick = { onOpen(card.id) }) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Art(card.imageUrl, card.game)
+            Column(Modifier.weight(1f)) {
+                Title(card.name)
+                Mono(if (card.game == TcgGame.MTG) "${entry.setCode} #${card.collectorNumber}" else card.collectorNumber, TextMuted)
+                Mono(card.rarity, TextMuted)
+            }
+            QuantityStepButton(Icons.Default.Remove, "One ${card.name} less", { onAdjust(card.id, -1) }, enabled = count > 0, sizeDp = 30)
+            AnimatedCounterText(
+                count = count,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (count > 0) VaultEmerald else TextMuted
+            )
+            QuantityStepButton(Icons.Default.Add, "One ${card.name} more", { onAdjust(card.id, 1) }, sizeDp = 30)
+        }
+    }
+}
+
 /** The camera with a frame to hold the code in, or a photo from the device. */
 @Composable
 private fun CameraPanel(
@@ -132,7 +207,9 @@ private fun CameraPanel(
     onStop: () -> Unit,
     wantsPicture: () -> Boolean,
     onPicture: (Bitmap) -> Unit,
-    onPhoto: (Uri) -> Unit
+    onPhoto: (Uri) -> Unit,
+    /** At most, as a share of the screen. */
+    cameraHeight: Float = 0.5f
 ) {
     val context = LocalContext.current
     fun isAllowed() =
@@ -218,7 +295,7 @@ private fun CameraPanel(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (showCamera) {
-                val height = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
+                val height = (LocalConfiguration.current.screenHeightDp * cameraHeight).dp
                 Box(
                     modifier = Modifier
                         .heightIn(max = height)
@@ -275,8 +352,8 @@ private fun CameraPanel(
             )
             Text(
                 text = problem ?: when {
-                    state.isLooking -> "Looking for the code…"
                     state.message != null -> state.message
+                    state.isLooking -> "Looking for the code…"
                     showCamera -> "Tap the button to scan a card."
                     else -> ""
                 },

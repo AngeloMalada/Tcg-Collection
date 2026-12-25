@@ -31,7 +31,8 @@ Both apps have the same screens, and open each other's card lists.
   phone with its own collection joins an account, the higher count of each card is kept.
 - **Scanning.** Checks the price of a card by its printed code alone (RA02-EN023, or 0123 FDN • EN). Both apps watch the
   camera, read the text inside a frame on the device, and send only that text to `POST /v1/catalog/scan`, which finds the
-  card (`apps/api/src/scan.ts`). It then opens on Cardmarket; nothing is kept. Android reads with ML Kit. The web app
+  card (`apps/api/src/scan.ts`). It then opens on Cardmarket; nothing is kept. "Scan to add" in the catalog instead puts one copy
+  of each card it sees in the collection. Android reads with ML Kit. The web app
   runs PP-OCR in a worker; its models, about 30 MB, are copied from `node_modules` to `apps/web/public/ocr` before `dev`
   and `build`, and load on the first scan.
 - **Cardmarket.** `GET /v1/catalog/cardmarket` gives the product pages of a card. Magic's come from Scryfall.

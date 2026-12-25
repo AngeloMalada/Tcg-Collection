@@ -14,6 +14,7 @@ const button = 'flex h-12 items-center justify-center gap-2 rounded-lg px-5 font
 const MORE = [
   ['catalog', 'Every set', 'Browse the sets of both games and see how much of each one you have.'],
   ['search', 'Find any card', 'Search for a single card by name, and pick the version you own.'],
+  ['scan', 'Add cards by scanning', 'Hold one card after the other in front of the camera to put them in your collection.'],
   ['collection', 'Whole decks at once', 'Add a structure deck or Commander precon with all its cards in one go.'],
   ['sell', 'Prices everywhere', 'Cardmarket prices, renewed daily, next to the cards in your collection and lists.'],
   ['bell', 'Price alerts', 'Get a notification when a card you have or want becomes cheaper or dearer by the percentage you choose.'],

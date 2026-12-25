@@ -323,9 +323,9 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
             addQueryParameter("game", game.name).addQueryParameter("name", name)
         }.printings
 
-    /** The id of the card whose printed code is in this text, or null. */
-    suspend fun findCardByCode(game: TcgGame, lines: List<ApiTextLine>): String? =
-        post<Scanned>("catalog/scan", json.encodeToString(ScanRequest(game, lines))).printing?.card?.id
+    /** The card whose printed code is in this text, or null. */
+    suspend fun findCardByCode(game: TcgGame, lines: List<ApiTextLine>): ApiPrinting? =
+        post<Scanned>("catalog/scan", json.encodeToString(ScanRequest(game, lines))).printing
 
     /** Reads the text of a file with cards, of this app or another. */
     suspend fun readCardFile(game: TcgGame, text: String): CardsInFile =
