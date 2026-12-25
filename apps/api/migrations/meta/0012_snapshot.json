@@ -1,5 +1,5 @@
 {
-  "id": "531a9b4c-4126-4298-8a83-c8a6cce9f024",
+  "id": "21f885ab-5c1e-4ba4-80ba-de17fd2942b5",
   "prevId": "cd468795-ca3c-4072-a9df-d7ec905472af",
   "version": "7",
   "dialect": "postgresql",
@@ -137,6 +137,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "copies": {
+          "name": "copies",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
         }
       },
       "indexes": {

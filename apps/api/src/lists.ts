@@ -243,6 +243,7 @@ export function customCards(deck: ItemData<'custom_precon'>): { card: CardRow; q
       description: `Included in ${deck.name} (${deck.category}).`,
       imageUrl: null,
       product: null,
+      copies: 1,
     },
   }))
 }

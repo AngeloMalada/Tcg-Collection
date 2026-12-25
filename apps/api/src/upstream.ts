@@ -148,6 +148,7 @@ export function parseScryfallCard(c: Json, setCode: string): CardRow {
     description: c.oracle_text ?? face?.oracle_text ?? '',
     imageUrl: c.image_uris?.normal ?? c.image_uris?.small ?? face?.image_uris?.normal ?? null,
     product: null,
+    copies: 1,
   }
 }
 
@@ -202,6 +203,7 @@ export function parseMtgjsonDeck(deck: Json, fallbackSetCode: string): DeckCard[
           ? `https://api.scryfall.com/cards/${scryfallId}?format=image&version=normal`
           : `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(c.name)}&set=${code}&format=image&version=normal`,
         product: null,
+        copies: 1,
       },
     })
   }
@@ -327,20 +329,49 @@ function parseYugiohCard(c: Json) {
 /** Not rarities, but notes and numbers of copies that ended up in their place. */
 const NOT_A_RARITY = /^(?:\d+|new|new artwork|reprint|force-.*|.* debut)$/i
 
+type Version = { number: string; rarity: string; copies: number }
+
 /** The printings of a card in one set: one of each rarity, because that is how they differ in what they cost. */
-function oneOfEachRarity(printings: Json[]): { number: string; rarity: string }[] {
-  const found = new Map<string, { number: string; rarity: string }>()
-  // The English number, if there is one.
-  const isForeign = ({ set_code }: Json) => /-PT/.test(set_code ?? '')
-  for (const { set_code: number, set_rarity } of printings.toSorted((a, b) => Number(isForeign(a)) - Number(isForeign(b)))) {
-    const rarity = (set_rarity || 'Common').replace(/^PL/, 'Pl')
-    if (!found.has(rarity.toLowerCase())) found.set(rarity.toLowerCase(), { number, rarity })
+function oneOfEachRarity(printings: Json[], setName: string): Version[] {
+  const found = new Map<string, Version>()
+  for (const version of yugiohPreconType(setName) ? versionsInDeck(printings, setName) : versionsInSet(printings)) {
+    const key = version.rarity.toLowerCase()
+    const same = found.get(key)
+    found.set(key, same ? { ...same, copies: same.copies + version.copies } : version)
   }
   const all = [...found.values()]
   const real = all.filter(({ rarity }) => !NOT_A_RARITY.test(rarity))
   // A short print is a common card of which there are fewer.
   const distinct = real.filter(({ rarity }) => !(found.has('common') && /short print$/i.test(rarity)))
-  return distinct.length > 0 ? distinct : all.slice(0, 1)
+  return (distinct.length > 0 ? distinct : all.slice(0, 1)).map((v) => (yugiohPreconType(setName) ? v : { ...v, copies: 1 }))
+}
+
+const rarityOf = ({ set_rarity }: Json): string => (set_rarity || 'Common').replace(/^PL/, 'Pl')
+
+/** The English number first, if there is one. */
+function versionsInSet(printings: Json[]): Version[] {
+  const isForeign = ({ set_code }: Json) => /-PT/.test(set_code ?? '')
+  return printings
+    .toSorted((a, b) => Number(isForeign(a)) - Number(isForeign(b)))
+    .map((p) => ({ number: p.set_code, rarity: rarityOf(p), copies: 1 }))
+}
+
+/**
+ * New decks say how many plain copies they have where the rarity should be: "2" beside "Ultra Rare" is two
+ * Commons and an Ultra Rare. "New artwork" beside nothing but bonus versions is one plain copy.
+ */
+function versionsInDeck(printings: Json[], setName: string): Version[] {
+  const plain = /all-foil/i.test(setName) ? 'Ultra Rare' : 'Common'
+  return [...Map.groupBy<string, Json>(printings, (p) => p.set_code)].flatMap(([number, alike]) => {
+    const rarities = [...new Set(alike.map(rarityOf))]
+    const real = rarities.filter((r) => !NOT_A_RARITY.test(r))
+    const isPlainMissing = real.length < rarities.length && real.every((r) => /secret|starlight/i.test(r))
+    const copies = Number(rarities.find((r) => /^\d+$/.test(r)) ?? (isPlainMissing ? 1 : 0))
+    return [
+      ...(copies > 0 ? [{ number, rarity: plain, copies }] : []),
+      ...real.filter((r) => copies === 0 || r !== plain).map((rarity) => ({ number, rarity, copies: 1 })),
+    ]
+  })
 }
 
 /** All with the id of the card, which catalog.ts makes one for each rarity. */
@@ -349,13 +380,14 @@ export function parseYugiohSetCard(c: Json, set: { id: string; code: string; nam
     (s: Json) => decodeHtmlEntities(s.set_name ?? '').toLowerCase() === set.name.toLowerCase(),
   )
   if (printings.length === 0) printings.push({ set_code: `${set.code}-${c.id}` })
-  return oneOfEachRarity(printings).map(({ number, rarity }) => ({
+  return oneOfEachRarity(printings, set.name).map(({ number, rarity, copies }) => ({
     ...parseYugiohCard(c),
     id: `ygo:${set.code}:${c.id}`,
     setId: set.id,
     collectorNumber: number ?? `${set.code}-${c.id}`,
     rarity,
     product: null,
+    copies,
   }))
 }
 
@@ -376,8 +408,13 @@ async function fetchProduct(set: { id: string; code: string; name: string }): Pr
   let root = await find(set.name)
   // Some names are stored HTML-encoded in their database.
   if (!root && set.name.includes("'")) root = await find(set.name.replaceAll("'", '&apos;'))
-  return (root?.data ?? []).flatMap((c: Json) => parseYugiohSetCard(c, set))
+  // Others it does not find by any name, though its cards do say that they are in the set.
+  const cards: Json[] = root?.data ?? (await getJson(`${YGO}/cardinfo.php`)).data.filter((c: Json) => isInSet(c, set.name))
+  return cards.flatMap((c) => parseYugiohSetCard(c, set))
 }
+
+const isInSet = (c: Json, setName: string) =>
+  (c.card_sets ?? []).some((s: Json) => decodeHtmlEntities(s.set_name ?? '').toLowerCase() === setName.toLowerCase())
 
 /** A printing of a card, not yet matched to our sets. */
 export type YugiohPrinting = ReturnType<typeof parseYugiohCard> & {
@@ -385,17 +422,19 @@ export type YugiohPrinting = ReturnType<typeof parseYugiohCard> & {
   setName: string
   collectorNumber: string
   rarity: string
+  copies: number
 }
 
 const parseYugiohPrintings = (c: Json): YugiohPrinting[] =>
   [...Map.groupBy<string, Json>((c.card_sets ?? []).filter((s: Json) => s.set_name && s.set_code), (s) => s.set_name)].flatMap(
     ([setName, printings]) =>
-      oneOfEachRarity(printings).map(({ number, rarity }) => ({
+      oneOfEachRarity(printings, decodeHtmlEntities(setName)).map(({ number, rarity, copies }) => ({
         ...parseYugiohCard(c),
         passcode: String(c.id),
         setName: decodeHtmlEntities(setName),
         collectorNumber: number,
         rarity,
+        copies,
       })),
   )
 

@@ -382,7 +382,8 @@ class TcgRepository(
         dao.addPreconToCollection(preconId)
     }
 
-    suspend fun removePreconFromCollection(preconId: String) {
+    suspend fun removePreconFromCollection(preconId: String): Result<Unit> = runCatching {
+        ensurePreconCardsLoaded(preconId).getOrThrow()
         dao.removePreconFromCollection(preconId)
     }
 

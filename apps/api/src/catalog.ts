@@ -1,8 +1,9 @@
-import { and, asc, countDistinct, desc, eq, getTableColumns, inArray, sql, sum } from 'drizzle-orm'
-import { categoryFor, isUniversesBeyond } from './categories.js'
+import { and, asc, countDistinct, desc, eq, getTableColumns, inArray, isNotNull, sql, sum } from 'drizzle-orm'
+import { categoryFor, isUniversesBeyond, yugiohPreconType } from './categories.js'
 import { byRarity, expansionNames, marketKey, productsByName, productsInSet, raritiesInOrder } from './cardmarket.js'
 import { db } from './db.js'
-import { cardNames, type CardRow, cards, type Game, marketExpansions, marketProducts, preconCards, type PreconRow, precons, type SetRow, sets } from './schema.js'
+import { cardNames, type CardRow, cards, type Game, marketExpansions, marketProducts, preconCards, type PreconRow, precons, type SetRow, sets, userItems } from './schema.js'
+import { changeOwnedDecks } from './items.js'
 import { nameKey } from './names.js'
 import * as scan from './scan.js'
 import { search } from './search.js'
@@ -82,6 +83,7 @@ async function upsertCards(rows: CardRow[]) {
           description: sql`excluded.description`,
           imageUrl: sql`coalesce(excluded.image_url, ${cards.imageUrl})`,
           product: sql`excluded.product`,
+          copies: sql`excluded.copies`,
         },
       })
   }
@@ -93,7 +95,8 @@ async function upsertCards(rows: CardRow[]) {
  *
  * Ids are in people's collections, so they stay what they are: the id without a rarity is of the one it
  * was first stored with, from before there were others, and it stays when YGOPRODeck gives a card another
- * number, that of a different artwork.
+ * number, that of a different artwork. In a deck it is of the card as it is in the deck, because that is
+ * what people have who added the deck.
  */
 async function withRarityIds(found: CardRow[]): Promise<CardRow[]> {
   if (found.length === 0) return found
@@ -101,6 +104,8 @@ async function withRarityIds(found: CardRow[]): Promise<CardRow[]> {
     .select({ id: cards.id, setId: cards.setId, collectorNumber: cards.collectorNumber, name: cards.name, rarity: cards.rarity })
     .from(cards)
     .where(inArray(cards.setId, [...new Set(found.map((c) => c.setId))]))
+  const setNames = await db.select({ id: sets.id, name: sets.name }).from(sets).where(inArray(sets.id, found.map((c) => c.setId)))
+  const decks = new Set(setNames.filter((s) => yugiohPreconType(s.name)).map((s) => s.id))
   const firstOnes = known.filter((c) => !setlessId(c.id).includes('-'))
   const byId = new Map(firstOnes.map((c) => [c.id, c]))
   const printingOf = (c: Pick<CardRow, 'setId' | 'collectorNumber' | 'name'>) =>
@@ -117,8 +122,9 @@ async function withRarityIds(found: CardRow[]): Promise<CardRow[]> {
         return choice.find((c) => c.collectorNumber === first?.collectorNumber) ?? choice[0]!
       },
     )
-    rarities.sort(byRarity)
-    const plain = rarities.find((c) => first && same(c.rarity, first.rarity)) ?? rarities[0]!
+    const isDeck = decks.has(group[0]!.setId)
+    rarities.sort((a, b) => (isDeck ? Number(a.product !== null) - Number(b.product !== null) : 0) || byRarity(a, b))
+    const plain = (!isDeck && rarities.find((c) => first && same(c.rarity, first.rarity))) || rarities[0]!
     const id = first?.id ?? plain.id
     return rarities.map((c) => ({ ...c, id: c === plain ? id : `${id}-${c.rarity.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` }))
   })
@@ -219,7 +225,7 @@ export async function getSetWithCards(setId: string): Promise<{ set: CatalogSet;
   return { set: toCatalogSet(set!), cards: rows }
 }
 
-/** Downloads sets again that are outdated and have cards someone owns, as far as there is time. Their prices depend on it. */
+/** Downloads sets and decks again that are outdated and have cards someone owns, as far as there is time. Their prices depend on it. */
 export async function reloadOwnedSets(milliseconds = 60_000) {
   const { rows } = await db.execute<{ id: string }>(sql`
     select distinct s.id from ${sets} s
@@ -229,6 +235,15 @@ export async function reloadOwnedSets(milliseconds = 60_000) {
   for (const { id } of rows) {
     if (Date.now() > deadline) return
     await getSetWithCards(id)
+  }
+  const decks = await db
+    .selectDistinct({ id: precons.id })
+    .from(precons)
+    .innerJoin(userItems, and(eq(userItems.kind, 'precon_owned'), eq(userItems.key, precons.id), isNotNull(userItems.data)))
+    .where(eq(precons.cardsLoaded, false))
+  for (const { id } of decks) {
+    if (Date.now() > deadline) return
+    await getPreconWithCards(id)
   }
 }
 
@@ -242,11 +257,7 @@ export async function getPreconWithCards(
     const deck = await fetchDeck(precon)
     if (deck.length > 0) {
       await upsertCards(deck.map((d) => d.card))
-      await db
-        .insert(preconCards)
-        .values(deck.map((d) => ({ preconId, cardId: d.card.id, quantity: d.quantity })))
-        .onConflictDoNothing()
-      await db.update(precons).set({ cardsLoaded: true }).where(eq(precons.id, preconId))
+      await saveDeck(preconId, new Map(deck.map((d) => [d.card.id, d.quantity])))
     }
   }
   const rows = await db
@@ -258,15 +269,44 @@ export async function getPreconWithCards(
   return { precon: toCatalogPrecon(precon), cards: rows }
 }
 
+/**
+ * New decks come with a few random extra copies of cards that are in the deck too: Secret Rares, or with luck
+ * Starlight or Quarter Century Secret Rares. A Secret Rare without such a version is part of the deck.
+ */
+function withoutBonus(versions: CardRow[]): CardRow[] {
+  const isLucky = (c: CardRow) => /starlight|quarter century/i.test(c.rarity)
+  if (!versions.some(isLucky)) return versions
+  const inDeck = versions.filter((c) => !isLucky(c) && c.rarity !== 'Secret Rare')
+  return inDeck.length > 0 ? inDeck : versions.slice(0, 1)
+}
+
+/** Stores what is in a deck. Whoever added it when we knew less about its contents gets the difference. */
+async function saveDeck(preconId: string, contents: Map<string, number>) {
+  await db.transaction(async (tx) => {
+    const [precon] = await tx.select().from(precons).where(eq(precons.id, preconId)).for('update')
+    if (!precon || precon.cardsLoaded) return // another request was faster
+    const before = await tx.delete(preconCards).where(eq(preconCards.preconId, preconId)).returning()
+    await tx.insert(preconCards).values([...contents].map(([cardId, quantity]) => ({ preconId, cardId, quantity })))
+    await tx.update(precons).set({ cardsLoaded: true }).where(eq(precons.id, preconId))
+    if (before.length === 0) return
+    const difference = new Map(contents)
+    for (const { cardId, quantity } of before) difference.set(cardId, (contents.get(cardId) ?? 0) - quantity)
+    for (const [cardId, delta] of difference) if (delta === 0) difference.delete(cardId)
+    await changeOwnedDecks(tx, preconId, difference)
+  })
+}
+
 async function fetchDeck(precon: PreconRow): Promise<upstream.DeckCard[]> {
   if (precon.deckFileName) return upstream.fetchMtgDeck(precon.deckFileName, precon.setCode)
   const query = PRECON_QUERIES[precon.id]
   if (query) return (await upstream.fetchMtgCards(precon.setCode, query)).map((card) => ({ card, quantity: 1 }))
   // Yu-Gi-Oh! decks are sold as sets of their own.
   const set = await getSetWithCards(`ygo:${precon.setCode}`)
-  return (set?.cards ?? [])
-    .filter((card) => card.product === null && !setlessId(card.id).includes('-')) // each card once
-    .map((card) => ({ card, quantity: 1 }))
+  // Not from what was known before, if the set could not be downloaded again.
+  const [row] = await db.select().from(sets).where(eq(sets.id, `ygo:${precon.setCode}`))
+  if (!row || row.loadedOfficialCount === null) return []
+  const inDeck = (set?.cards ?? []).filter((card) => card.product === null)
+  return [...Map.groupBy(inDeck, (card) => card.name).values()].flatMap(withoutBonus).map((card) => ({ card, quantity: card.copies }))
 }
 
 async function refreshNames(game: Game): Promise<string[]> {

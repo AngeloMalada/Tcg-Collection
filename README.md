@@ -42,6 +42,9 @@ Both apps have the same screens, and open each other's card lists.
 - **Versions.** Every rarity of a Yu-Gi-Oh! card in a set is an entry of its own, with its own count and price. Its id ends
   in the rarity (`ygo:BPRO:73819701-starlight-rare`), except for the one that has the plain id. A set also has the cards
   of everything else sold or given away under its code: Sneak Peek and Premiere! promos, Special Editions, reprints.
+- **Decks.** A Yu-Gi-Oh! deck is what YGOPRODeck lists for its set, without the random bonus copies in Secret, Starlight or
+  Quarter Century Secret Rare. New decks also say how many copies they have. When the contents of a deck turn out to be
+  different, everyone who has added it gets the difference (`saveDeck` in `apps/api/src/catalog.ts`).
 - **Cardmarket.** `GET /v1/catalog/cardmarket` gives the product pages of a card. Magic's come from Scryfall.
   Yu-Gi-Oh!'s are matched to Cardmarket's public product list, which is stored daily and names neither rarities nor
   expansions; `apps/api/src/cardmarket.ts` works those out. If a set has several versions, the apps ask which one.

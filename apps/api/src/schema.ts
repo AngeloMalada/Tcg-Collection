@@ -257,6 +257,8 @@ export const cards = pgTable(
     imageUrl: text('image_url'),
     /** Which of the products of its set it is from, if not the set itself. */
     product: text(),
+    /** How many of it are in the deck, if the set is one. */
+    copies: integer().notNull().default(1),
   },
   (t) => [index().on(t.setId), index('cards_name_idx').on(t.game, sql`lower(${t.name})`)],
 )

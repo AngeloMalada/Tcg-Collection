@@ -78,7 +78,7 @@ interface SyncDao {
     @Query("SELECT EXISTS(SELECT 1 FROM tcg_cards WHERE id = :id)")
     suspend fun hasCard(id: String): Boolean
 
-    /** Cards the user has something on that are missing from the local catalog, so cannot be shown. */
+    /** Cards the user has something on that are missing from the local catalog, so cannot be shown, or whose rarity may be outdated. */
     @Query(
         """
         SELECT cardId FROM collection_entries WHERE cardId NOT IN (SELECT id FROM tcg_cards)
@@ -86,6 +86,8 @@ interface SyncDao {
               WHERE cardId IS NOT NULL AND cardId NOT IN (SELECT id FROM tcg_cards)
         UNION SELECT `key` FROM sync_items
               WHERE kind = 'fav_card' AND `key` NOT IN (SELECT id FROM tcg_cards)
+        UNION SELECT cardId FROM collection_entries WHERE cardId IN (
+              SELECT c.id FROM tcg_cards c JOIN tcg_sets s ON s.id = c.setId WHERE s.game = 'YUGIOH' AND s.cardsLoaded = 0)
         """
     )
     suspend fun getMissingCardIds(): List<String>

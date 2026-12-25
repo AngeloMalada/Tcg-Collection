@@ -256,3 +256,19 @@ export async function collectionChanges(tx: Tx, userId: string, deltas: Map<stri
     }
   })
 }
+
+/** Adds [cards] to the collection of everyone who has the deck, for each copy of it they have. */
+export async function changeOwnedDecks(tx: Tx, preconId: string, cards: Map<string, number>) {
+  if (cards.size === 0) return
+  const owners = await tx
+    .select({ id: userItems.userId })
+    .from(userItems)
+    .where(and(eq(userItems.kind, 'precon_owned'), eq(userItems.key, preconId), isNotNull(userItems.data)))
+    .orderBy(userItems.userId)
+  for (const { id } of owners) {
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, id)).for('update') // no changes in between
+    const count = (await readItems(id, 'precon_owned', { keys: [preconId], tx })).get(preconId)?.count ?? 0
+    if (count === 0) continue
+    await writeItems(tx, id, await collectionChanges(tx, id, new Map([...cards].map(([card, n]) => [card, n * count]))))
+  }
+}

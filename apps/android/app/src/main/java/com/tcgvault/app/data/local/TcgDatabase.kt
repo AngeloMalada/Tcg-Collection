@@ -169,6 +169,8 @@ abstract class TcgDatabase : RoomDatabase() {
         private val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("UPDATE tcg_sets SET cardsLoaded = 0 WHERE game = 'YUGIOH' AND id NOT LIKE 'custom:%'")
+                // Decks now have the right number of copies in the right rarity.
+                db.execSQL("DELETE FROM precon_cards WHERE preconId LIKE 'precon:ygo:set:%'")
             }
         }
 

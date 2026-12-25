@@ -538,8 +538,10 @@ class TcgViewModel(
 
     fun removePreconFromCollection(preconId: String) {
         viewModelScope.launch {
-            repository.removePreconFromCollection(preconId)
-            _statusBanner.value = "Removed 1 copy of precon from your collection."
+            _statusBanner.value = repository.removePreconFromCollection(preconId).fold(
+                { "Removed 1 copy of precon from your collection." },
+                { "Could not remove precon: ${it.localizedMessage ?: "Error"}" }
+            )
         }
     }
 
