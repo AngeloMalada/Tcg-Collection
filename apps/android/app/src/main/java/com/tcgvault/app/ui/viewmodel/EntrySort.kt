@@ -59,6 +59,7 @@ enum class EntrySort(override val label: String, override val shortLabel: String
         fun rarityRank(rarity: String): Int {
             val r = rarity.trim().lowercase()
             return when {
+                r.contains("grand master") -> 8
                 r.contains("quarter century") || r.contains("starlight") || r.contains("ghost") -> 7
                 r.contains("mythic") || r.contains("secret") || r.contains("collector") || r.contains("ultimate") -> 6
                 r.contains("special") || r.contains("bonus") || r.contains("timeshifted") -> 5

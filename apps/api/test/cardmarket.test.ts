@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { parseYugiohSetCard } from '../src/upstream.js'
 import { expansionNames, magicSingles, marketKey, originalSetName, productsInSet, raritiesOf } from '../src/cardmarket.js'
 
 const sealed = [
@@ -47,6 +48,23 @@ test('versions get the rarities in the order Cardmarket numbers them', () => {
 test('cards are found under the name Cardmarket gives them', () => {
   expect(marketKey('Live☆Twin Lil-la')).toBe(marketKey('Livetwin Lil-la'))
   expect(marketKey('Crimson Dragon Quetzalcoatl')).toBe(marketKey('Crimson Dragon Quetzacoatl'))
+})
+
+test('Ultra Rares with extended art are versions of their own', () => {
+  const versions = (...printings: [number: string, rarity: string][]) =>
+    parseYugiohSetCard(
+      { id: 1, name: 'Card', type: 'Effect Monster', card_sets: printings.map(([set_code, set_rarity]) => ({ set_name: 'Magnificent Maestros', set_code, set_rarity })) },
+      { id: 'ygo:MAMS', code: 'MAMS', name: 'Magnificent Maestros' },
+    ).map((c) => [c.collectorNumber, c.rarity])
+  const all = versions(['MAMS-EN001', 'Grand Master Rare'], ['MAMS-EN001', 'New'], ['MAMS-EN001', 'Starlight Rare'], ['MAMS-EN001', 'Ultra Rare'])
+  const rarities = all.map(([, rarity]) => rarity!)
+  expect(rarities).toEqual(['Grand Master Rare', 'Extended Art Ultra Rare', 'Starlight Rare', 'Ultra Rare'])
+  // Blue-Eyes White Dragon, the White Phantom Beast.
+  expect(raritiesOf(rarities, priced(3.56, 78.89, 496.27, 14000))).toEqual(['Ultra Rare', 'Extended Art Ultra Rare', 'Starlight Rare', 'Grand Master Rare'])
+  // Unchained Soul Lord of Yama has another number for it.
+  expect(versions(['MAMS-EN100', 'Ultra Rare'], ['MAMS-EN125', 'Starlight Rare'], ['MAMS-EN125', 'Ultra Rare'])).toEqual([
+    ['MAMS-EN100', 'Ultra Rare'], ['MAMS-EN125', 'Starlight Rare'], ['MAMS-EN125', 'Extended Art Ultra Rare'],
+  ])
 })
 
 test('prices tell the rarest versions apart where the order does not', () => {

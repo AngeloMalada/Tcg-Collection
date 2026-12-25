@@ -334,7 +334,7 @@ type Version = { number: string; rarity: string; copies: number }
 /** The printings of a card in one set: one of each rarity, because that is how they differ in what they cost. */
 function oneOfEachRarity(printings: Json[], setName: string): Version[] {
   const found = new Map<string, Version>()
-  for (const version of yugiohPreconType(setName) ? versionsInDeck(printings, setName) : versionsInSet(printings)) {
+  for (const version of yugiohPreconType(setName) ? versionsInDeck(printings, setName) : versionsInSet(printings, setName)) {
     const key = version.rarity.toLowerCase()
     const same = found.get(key)
     found.set(key, same ? { ...same, copies: same.copies + version.copies } : version)
@@ -349,11 +349,23 @@ function oneOfEachRarity(printings: Json[], setName: string): Version[] {
 const rarityOf = ({ set_rarity }: Json): string => (set_rarity || 'Common').replace(/^PL/, 'Pl')
 
 /** The English number first, if there is one. */
-function versionsInSet(printings: Json[]): Version[] {
+function versionsInSet(printings: Json[], setName: string): Version[] {
   const isForeign = ({ set_code }: Json) => /-PT/.test(set_code ?? '')
-  return printings
+  const versions = printings
     .toSorted((a, b) => Number(isForeign(a)) - Number(isForeign(b)))
     .map((p) => ({ number: p.set_code, rarity: rarityOf(p), copies: 1 }))
+  return HAS_EXTENDED_ART.test(setName) ? withExtendedArt(versions) : versions
+}
+
+const HAS_EXTENDED_ART = /^Magnificent (?:Maestros|Monsters)$/i
+
+/** These sets have Ultra Rares with a larger picture too. YGOPRODeck lists them as "New", or under a number of their own. */
+function withExtendedArt(versions: Version[]): Version[] {
+  const isUltra = (v: Version) => v.rarity === 'Ultra Rare'
+  const [normal] = versions.filter(isUltra).map((v) => v.number).sort()
+  return versions.map((v) =>
+    v.rarity === 'New' || (isUltra(v) && v.number !== normal) ? { ...v, rarity: 'Extended Art Ultra Rare' } : v,
+  )
 }
 
 /**

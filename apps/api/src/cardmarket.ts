@@ -150,6 +150,7 @@ const RARITY_ORDER = [
   'rare',
   'super rare',
   'ultra rare',
+  'extended art ultra rare',
   'secret rare',
   'starfoil rare',
   'mosaic rare',
