@@ -89,14 +89,15 @@ export default function PrivacyPage() {
 
       <h2>How long it is kept</h2>
       <p>
-        Your data is kept for as long as you have an account. When you ask for your account to be deleted, your
-        collection and everything else about you is deleted with it.
+        Your data is kept for as long as you have an account. You can delete your account in the app, under Settings.
+        Your collection and everything else about you is then deleted right away. Backups and technical records of our
+        hosting providers can still hold it for a limited time.
       </p>
 
       <h2>Your rights</h2>
       <p>
-        You can change your username, email address, picture and connected accounts in the app, under Settings. You can
-        also ask us for a copy of your data, to correct or delete it, or to stop or limit using it.{' '}
+        You can change your username, email address, picture and connected accounts in the app, under Settings, and delete
+        your account there. You can also ask us for a copy of your data, to correct it, or to stop or limit using it.{' '}
         <Link href="/contact">Contact</Link> says how. If you think we handle your data wrongly, you can complain to the
         data protection authority where you live.
       </p>

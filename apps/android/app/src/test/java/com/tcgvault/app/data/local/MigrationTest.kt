@@ -6,6 +6,8 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.tcgvault.app.data.local.entity.CollectionEntryEntity
+import com.tcgvault.app.data.local.entity.PreconCardEntity
+import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.TcgGame
 import kotlinx.coroutines.runBlocking
@@ -98,6 +100,30 @@ class MigrationTest {
         val synced = migrated.syncDao().getSyncItems().associateBy { it.kind }
         assertEquals(setOf("card_list", "list_card"), synced.keys)
         assertEquals("${want.id}|false|mtg:lea:1", synced["list_card"]?.key)
+        migrated.close()
+    }
+
+    @Test
+    fun cardsThatWereInTheCatalogTwiceAreCountedOnce() = runBlocking {
+        val old = "ygo:SDAZ:59438930"
+        val kept = "ygo:SDAZ:59438931"
+        open().apply {
+            fun card(id: String, name: String, number: String) =
+                TcgCardEntity(id, "ygo:SDAZ", TcgGame.YUGIOH, name, number, "Common", "", "", "", isFavorite = id == old)
+            tcgDao().upsertCardsRaw(
+                listOf(card(old, "Ghost Ogre", "SDAZ-EN017"), card(kept, "Ghost Ogre", "SDAZ-EN017"), card("ygo:SDAZ:1", "Albaz", "SDAZ-EN001"))
+            )
+            tcgDao().insertPreconCards(listOf(old, kept, "ygo:SDAZ:1").map { PreconCardEntity(preconId = "deck", cardId = it, cardName = "", quantityInDeck = 1) })
+            for (id in listOf(old, kept, "ygo:SDAZ:1")) tcgDao().upsertCollectionEntry(CollectionEntryEntity(id, 3))
+            close()
+        }
+        SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use { it.version = 8 }
+
+        val migrated = open()
+        assertEquals(mapOf(kept to 3, "ygo:SDAZ:1" to 3), migrated.syncDao().getCollection().associate { it.cardId to it.quantity })
+        assertEquals(setOf(kept, "ygo:SDAZ:1"), migrated.tcgDao().getPreconCards("deck").map { it.cardId }.toSet())
+        assertEquals(listOf(kept), migrated.syncDao().getFavoriteCards())
+        assertEquals(2, migrated.tcgDao().getCardCountForSet("ygo:SDAZ"))
         migrated.close()
     }
 }

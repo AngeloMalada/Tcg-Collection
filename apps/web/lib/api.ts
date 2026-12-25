@@ -10,7 +10,7 @@ import type { Settings } from './settings'
 const API_URL = process.env.API_URL ?? 'http://localhost:8787'
 
 export const publicApi = hc<AppType>(API_URL).v1
-const apiAs = (token: string) => hc<AppType>(API_URL, { headers: { Authorization: `Bearer ${token}` } }).v1
+export const apiAs = (token: string) => hc<AppType>(API_URL, { headers: { Authorization: `Bearer ${token}` } }).v1
 
 /** The API as the signed-in user, or as nobody in particular. */
 export async function visitorApi() {

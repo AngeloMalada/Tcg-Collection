@@ -173,7 +173,7 @@ const client = testClient(app as AppType)
 
 beforeAll(() => migrate(db, { migrationsFolder: './migrations' }))
 beforeEach(async () => {
-  await db.execute(sql`truncate users, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages, portfolio_days`)
+  await db.execute(sql`truncate users, deleted_accounts, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages, portfolio_days`)
   fetchMock.mockClear()
 })
 afterAll(() => db.$client.end())
@@ -318,6 +318,86 @@ test('a set renamed by the daily refresh is downloaded again', async () => {
   await refresh() // nothing changed, so nothing to download
   await get()
   expect(downloads()).toBe(2)
+})
+
+test('a card that gets another number upstream keeps the one it had', async () => {
+  const yugi = await signIn()
+  await client.v1.catalog.sets.$get({ query: {} })
+  await db.execute(sql`insert into cards values ('ygo:SDBE:89631140', 'ygo:SDBE', 'YUGIOH', 'Blue-Eyes White Dragon', 'SDBE-EN001', 'Ultra Rare', '', '', '')`)
+  const { cards } = await ok(await client.v1.catalog.sets[':id'].cards.$get({ param: { id: 'ygo:SDBE' } }))
+  expect(cards).toMatchObject([{ id: 'ygo:SDBE:89631140', description: 'Legendary dragon.' }])
+  await ok(await client.v1.me.precons[':id'].owned.$post({ param: { id: 'precon:ygo:set:SDBE' }, json: { delta: 1 } }, yugi))
+  const { items } = await sync(yugi, { since: 0, changes: [] })
+  expect(items.filter((i) => i.kind === 'collection')).toMatchObject([{ key: 'ygo:SDBE:89631140', data: { quantity: 1 } }])
+})
+
+test('the migration for cards that were there twice corrects collections and their values', async () => {
+  const yugi = await signIn()
+  const { id } = await ok(await client.v1.me.$get({}, yugi))
+  await client.v1.catalog.sets.$get({ query: {} })
+  const [OLD, KEPT, SECOND_OLD, SECOND_KEPT] = ['ygo:SDBE:1', 'ygo:SDBE:2', 'ygo:SDBE:3', 'ygo:SDBE:4']
+  await db.execute(sql`insert into cards select 'ygo:SDBE:' || n, 'ygo:SDBE', 'YUGIOH', name, number, 'Common', '', '', ''
+    from (values (1, 'Ghost Ogre', 'E1'), (2, 'Ghost Ogre', 'E1'), (3, 'Ash', 'E3'), (4, 'Ash', 'E3'), (5, 'Ash', 'E5')) v (n, name, number)`)
+  await db.execute(sql`insert into precon_cards select 'precon:ygo:set:SDBE', 'ygo:SDBE:' || n, 1 from generate_series(1, 5) n`)
+  await sync(yugi, {
+    since: 0,
+    changes: [
+      { kind: 'collection', key: OLD, data: entry(3) },
+      { kind: 'collection', key: KEPT, data: entry(3) },
+      { kind: 'collection', key: SECOND_OLD, data: entry(2) },
+      { kind: 'fav_card', key: SECOND_OLD, data: {} },
+    ],
+  })
+  await db.insert(portfolioDays).values({
+    userId: id, game: 'YUGIOH', day: '2026-12-24', value: 3.4, copies: 8,
+    cards: { [OLD]: [3, 0.4], [KEPT]: [3, 0.4], [SECOND_OLD]: [2, 0.5] },
+  })
+
+  const statements = readFileSync('migrations/0008_duplicate_cards.sql', 'utf8').split('--> statement-breakpoint')
+  await db.transaction(async (tx) => {
+    for (const statement of statements) await tx.execute(sql.raw(statement))
+  })
+
+  const { items } = await sync(yugi, { since: 1, changes: [] })
+  expect(new Map(items.map((i) => [`${i.kind} ${i.key}`, i.data]))).toEqual(
+    new Map<string, unknown>([
+      [`collection ${OLD}`, null],
+      [`collection ${KEPT}`, entry(3)],
+      [`collection ${SECOND_OLD}`, null],
+      [`collection ${SECOND_KEPT}`, entry(2)],
+      [`fav_card ${SECOND_OLD}`, null],
+      [`fav_card ${SECOND_KEPT}`, {}],
+    ]),
+  )
+  expect(await db.select().from(portfolioDays)).toMatchObject([
+    { value: 2.2, copies: 5, cards: { [KEPT]: [3, 0.4], [SECOND_OLD]: [2, 0.5] } },
+  ])
+  const left = await db.execute(sql`select card_id from precon_cards order by 1`)
+  expect(left.rows.map((r) => r.card_id)).toEqual([KEPT, SECOND_KEPT, 'ygo:SDBE:5'])
+})
+
+test('deleting an account deletes all that is theirs, and it is not made again by an old token', async () => {
+  const yugi = await signIn()
+  const kaiba = await signIn('kaiba')
+  await sync(yugi, { since: 0, changes: [{ kind: 'collection', key: 'mtg:fdn:cat', data: entry(2) }] })
+  await sync(kaiba, { since: 0, changes: [{ kind: 'collection', key: 'mtg:fdn:cat', data: entry(1) }] })
+  await makeList(yugi, { people: ['kaiba'] })
+  const kept = await makeList(kaiba, { people: ['yugi'] })
+  expect((await overview(kaiba)).shared).toHaveLength(1)
+
+  expect((await client.v1.me.$delete({})).status).toBe(401)
+  await ok(await client.v1.me.$delete({}, yugi))
+  await ok(await client.v1.me.$delete({}, yugi)) // again, as when Clerk could not be reached
+  expect((await client.v1.me.$get({}, yugi)).status).toBe(401)
+
+  const left = await db.execute(sql`select username, (select count(*)::int from user_items where user_id = u.id) items,
+    (select count(*)::int from list_shares) shares from users u`)
+  expect(left.rows).toEqual([{ username: 'kaiba', items: 2, shares: 0 }])
+  expect((await open(kept, kaiba)).status).toBe(200)
+
+  // Someone who comes back later starts anew.
+  await db.execute(sql`update deleted_accounts set deleted_at = now() - interval '3 minutes'`)
+  expect((await sync(await signIn(), { since: 0, changes: [] })).items).toEqual([])
 })
 
 test('web edits reach the phone, and simultaneous taps all count', async () => {

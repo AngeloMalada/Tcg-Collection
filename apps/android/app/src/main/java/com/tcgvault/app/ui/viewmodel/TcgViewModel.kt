@@ -212,6 +212,31 @@ class TcgViewModel(
         _signOutProblem.value = null
     }
 
+    /** Null while the user is not being asked whether to delete their account. */
+    private val _accountDeletion = MutableStateFlow<AccountFormState?>(null)
+    val accountDeletion: StateFlow<AccountFormState?> = _accountDeletion.asStateFlow()
+
+    fun askToDeleteAccount() {
+        _accountDeletion.value = AccountFormState()
+    }
+
+    fun cancelAccountDeletion() {
+        if (_accountDeletion.value?.isBusy != true) _accountDeletion.value = null
+    }
+
+    fun deleteAccount() {
+        if (_accountDeletion.value?.isBusy == true) return
+        _accountDeletion.value = AccountFormState(isBusy = true)
+        viewModelScope.launch {
+            syncManager.deleteAccount()
+                .onSuccess {
+                    _accountDeletion.value = null
+                    _statusBanner.value = "Your account and collection are deleted."
+                }
+                .onFailure { _accountDeletion.value = AccountFormState(error = it.message ?: "Please try again.") }
+        }
+    }
+
     fun dismissUpdateDialog() {
         _availableUpdate.value = null
     }

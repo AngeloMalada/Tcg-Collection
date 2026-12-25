@@ -50,6 +50,20 @@
       "when": 1798200866427,
       "tag": "0006_portfolio",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798206724762,
+      "tag": "0007_account_deletion",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798206725283,
+      "tag": "0008_duplicate_cards",
+      "breakpoints": true
     }
   ]
 }

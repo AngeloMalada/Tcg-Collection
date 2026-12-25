@@ -6,6 +6,7 @@ import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.data.local.entity.TcgSetEntity
 import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.model.WEB_APP
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -45,6 +46,9 @@ data class SyncResponse(val rev: Int, val items: List<ApiItem>)
 interface AccountApi {
     suspend fun me(token: String): ApiUser
     suspend fun sync(token: String, request: SyncRequest): SyncResponse
+
+    /** Deletes the account and everything in it, for good. */
+    suspend fun deleteAccount(token: String)
 }
 
 /** A list of someone else, as it appears in the overview. */
@@ -334,6 +338,11 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
 
     override suspend fun sync(token: String, request: SyncRequest): SyncResponse =
         post("me/sync", json.encodeToString(request), token)
+
+    // The web app does this: only its server may delete accounts at Clerk.
+    override suspend fun deleteAccount(token: String) {
+        execute(Request.Builder().url("$WEB_APP/app/account").delete(), token)
+    }
 
     /** The value of the collection now and in the last [days], or since it was first recorded. */
     suspend fun fetchPortfolio(token: String, game: TcgGame, days: Int?): Portfolio =

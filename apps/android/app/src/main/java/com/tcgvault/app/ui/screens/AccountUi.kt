@@ -65,7 +65,8 @@ fun AccountSettings(
     onSignIn: () -> Unit,
     onManage: () -> Unit,
     onSyncNow: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val (title, description) = when (account) {
         AccountState.Loading -> "Account" to "…"
@@ -102,6 +103,11 @@ fun AccountSettings(
                     TextButton(onSyncNow, enabled = !sync.isSyncing, contentPadding = flush) { Text("Sync now") }
                     TextButton(onSignOut, contentPadding = flush) { Text("Sign out") }
                 }
+            }
+        }
+        if (account is AccountState.SignedIn) {
+            TextButton(onDelete, contentPadding = PaddingValues(vertical = 8.dp)) {
+                Text("Delete account…", color = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -259,6 +265,32 @@ private fun clerkTheme() = ClerkTheme(
         secondaryButtonForeground = TextPrimary
     )
 )
+
+@Composable
+fun DeleteAccountDialog(form: AccountFormState, onDelete: () -> Unit, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        containerColor = VaultSurface,
+        shape = RoundedCornerShape(10.dp),
+        title = { Text("Delete account?", color = TextPrimary) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "This deletes your account with your whole collection, your lists, decks, favourites and value " +
+                        "history, on every device you are signed in on. It cannot be undone.",
+                    color = TextSecondary
+                )
+                form.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(onDelete, enabled = !form.isBusy) {
+                Text(if (form.isBusy) "Deleting…" else "Delete everything", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onCancel, enabled = !form.isBusy) { Text("Keep it") } }
+    )
+}
 
 /** Asked when the last changes could not be uploaded before signing out. */
 @Composable
