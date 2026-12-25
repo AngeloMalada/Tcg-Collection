@@ -1,6 +1,7 @@
 {
   "name": "@tcg-collection/web",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "engines": {
     "node": "24.x"

@@ -95,3 +95,8 @@ Two Vercel projects are connected to this repository, one per root directory. A 
 
 Production builds of the API apply pending migrations first. After changing `apps/api/src/schema.ts`, run
 `npm run db:generate -w apps/api` and commit the result. Preview deployments of the API have no database.
+
+## License
+
+All rights reserved. The code is public to look at, but may not be copied, changed or used without written permission;
+see [LICENSE](LICENSE).

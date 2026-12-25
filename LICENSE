@@ -1,0 +1,36 @@
+Copyright (c) 2026 Angelo Malada. All rights reserved.
+
+This repository is public so that it can be looked at. It is not open source.
+
+1. What is not allowed
+
+   Without written permission from the copyright holder, you may not copy,
+   modify, translate, merge, publish, distribute, sublicense, sell, host or
+   otherwise use this software, its source code, design, texts or images, in
+   whole or in part, and you may not make or share works based on them. This
+   also applies to use that is private, free of charge or non-commercial, and to
+   using the source code to train machine learning models.
+
+2. What is allowed
+
+   You may read the source code on GitHub. You may use the web app where the
+   copyright holder offers it, and install and run the unmodified Android app
+   from the releases in this repository, for your own personal use.
+
+   Nothing here limits rights that the law gives you and that cannot be waived,
+   or the rights to view and fork public repositories on GitHub that its Terms
+   of Service give to its users. A fork gives no further rights to the code.
+
+3. Work of others
+
+   Libraries, fonts, models, build tools such as the Gradle wrapper, and other
+   material by third parties remain under their own licenses. Card names, card
+   texts and card images belong to their respective owners.
+
+4. No warranty
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED. TO THE EXTENT THE LAW ALLOWS, THE COPYRIGHT HOLDER IS NOT LIABLE FOR
+   ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+
+To ask for permission, open an issue in this repository.

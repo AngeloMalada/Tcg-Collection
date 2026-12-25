@@ -1,6 +1,7 @@
 {
   "name": "tcg-collection",
   "private": true,
+  "license": "UNLICENSED",
   "workspaces": [
     "apps/api",
     "apps/web"

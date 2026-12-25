@@ -1,6 +1,7 @@
 {
   "name": "@tcg-collection/api",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
