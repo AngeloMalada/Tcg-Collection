@@ -574,8 +574,18 @@ export async function identify(game: Game, lines: scan.Line[]): Promise<Scanned>
   return { name: printing.card.name, status: 'ready', note: null, printing }
 }
 
-async function yugiohByCode(lines: scan.Line[]): Promise<Printing | null> {
-  const codes = scan.printedCodes(lines)
+/** The English version of a Yu-Gi-Oh! card in any language. */
+export async function findEnglish(lines: scan.Line[]): Promise<upstream.EnglishCard | null> {
+  for (const passcode of scan.passcodes(lines).slice(0, 3)) {
+    const card = await upstream.fetchEnglishCard(passcode)
+    if (card) return card
+  }
+  const found = await yugiohByCode(lines, (code) => !scan.isAsian(code))
+  return found && upstream.fetchEnglishCard(Number(found.card.id.split(':').at(-1)))
+}
+
+async function yugiohByCode(lines: scan.Line[], accepts = (_: scan.PrintedCode) => true): Promise<Printing | null> {
+  const codes = scan.printedCodes(lines).filter(accepts)
   if (codes.length === 0) return null
   const known = await db.select({ id: sets.id, code: sets.code }).from(sets).where(eq(sets.game, 'YUGIOH'))
   for (const code of codes) {

@@ -27,6 +27,7 @@ import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.ApiClient
 import com.tcgvault.app.data.remote.ApiPrinting
 import com.tcgvault.app.data.remote.ApiTextLine
+import com.tcgvault.app.data.remote.EnglishCard
 import com.tcgvault.app.data.remote.MarketCard
 import com.tcgvault.app.data.remote.FoundCard
 import kotlinx.coroutines.CancellationException
@@ -259,9 +260,17 @@ class TcgRepository(
 
     /** The card whose printed code is in this text, or null. Needs a connection. */
     suspend fun findCardByCode(game: TcgGame, lines: List<ApiTextLine>): ApiPrinting? {
+        return api.findCardByCode(game, readable(lines) ?: return null)
+    }
+
+    /** The English version of the Yu-Gi-Oh! card, in any language, with this text, or null. Needs a connection. */
+    suspend fun findEnglishCard(lines: List<ApiTextLine>): EnglishCard? = api.findEnglishCard(readable(lines) ?: return null)
+
+    /** What to send of the text on a card, or null when there can be no code in it. */
+    private fun readable(lines: List<ApiTextLine>): List<ApiTextLine>? {
         if (lines.none { it.text.contains(NUMBER) }) return null // every code has one
         // The limits of the server; no card has more text than that.
-        return api.findCardByCode(game, lines.take(100).map { it.copy(text = it.text.take(300)) })
+        return lines.take(100).map { it.copy(text = it.text.take(300)) }
     }
 
     /** Where Cardmarket sells this card. Needs a connection. */

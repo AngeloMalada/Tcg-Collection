@@ -916,6 +916,35 @@ test('a scanned card is identified by its printed code alone', async () => {
   expect(await scan('MTG', 'Cat', 'Creature')).toEqual(nothing)
 })
 
+test('a foreign card is shown in English', async () => {
+  await client.v1.catalog.sets.$get({ query: {} })
+  const image = (id: number) => ({ id, image_url: `https://img/${id}.jpg`, image_url_small: 'https://img/small.jpg' })
+  const dragon = { data: [{ id: 89631139, name: 'Blue-Eyes White Dragon', card_images: [image(89631139), image(89631140)] }] }
+  // The whole deck above is asked for by an address that begins the same.
+  const before = { ...upstream }
+  for (const key of Object.keys(upstream)) delete upstream[key]
+  Object.assign(upstream, { 'cardinfo.php?id=89631140': dragon, ...before })
+  const find = async (...texts: string[]) => {
+    const lines = texts.map((text) => ({ text, x: 0, y: 0, height: 8 }))
+    return (await ok(await client.v1.catalog.scan.english.$post({ json: { lines } }))).card
+  }
+  try {
+    // Another artwork shows as it is.
+    expect(await find('89631140')).toEqual({ name: 'Blue-Eyes White Dragon', imageUrl: 'https://img/89631140.jpg' })
+    expect(await find('12345678')).toBeNull()
+    expect(await find('SDBE-JP001')).toBeNull() // may be another card than SDBE-EN001
+    for (const key of Object.keys(upstream)) if (key.includes('cardinfo.php?id=')) delete upstream[key]
+    Object.assign(upstream, { 'cardinfo.php?id=89631139': dragon })
+    const all = upstream['api/v7/cardinfo.php']
+    delete upstream['api/v7/cardinfo.php'] // matches everything
+    upstream['api/v7/cardinfo.php'] = all
+    expect(await find('Blauäugiger w. Drache', 'SDBE-DE001')).toEqual({ name: 'Blue-Eyes White Dragon', imageUrl: 'https://img/89631139.jpg' })
+  } finally {
+    for (const key of Object.keys(upstream)) delete upstream[key]
+    Object.assign(upstream, before)
+  }
+})
+
 test('the Cardmarket pages of a card', async () => {
   const find = async (cardId: string) => ok(await client.v1.catalog.cardmarket.$get({ query: { cardId } }))
   await ok(await client.v1.catalog.sets.$get({ query: {} }))

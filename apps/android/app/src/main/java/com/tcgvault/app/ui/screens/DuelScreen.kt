@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.WaterDrop
@@ -98,11 +99,18 @@ private val PLAYER_COLORS = listOf(Color(0xFF1D4E89), Color(0xFF8C2F39), Color(0
 
 private fun nameOf(player: Int) = "Player ${player + 1}"
 
-private enum class DuelSheet { CHANCE, NEW_GAME }
+private enum class DuelSheet { CHANCE, ENGLISH, NEW_GAME }
 
 /** Counts life for everyone around a phone on the table. */
 @Composable
-fun DuelScreen(game: TcgGame, duel: Duel, update: ((Duel) -> Duel) -> Unit, onBack: () -> Unit) {
+fun DuelScreen(
+    game: TcgGame,
+    duel: Duel,
+    update: ((Duel) -> Duel) -> Unit,
+    onBack: () -> Unit,
+    /** Shows cards in other languages in English; null where that is not offered. */
+    englishScanner: (@Composable () -> Unit)? = null
+) {
     val view = LocalView.current
     DisposableEffect(view) {
         view.keepScreenOn = true
@@ -146,12 +154,14 @@ fun DuelScreen(game: TcgGame, duel: Duel, update: ((Duel) -> Duel) -> Unit, onBa
             BarButton(Icons.Default.Close, "Leave duel", onClick = onBack)
             BarButton(Icons.AutoMirrored.Filled.Undo, "Undo", enabled = duel.past.isNotEmpty()) { update(Duel::undo) }
             BarButton(Icons.Default.Casino, "Dice and coin") { sheet = DuelSheet.CHANCE }
+            if (englishScanner != null) BarButton(Icons.Default.PhotoCamera, "Scan a foreign card") { sheet = DuelSheet.ENGLISH }
             BarButton(Icons.Default.Refresh, "New game") { sheet = DuelSheet.NEW_GAME }
         }
         Side(duel.near, turned = false, Modifier.weight(1f))
     }
     when (sheet) {
         DuelSheet.CHANCE -> Sheet("Dice and coin", onClose = { sheet = null }) { ChanceContent(duel.players.size) }
+        DuelSheet.ENGLISH -> Sheet("Foreign card in English", onClose = { sheet = null }) { englishScanner?.invoke() }
         DuelSheet.NEW_GAME -> Sheet("New game", onClose = { sheet = null }) {
             NewGameContent(game, duel) {
                 update { _ -> it }

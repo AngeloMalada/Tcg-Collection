@@ -55,16 +55,16 @@ class ScanViewModelTest {
         Dispatchers.setMain(main)
         server.start()
         repository = TcgRepository(db.tcgDao(), ApiClient(server.url("/").toString()))
-        viewModel = scanner(adds = false)
+        viewModel = scanner(ScanPurpose.PRICE)
     }
 
-    private fun scanner(adds: Boolean) = ScanViewModel(
+    private fun scanner(purpose: ScanPurpose) = ScanViewModel(
         repository,
         reader = object : CardTextReader {
             override suspend fun read(picture: Bitmap) = listOf(ApiTextLine(text, 1f, 2f, 3f))
             override suspend fun read(photo: Uri) = listOf(ApiTextLine(text, 1f, 2f, 3f))
         },
-        adds
+        purpose
     )
 
     @After
@@ -135,7 +135,7 @@ class ScanViewModelTest {
 
     @Test
     fun scanningToAddPutsEachCardInTheCollectionOnce() {
-        viewModel = scanner(adds = true)
+        viewModel = scanner(ScanPurpose.ADD)
         fun scan(vararg ids: String) = ids.forEach {
             answer(it)
             look()
@@ -160,6 +160,25 @@ class ScanViewModelTest {
         main.scheduler.advanceTimeBy(25_001)
         assertFalse(viewModel.state.value.isLooking)
         assertEquals(null, viewModel.state.value.message)
+    }
+
+    @Test
+    fun aForeignCardIsShownInEnglishOnceItWasReadTwice() {
+        text = "89631139"
+        viewModel = scanner(ScanPurpose.ENGLISH)
+        viewModel.start()
+        repeat(2) {
+            assertEquals(null, viewModel.state.value.english)
+            server.enqueue(MockResponse().setBody("""{"card":{"name":"Blue-Eyes White Dragon","imageUrl":"https://img/1.jpg"}}"""))
+            look()
+        }
+        assertEquals("Blue-Eyes White Dragon", viewModel.state.value.english?.name)
+        viewModel.stop() // the camera leaves the screen
+        assertEquals("https://img/1.jpg", viewModel.state.value.english?.imageUrl)
+        assertEquals("/v1/catalog/scan/english", server.takeRequest().path)
+        viewModel.start()
+        assertEquals(null, viewModel.state.value.english)
+        assertEquals(null, viewModel.cardToOpen.value)
     }
 
     @Test

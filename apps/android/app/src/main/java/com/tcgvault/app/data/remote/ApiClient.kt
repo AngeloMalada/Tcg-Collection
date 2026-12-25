@@ -112,6 +112,16 @@ private data class ScanRequest(val game: TcgGame, val lines: List<ApiTextLine>)
 private data class Scanned(val printing: ApiPrinting? = null)
 
 @Serializable
+private data class EnglishRequest(val lines: List<ApiTextLine>)
+
+@Serializable
+private data class InEnglish(val card: EnglishCard? = null)
+
+/** The English version of a card, with a picture large enough to read. */
+@Serializable
+data class EnglishCard(val name: String, val imageUrl: String)
+
+@Serializable
 private data class CardFile(val game: TcgGame, val text: String)
 
 @Serializable
@@ -334,6 +344,10 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
     /** The card whose printed code is in this text, or null. */
     suspend fun findCardByCode(game: TcgGame, lines: List<ApiTextLine>): ApiPrinting? =
         post<Scanned>("catalog/scan", json.encodeToString(ScanRequest(game, lines))).printing
+
+    /** The English version of the Yu-Gi-Oh! card, in any language, with this text, or null. */
+    suspend fun findEnglishCard(lines: List<ApiTextLine>): EnglishCard? =
+        post<InEnglish>("catalog/scan/english", json.encodeToString(EnglishRequest(lines))).card
 
     /** Reads the text of a file with cards, of this app or another. */
     suspend fun readCardFile(game: TcgGame, text: String): CardsInFile =

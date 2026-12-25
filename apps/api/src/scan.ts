@@ -55,6 +55,25 @@ export function cardsWithCode<T extends { collectorNumber: string }>(cards: T[],
   return sameRegion.length > 0 ? { cards: sameRegion, isCertain: true } : { cards: found, isCertain: false }
 }
 
+/**
+ * The number at the bottom left of a card, 89631139, which is the same in every language and on every
+ * print. Hardly any wrong number belongs to a card.
+ */
+export const passcodes = (lines: Text[]): number[] => [
+  ...new Set(
+    lines.flatMap(({ text }) =>
+      [text, text.replace(/(?<!\d)(\d{4}) (?=\d{4}(?!\d))/g, '$1')].flatMap((line) =>
+        [...line.toUpperCase().matchAll(/(?<![A-Z0-9])[0-9OILSBZG]{8}(?![A-Z0-9])/g)]
+          .filter(([code]) => code.replace(/\D/g, '').length >= 6)
+          .map(([code]) => Number(blur(code))),
+      ),
+    ),
+  ),
+]
+
+/** Asian sets share codes with ours, but number their cards their own way. */
+export const isAsian = ({ region }: PrintedCode) => /^(J|JP|JA|K|KR|AE|SC|TC|CN)$/.test(region)
+
 // --- Magic ---
 
 /** "FDN • EN" at the bottom left of cards since 2015. Finds some ordinary words too: check against real sets. */

@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
@@ -89,6 +90,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Observer
+import coil.compose.AsyncImage
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.local.model.CardWithCollection
 import com.tcgvault.app.ui.components.AnimatedCounterText
@@ -102,6 +104,7 @@ import com.tcgvault.app.ui.theme.VaultAccentWhite
 import com.tcgvault.app.ui.theme.VaultBackground
 import com.tcgvault.app.ui.theme.VaultEmerald
 import com.tcgvault.app.ui.theme.VaultSurface
+import com.tcgvault.app.ui.theme.VaultSurfaceElevated
 import com.tcgvault.app.ui.viewmodel.ScanState
 import java.util.concurrent.Executors
 
@@ -171,6 +174,46 @@ fun ScanToAddScreen(
     }
 }
 
+/** Scans a Yu-Gi-Oh! card in any language and shows it in English. */
+@Composable
+fun EnglishCardScanner(
+    state: ScanState,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    /** Both are called on the thread of the camera. */
+    wantsPicture: () -> Boolean,
+    onPicture: (Bitmap) -> Unit,
+    onPhoto: (Uri) -> Unit,
+    onClear: () -> Unit
+) {
+    DisposableEffect(Unit) { onDispose(onClear) }
+    val card = state.english ?: return CameraPanel(
+        TcgGame.YUGIOH, state, onStart, onStop, wantsPicture, onPicture, onPhoto,
+        cameraHeight = 0.36f,
+        hint = "Hold the number at the bottom left, or the code under the picture, in the frame, like 89631139."
+    )
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(card.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, textAlign = TextAlign.Center)
+        AsyncImage(
+            model = card.imageUrl,
+            contentDescription = "${card.name} in English",
+            modifier = Modifier
+                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.62f).dp)
+                .aspectRatio(59f / 86f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(VaultSurfaceElevated)
+        )
+        Button(
+            onClick = onClear,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 46.dp),
+            shape = RoundedCornerShape(8.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = VaultAccentWhite, contentColor = VaultBackground)
+        ) { Text("Scan another card") }
+    }
+}
+
 @Composable
 private fun AddedCard(entry: CardWithCollection, onAdjust: (String, Int) -> Unit, onOpen: (String) -> Unit) {
     val card = entry.card
@@ -209,7 +252,8 @@ private fun CameraPanel(
     onPicture: (Bitmap) -> Unit,
     onPhoto: (Uri) -> Unit,
     /** At most, as a share of the screen. */
-    cameraHeight: Float = 0.5f
+    cameraHeight: Float = 0.5f,
+    hint: String = codeHint(game)
 ) {
     val context = LocalContext.current
     fun isAllowed() =
@@ -344,7 +388,7 @@ private fun CameraPanel(
                 }
             }
             Text(
-                text = codeHint(game),
+                text = hint,
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextPrimary,
                 textAlign = TextAlign.Center,

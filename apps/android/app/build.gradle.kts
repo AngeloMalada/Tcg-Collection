@@ -23,8 +23,8 @@ android {
         applicationId = "com.tcgvault.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 40
-        versionName = "1.24.0"
+        versionCode = 41
+        versionName = "1.25.0"
 
         // Point a build at another backend with -PapiBaseUrl=http://10.0.2.2:8787 (this computer, from the emulator)
         val apiBaseUrl = providers.gradleProperty("apiBaseUrl").getOrElse("https://tcg-collection-api.vercel.app")

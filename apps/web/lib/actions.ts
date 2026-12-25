@@ -148,6 +148,11 @@ export async function findCardByCode(game: Game, lines: TextLine[]) {
   return (await read(publicApi.catalog.scan.$post({ json: { game, lines } }))).printing
 }
 
+/** The English version of a Yu-Gi-Oh! card in any language, by the numbers printed on it. */
+export async function findEnglishCard(lines: TextLine[]) {
+  return (await read(publicApi.catalog.scan.english.$post({ json: { lines } }))).card
+}
+
 export async function searchNames(game: Game, q: string) {
   return (await read(publicApi.catalog.search.$get({ query: { game, q } }))).names
 }

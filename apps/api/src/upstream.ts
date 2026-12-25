@@ -363,6 +363,16 @@ export async function fetchYugiohPasscode(code: string): Promise<number | null> 
   return (await findJson(`${YGO}/cardsetsinfo.php?setcode=${encodeURIComponent(code)}`))?.id ?? null
 }
 
+export type EnglishCard = { name: string; imageUrl: string }
+
+/** The English card with this passcode, which may be that of another artwork. The picture is large enough to read. */
+export async function fetchEnglishCard(passcode: number): Promise<EnglishCard | null> {
+  const [card] = (await findJson(`${YGO}/cardinfo.php?id=${passcode}`))?.data ?? []
+  const images: Json[] = card?.card_images ?? []
+  const image = images.find((i) => i.id === passcode) ?? images[0]
+  return image?.image_url ? { name: card.name, imageUrl: image.image_url } : null
+}
+
 export async function searchYugiohNames(query: string): Promise<string[]> {
   const root = await findJson(`${YGO}/cardinfo.php?fname=${encodeURIComponent(query)}&num=40&offset=0`)
   return (root?.data ?? []).map((c: Json) => c.name)

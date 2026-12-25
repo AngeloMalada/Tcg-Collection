@@ -1,9 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { findCardByCode } from '@/lib/actions'
+import { findCardByCode, findEnglishCard } from '@/lib/actions'
 import { GAMES, type Game, type GameSlug } from '@/lib/games'
-import { prepareReader, readText } from '@/lib/ocr'
+import { prepareReader, readText, type TextLine } from '@/lib/ocr'
 import { cardmarketPath } from './cardmarket-link'
 import { Icon } from './icons'
 import { toast } from './toast'
@@ -13,6 +13,8 @@ const CODES: Record<GameSlug, { where: string; example: string }> = {
   yugioh: { where: 'the code under the picture', example: 'RA02-EN023' },
   mtg: { where: 'the number and set at the bottom left', example: '0123 FDN • EN' },
 }
+
+const ANY_LANGUAGE = { where: 'the number at the bottom left, or the code under the picture,', example: '89631139' }
 
 const GIVE_UP_AFTER = 25_000
 /** The frame, as a share of the camera picture. What is outside it is not read. */
@@ -34,25 +36,32 @@ function shouldStart() {
   return start
 }
 
-/** The card whose code is in this picture. */
-async function findCard(game: Game, picture: ImageBitmap, lookSize?: number) {
+export type EnglishCard = NonNullable<Awaited<ReturnType<typeof findEnglishCard>>>
+
+/** What [find] makes of the text in this picture. */
+async function findIn<T>(picture: ImageBitmap, lookSize: number | undefined, find: (lines: TextLine[]) => Promise<T>) {
   const lines = await readText(picture, lookSize)
   if (!lines.some((l) => /[0-9OIL]{2}/i.test(l.text))) return // every code has a number
   // The limits of the API; no card has more text than that.
-  return findCardByCode(game, lines.slice(0, 100).map((l) => ({ ...l, text: l.text.slice(0, 300) })))
+  return find(lines.slice(0, 100).map((l) => ({ ...l, text: l.text.slice(0, 300) })))
 }
 
 /** Reads the printed code of a card and opens that card on Cardmarket, to see its price. */
 export function Scanner({
   slug,
   onAdd,
+  onEnglish,
 }: {
   slug: GameSlug
   /** Gets one card after the other instead, and tells whether it could be added. */
   onAdd?: (found: FoundPrinting) => Promise<boolean>
+  /** Gets the English version of a card in any language instead. Only for Yu-Gi-Oh!. */
+  onEnglish?: (card: EnglishCard) => void
 }) {
   const { game } = GAMES[slug]
   const adds = onAdd !== undefined
+  /** Stays in the app, so that coming here always means to scan. */
+  const takesMore = adds || onEnglish !== undefined
   const video = useRef<HTMLVideoElement>(null)
   const files = useRef<HTMLInputElement>(null)
   const [camera, setCamera] = useState<CameraState>('starting')
@@ -62,10 +71,35 @@ export function Scanner({
   /** Whether the flashlight is on; undefined when there is none, or the browser cannot switch it. */
   const [torch, setTorch] = useState<boolean>()
 
-  const open = useCallback((cardId: string) => {
-    setStatus('opening')
-    window.location.assign(cardmarketPath(cardId))
-  }, [])
+  /** The card in a picture, and what to do with it: that tells whether to look for another one. */
+  const findCard = useCallback(
+    async (picture: ImageBitmap, lookSize?: number) => {
+      if (onEnglish) {
+        const card = await findIn(picture, lookSize, findEnglishCard)
+        const use = async () => {
+          setStatus('idle')
+          onEnglish(card!)
+          return false
+        }
+        return card && { id: card.imageUrl, use }
+      }
+      const found = await findIn(picture, lookSize, (lines) => findCardByCode(game, lines))
+      const use = async () => {
+        const { id, name } = found!.card
+        if (!onAdd) {
+          setStatus('opening')
+          window.location.assign(cardmarketPath(id))
+          return false
+        }
+        const isAdded = await onAdd(found!)
+        if (isAdded) setAdded(name)
+        else setStatus('idle')
+        return isAdded
+      }
+      return found && { id: found.card.id, use }
+    },
+    [game, onAdd, onEnglish],
+  )
 
   useEffect(() => {
     prepareReader().catch(console.error) // the first picture tries again, and says so if it fails
@@ -91,7 +125,7 @@ export function Scanner({
         await video.current!.play()
         setCamera('on')
         if ('torch' in (track.getCapabilities?.() ?? {})) setTorch(false)
-        if (shouldStart() || adds) setStatus('looking')
+        if (shouldStart() || takesMore) setStatus('looking')
       } catch (err) {
         if (!left) setCamera(err instanceof DOMException && err.name === 'NotAllowedError' ? 'denied' : 'missing')
       }
@@ -101,7 +135,7 @@ export function Scanner({
       left = true
       stream?.getTracks().forEach((track) => track.stop())
     }
-  }, [adds])
+  }, [takesMore])
 
   // Reads the frame over and over until there is a code in it.
   useEffect(() => {
@@ -119,15 +153,13 @@ export function Scanner({
           since = undefined
           continue
         }
-        const found = await findCard(game, await pictureInFrame(video.current!), FRAME_LOOK_SIZE)
+        const found = await findCard(await pictureInFrame(video.current!), FRAME_LOOK_SIZE)
         if (stopped) return
-        const cardId = found?.card.id
+        const cardId = found?.id
         // Twice the same, because one misread digit is another card.
         if (found && cardId === before && cardId !== addedId) {
-          if (!onAdd) return open(found.card.id)
-          if (!(await onAdd(found))) return setStatus('idle')
+          if (!(await found.use())) return
           addedId = cardId
-          setAdded(found.card.name)
           since = undefined
         }
         before = cardId ?? before
@@ -147,7 +179,7 @@ export function Scanner({
     return () => {
       stopped = true
     }
-  }, [status, game, open, onAdd])
+  }, [status, findCard])
 
   const readFile = async (file: File) => {
     setProblem(undefined)
@@ -156,11 +188,10 @@ export function Scanner({
     if (!picture) return setProblem('This file is not a photo the browser can open.')
     setProblem('Reading the photo…')
     try {
-      const found = await findCard(game, picture)
+      const found = await findCard(picture)
       if (!found) return setProblem('No card code found on this photo.')
       setProblem(undefined)
-      if (!onAdd) open(found.card.id)
-      else if (await onAdd(found)) setAdded(found.card.name)
+      await found.use()
     } catch (err) {
       console.error(err)
       setProblem('The photo could not be read. Check your connection and try again.')
@@ -179,7 +210,7 @@ export function Scanner({
     }
   }
 
-  const { where, example } = CODES[slug]
+  const { where, example } = onEnglish ? ANY_LANGUAGE : CODES[slug]
   const message =
     status === 'opening'
       ? 'Opening Cardmarket…'
@@ -203,10 +234,10 @@ export function Scanner({
         if (file) void readFile(file)
       }}
     >
-      {!adds && <h1 className="sr-only">Scan a card</h1>}
+      {!takesMore && <h1 className="sr-only">Scan a card</h1>}
       <div
         className={`relative overflow-hidden bg-black text-white ${
-          camera === 'denied' || camera === 'missing' ? 'h-32' : `aspect-square w-full ${adds ? 'max-h-[36dvh]' : 'max-h-[52dvh]'}`
+          camera === 'denied' || camera === 'missing' ? 'h-32' : `aspect-square w-full ${takesMore ? 'max-h-[36dvh]' : 'max-h-[52dvh]'}`
         }`}
       >
         <video ref={video} muted playsInline className={`size-full object-cover transition-opacity duration-300 ${camera === 'on' ? '' : 'opacity-0'}`} />

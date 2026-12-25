@@ -145,6 +145,10 @@ export const catalogRoutes = new Hono()
     if (rows.length > 10_000) return c.json({ error: 'That is more than 10,000 lines. Please split the file.' }, 400)
     return c.json(await matchRows(game, rows), 200)
   })
+  /** For someone facing a Yu-Gi-Oh! card in a language they do not read. */
+  .post('/scan/english', validate('json', scanSchema.pick({ lines: true })), async (c) =>
+    c.json({ card: await catalog.findEnglish(c.req.valid('json').lines) }, 200),
+  )
   .post('/scan', validate('json', scanSchema), async (c) => {
     const { game, lines } = c.req.valid('json')
     return c.json(await catalog.identify(game, lines), 200)
