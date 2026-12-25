@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 import { Icon } from '@/components/icons'
 import { SiteFooter, SiteHeader } from '@/components/site'
+import { publicApi, read } from '@/lib/api'
 import { latestApk } from '@/lib/release'
 
 export const metadata: Metadata = {
@@ -12,23 +13,28 @@ export const metadata: Metadata = {
 const button = 'flex h-12 items-center justify-center gap-2 rounded-lg px-5 font-medium whitespace-nowrap press'
 
 const MORE = [
-  ['catalog', 'Every set', 'Browse the sets of both games and see how much of each one you have.'],
   ['search', 'Find any card', 'Search for a single card by name, and pick the version you own.'],
   ['scan', 'Add cards by scanning', 'Hold one card after the other in front of the camera to put them in your collection.'],
-  ['collection', 'Whole decks at once', 'Add a structure deck or Commander precon with all its cards in one go.'],
+  ['collection', 'Whole decks at once', 'Add a structure deck or Commander precon with all its cards in one go, or type in a deck of your own.'],
   ['sell', 'Prices everywhere', 'Cardmarket prices, renewed daily, next to the cards in your collection and lists.'],
   ['bell', 'Price alerts', 'Get a notification when a card you have or want becomes cheaper or dearer by the percentage you choose.'],
   ['value', 'Price history', 'See for every card how its price moved since you started following it.'],
   ['person', 'Trade with friends', 'Add friends, see their public lists and the cards you could trade, with what both sides are worth.'],
   ['chat', 'Talk it over', 'Write to your friends in the app, and send them a trade you put together.'],
-  ['dice', 'Duel mode', 'Count life for Yu-Gi-Oh!, Magic and Commander on one phone, with dice and a coin.'],
+  ['lists', 'Public or private', 'Show a list to everyone, share it with the people you choose, or keep it to yourself.'],
   ['sort', 'Your order', 'Sort by price, rarity, set or name, and keep favourites on top.'],
   ['download', 'Your cards, your file', 'Export your collection as a spreadsheet, and import the one you kept in another app.'],
   ['share', 'Lists as text', 'Copy a list as plain text to paste it into a chat or a shop’s order form.'],
 ] as const
 
 export default async function LandingPage() {
-  const apk = await latestApk()
+  const [apk, magicFormats] = await Promise.all([
+    latestApk(),
+    // None until the server has a key for them. The page does not wait long to find out.
+    read(
+      publicApi.catalog.meta.formats.$get(undefined, { init: { next: { revalidate: 600 }, signal: AbortSignal.timeout(3000) } }),
+    ).then((r) => r.formats, () => []),
+  ])
   const about = [apk.version && `Version ${apk.version}`, apk.megabytes && `${apk.megabytes} MB`, 'Android 7 or newer']
   const download = (
     <a href={apk.url} className={`${button} border border-border bg-surface`}>
@@ -92,30 +98,50 @@ export default async function LandingPage() {
         </section>
 
         <Showcase
-          image={<Phone src="/landing/value.webp" alt="The value of a collection over a month, as a chart" />}
-          title="Watch your collection’s value"
+          image={<Phone src="/landing/versions.webp" alt="One card in several rarities, each with its own number of copies" />}
+          title="Every set, every version"
         >
-          See what all your cards are worth and how that changes over a week, a month or longer. Find out which cards
-          rose and fell the most, and which ones are worth the most.
+          Browse the sets of both games and see how much of each one you have. A Secret Rare and a Starlight Rare of the
+          same card count separately, each at its own price. Promos and special editions are part of the set too.
         </Showcase>
 
         <div className="border-y border-border bg-surface">
           <Showcase
             flipped
-            image={<Phone src="/landing/meta.webp" alt="A tournament deck, with how many of its cards you own" />}
-            title="Build the decks that win"
+            image={<Phone src="/landing/value.webp" alt="The value of a collection over a month, as a chart" />}
+            title="Watch your collection’s value"
           >
-            Browse the Yu-Gi-Oh! and Magic decks that do best in tournaments, Commander included, with full decklists. Turn one into a list of the
-            whole deck, or of only the cards you’re missing. That list gets shorter as you collect them.
+            See what all your cards are worth and how that changes over a week, a month or longer. Find out which cards
+            rose and fell the most, and which ones are worth the most.
           </Showcase>
         </div>
 
         <Showcase
-          image={<Phone src="/landing/list.webp" alt="Someone’s trade list with its total price, and the cards you want at the top" />}
-          title="See what you can trade"
+          image={<Phone src="/landing/meta.webp" alt="A tournament deck, with how many of its cards you own" />}
+          title="Build the decks that win"
         >
-          Make lists of cards you want or want to trade, and share them with a link. When you open someone else’s list,
-          the cards that match yours come first. The total price tells you what to ask, or what to expect to pay.
+          Browse the {magicFormats.length > 0 ? 'Yu-Gi-Oh! and Magic decks that do best in tournaments, Commander included,' : 'Yu-Gi-Oh! decks that do best in tournaments,'}{' '}
+          with full decklists. Turn one into a list of the whole deck, or of only the cards you’re missing. That list gets
+          shorter as you collect them.
+        </Showcase>
+
+        <div className="border-y border-border bg-surface">
+          <Showcase
+            flipped
+            image={<Phone src="/landing/list.webp" alt="Someone’s trade list with its total price, and the cards you want at the top" />}
+            title="See what you can trade"
+          >
+            Make lists of cards you want or want to trade, and share them with a link. When you open someone else’s list,
+            the cards that match yours come first. The total price tells you what to ask, or what to expect to pay.
+          </Showcase>
+        </div>
+
+        <Showcase
+          image={<Phone src="/landing/duel.webp" alt="The life points of two players facing each other across one phone" />}
+          title="Put it on the table and play"
+        >
+          Duel mode counts life for Yu-Gi-Oh!, Magic and Commander on one phone, with dice and a coin. Your opponent plays
+          a Yu-Gi-Oh! card in another language? Scan it to see the English one.
         </Showcase>
 
         <section className="border-t border-border">
