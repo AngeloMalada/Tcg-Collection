@@ -1,6 +1,6 @@
 import { waitUntil } from '@vercel/functions'
 import { and, count, inArray, isNull, min, sql } from 'drizzle-orm'
-import { type Averages, isForeign, magicSingles, type MarketProduct, marketKey, originalSetName, productsInSet, raritiesInOrder } from './cardmarket.js'
+import { type Averages, isForeign, magicSingles, type MarketProduct, marketKey, originalSetName, productsInSet, raritiesOf } from './cardmarket.js'
 import { refreshMarket } from './catalog.js'
 import { db } from './db.js'
 import { cards, type Game, magicProductIds, magicProducts, marketExpansions, marketProducts, sets } from './schema.js'
@@ -100,9 +100,11 @@ async function yugiohPrices(wanted: Wanted[]) {
     const inSet = exact.length > 0 ? exact : productsInSet(products, expansions, originalSetName(setName))
     // Cardmarket sells many promos as another version of the card in the set itself.
     const isOwn = (c: { product: string | null }) => exact.length === 0 || c.product === card?.product
-    const rarities = raritiesInOrder((card ? alike.get(`${card.setId}|${card.name}`)! : []).filter(isOwn).map((c) => c.rarity), inSet.length)
+    const rarities = raritiesOf((card ? alike.get(`${card.setId}|${card.name}`)! : []).filter(isOwn).map((c) => c.rarity), inSet)
     const ofRarity = inSet.filter((_, i) => rarities[i] && rarities[i] === card?.rarity)
-    return cheapest(ofRarity.length > 0 ? ofRarity : inSet)
+    // Not the price of what is known to be another rarity.
+    const unclear = inSet.filter((_, i) => !rarities[i])
+    return cheapest(ofRarity.length > 0 ? ofRarity : unclear.length > 0 ? unclear : inSet)
   })
 }
 

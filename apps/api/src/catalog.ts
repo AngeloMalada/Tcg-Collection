@@ -1,6 +1,6 @@
 import { and, asc, countDistinct, desc, eq, getTableColumns, inArray, isNotNull, sql, sum } from 'drizzle-orm'
 import { categoryFor, isUniversesBeyond, yugiohPreconType } from './categories.js'
-import { byRarity, expansionNames, marketKey, productsByName, productsInSet, raritiesInOrder } from './cardmarket.js'
+import { byRarity, expansionNames, marketKey, productsByName, productsInSet, raritiesOf } from './cardmarket.js'
 import { db } from './db.js'
 import { cardNames, type CardRow, cards, type Game, marketExpansions, marketProducts, preconCards, type PreconRow, precons, type SetRow, sets, userItems } from './schema.js'
 import { changeOwnedDecks } from './items.js'
@@ -520,11 +520,11 @@ async function yugiohVersions(card: CardRow, site: string): Promise<MarketVersio
   const versions = new Map<string, MarketVersion>()
   for (const [setName, rarities] of raritiesBySet) {
     const inSet = productsInSet(products, expansions, setName)
-    const rarityOf = raritiesInOrder(rarities, inSet.length)
+    const rarityOf = raritiesOf(rarities, inSet)
     inSet.forEach(({ id, price }, i) => {
       const url = `${site}?idProduct=${id}`
       if (versions.has(url)) return
-      versions.set(url, { url, setName, number: inSet.length > 1 ? i + 1 : null, rarity: rarityOf[i]!, price })
+      versions.set(url, { url, setName, number: inSet.length > 1 ? i + 1 : null, rarity: rarityOf[i] ?? null, price })
     })
   }
   return [...versions.values()]

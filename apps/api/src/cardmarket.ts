@@ -147,6 +147,7 @@ const RARITY_ORDER = [
   "collector's rare",
   'ultimate rare',
   'ghost rare',
+  'grand master rare',
 ]
 
 /** The most common rarity first; those we do not know last. */
@@ -155,10 +156,53 @@ export function byRarity(a: { rarity: string }, b: { rarity: string }) {
   return (x < 0 ? RARITY_ORDER.length : x) - (y < 0 ? RARITY_ORDER.length : y)
 }
 
-/** Which rarity each of a card's [count] products in one set is, or nulls when that is unclear. */
-export function raritiesInOrder(rarities: string[], count: number): (string | null)[] {
+/** Rarities that cost more than any without a number here, each more than those with a lower one. */
+const CHASE: Record<string, number> = { 'quarter century secret rare': 1, 'starlight rare': 1, 'ghost rare': 1, 'grand master rare': 2 }
+/** These are often worth more than the usual rarities too, but not always. */
+const SPECIAL = ["collector's rare", 'ultimate rare']
+const USUAL = ['common', 'rare', 'super rare', 'ultra rare', 'secret rare']
+const chaseOf = (rarity: string | null) => CHASE[rarity?.toLowerCase() ?? ''] ?? 0
+
+/**
+ * Which rarity each of a card's [products] in one set is, or null where that is unclear. Cardmarket
+ * numbers them from the most common rarity to the rarest, except in some sets, where the prices tell.
+ */
+export function raritiesOf(rarities: string[], products: { price: number | null }[]): (string | null)[] {
   const unique = [...new Map(rarities.map((r) => [r.toLowerCase(), r])).entries()]
   const known = unique.every(([key]) => RARITY_ORDER.includes(key))
-  if (unique.length !== count || (count > 1 && !known)) return Array<null>(count).fill(null)
-  return unique.toSorted(([a], [b]) => RARITY_ORDER.indexOf(a) - RARITY_ORDER.indexOf(b)).map(([, rarity]) => rarity)
+  const none = Array<null>(products.length).fill(null)
+  if (products.length > 1 && !known) return none
+  if (products.length === unique.length + 1) return chaseRarities(unique.map(([, rarity]) => rarity), products)
+  if (products.length !== unique.length) return none
+
+  const found = unique.toSorted(([a], [b]) => RARITY_ORDER.indexOf(a) - RARITY_ORDER.indexOf(b)).map(([, rarity]) => rarity)
+  const price = (i: number) => products[i]!.price
+  const swapIf = (isRarer: (a: string, b: string) => boolean, factor: number) => {
+    for (let i = 0; i < found.length; i++) {
+      // The dearest product that is said to be of a lesser rarity.
+      const [dearest] = found
+        .flatMap((rarity, j) => (isRarer(found[i]!, rarity) && price(j) ? [j] : []))
+        .sort((a, b) => price(b)! - price(a)!)
+      if (dearest === undefined || !price(i) || price(dearest)! <= price(i)! * factor) continue
+      ;[found[i], found[dearest]] = [found[dearest]!, found[i]!]
+    }
+  }
+  swapIf((a, b) => SPECIAL.includes(a.toLowerCase()) && USUAL.includes(b.toLowerCase()), 3)
+  // Collector's and Ultimate Rares can be dearer than all but the rarest.
+  swapIf((a, b) => chaseOf(a) > chaseOf(b) && (chaseOf(a) === 2 || !SPECIAL.includes(b.toLowerCase())), 1.5)
+  return found
+}
+
+/** With one product too many, only the rarest versions stand out: by costing at least twice as much as the next. */
+function chaseRarities(rarities: string[], products: { price: number | null }[]): (string | null)[] {
+  const found = Array<string | null>(products.length).fill(null)
+  if (products.some((p) => !p.price)) return found
+  const dearest = products.map((p, i) => ({ i, price: p.price! })).sort((a, b) => b.price - a.price)
+  const chase = rarities.filter((r) => chaseOf(r) > 0).sort((a, b) => chaseOf(b) - chaseOf(a))
+  if (new Set(chase.map(chaseOf)).size < chase.length) return found
+  for (const [n, rarity] of chase.entries()) {
+    if (dearest[n]!.price < 2 * dearest[n + 1]!.price) break
+    found[dearest[n]!.i] = rarity
+  }
+  return found
 }
