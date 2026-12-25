@@ -621,6 +621,7 @@ private fun TcgVaultRoot(
                         duel = duel,
                         update = counter::update,
                         onBack = { navController.popBackStack() },
+                        asksFormat = counter.asksFormat,
                         englishScanner = englishScanner.takeIf { selectedGame == TcgGame.YUGIOH }
                     )
                 }

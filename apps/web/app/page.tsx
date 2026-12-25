@@ -140,8 +140,9 @@ export default async function LandingPage() {
           image={<Phone src="/landing/duel.webp" alt="The life points of two players facing each other across one phone" />}
           title="Put it on the table and play"
         >
-          Duel mode counts life for Yu-Gi-Oh!, Magic and Commander on one phone, with dice and a coin. Your opponent plays
-          a Yu-Gi-Oh! card in another language? Scan it to see the English one.
+          Duel mode counts life on one phone, for Yu-Gi-Oh!, standard Magic and Commander with its commander damage. Dice
+          and a coin are there too. Your opponent plays a Yu-Gi-Oh! card in another language? Scan it to see the English
+          one.
         </Showcase>
 
         <section className="border-t border-border">

@@ -40,7 +40,10 @@ export function DuelBoard({ slug }: { slug: GameSlug }) {
     try {
       saved = localStorage.getItem(key)
     } catch {} // storage may be switched off
-    setDuel(readDuel(saved, MODES[slug]) ?? newDuel(MODES[slug][0]!, slug === 'mtg' ? 4 : 2))
+    const last = readDuel(saved, MODES[slug])
+    const usual = MODES[slug][0]!
+    setDuel(last ?? newDuel(usual, DUEL_MODES[usual].usual))
+    if (!last && MODES[slug].length > 1) setSheet('new') // the first time, ask what to play
   }, [key, slug])
   useEffect(() => {
     try {
@@ -70,6 +73,17 @@ export function DuelBoard({ slug }: { slug: GameSlug }) {
         <Link href={`/app/${slug}/sets`} aria-label="Leave duel" className={barButton}>
           <Icon name="close" className="size-6" />
         </Link>
+        {duel && MODES[slug].length > 1 && (
+          <button
+            type="button"
+            aria-label={`${DUEL_MODES[duel.mode].name}, change format`}
+            className="pill h-10!"
+            onClick={() => setSheet('new')}
+          >
+            {DUEL_MODES[duel.mode].name}
+            <Icon name="down" className="size-4" />
+          </button>
+        )}
         <BarButton icon="undo" label="Undo" disabled={!duel?.past.length} onClick={() => update(undo)} />
         <BarButton icon="dice" label="Dice and coin" onClick={() => setSheet('chance')} />
         {slug === 'yugioh' && <BarButton icon="scan" label="Scan a foreign card" onClick={() => setSheet('english')} />}
@@ -309,23 +323,29 @@ function MagicLife({ duel, index, update, onOpen }: PanelProps & { onOpen: () =>
         </div>
         <Life life={player.life} out={isOut(duel, player)} />
       </div>
-      <div className="p-2">
+      <div className="flex gap-1.5 p-2">
+        {opponents.length > 0 && (
+          <button type="button" className={`${panelButton} flex-col gap-0.5! py-1.5 tabular-nums`} onClick={onOpen}>
+            <span className="text-xs font-medium">Commander damage</span>
+            <span className="flex flex-wrap justify-center gap-x-2.5">
+              {opponents.map((from) => (
+                <span key={from} className="flex items-center gap-1">
+                  <Dot player={from} />
+                  <span className="sr-only">from {nameOf(from)}:</span>
+                  {player.commander[from]}
+                </span>
+              ))}
+            </span>
+          </button>
+        )}
         <button
           type="button"
-          className={`${panelButton} w-full flex-wrap gap-x-2.5! tabular-nums`}
-          aria-label={opponents.length > 0 ? 'Commander damage and poison' : 'Poison counters'}
+          className={`${panelButton} tabular-nums ${opponents.length > 0 ? 'flex-none! px-3!' : ''}`}
+          aria-label={`Poison counters: ${player.poison}`}
           onClick={onOpen}
         >
-          {opponents.map((from) => (
-            <span key={from} className="flex items-center gap-1">
-              <Dot player={from} />
-              {player.commander[from]}
-            </span>
-          ))}
-          <span className="flex items-center gap-1">
-            <Icon name="poison" className="size-4" />
-            {player.poison}
-          </span>
+          <Icon name="poison" className="size-4" />
+          {opponents.length === 0 && 'Poison'} {player.poison}
         </button>
       </div>
     </>
@@ -502,10 +522,11 @@ function NewGame(props: { slug: GameSlug; duel: Duel; onStart: (duel: Duel) => v
             label="Format"
             options={MODES[props.slug]}
             value={mode}
-            show={(m) => `${DUEL_MODES[m].name} (${DUEL_MODES[m].starts[0]})`}
+            show={(m) => `${DUEL_MODES[m].name} · ${DUEL_MODES[m].starts[0]} life`}
             onChange={(next) => {
               setMode(next)
               setStart(DUEL_MODES[next].starts[0]!)
+              setCount(DUEL_MODES[next].usual)
             }}
           />
         )}

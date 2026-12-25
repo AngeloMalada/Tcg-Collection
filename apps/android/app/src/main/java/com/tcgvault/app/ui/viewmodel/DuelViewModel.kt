@@ -17,7 +17,11 @@ import kotlinx.serialization.json.Json
 /** The game being counted. It stays on this device, one for each card game, until a new one is started. */
 class DuelViewModel(private val prefs: SharedPreferences, private val game: TcgGame) : ViewModel() {
     private val modes = DuelMode.of(game)
-    private val _duel = MutableStateFlow(saved() ?: Duel(modes.first(), if (game == TcgGame.MTG) 4 else 2))
+    private val last = saved()
+    private val _duel = MutableStateFlow(last ?: modes.first().let { Duel(it, it.usualCount) })
+
+    /** Whether to ask what to play, as nothing was played yet and there is a choice. */
+    val asksFormat = last == null && modes.size > 1
     val duel: StateFlow<Duel> = _duel.asStateFlow()
 
     fun update(change: (Duel) -> Duel) {
