@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 import { Icon } from '@/components/icons'
+import { SiteFooter, SiteHeader } from '@/components/site'
 import { latestApk } from '@/lib/release'
 
 export const metadata: Metadata = {
@@ -31,15 +32,7 @@ export default async function LandingPage() {
 
   return (
     <div className="overflow-x-clip [--accent:var(--gold)]">
-      <header className="page flex h-16 items-center justify-between">
-        <span className="flex items-center gap-2.5 font-semibold">
-          <img src="/icon.svg" alt="" width={32} height={32} />
-          TCG Collection
-        </span>
-        <a href="/app" className="flex h-11 items-center text-sm font-medium text-dim hover:text-ink">
-          Open web app
-        </a>
-      </header>
+      <SiteHeader />
 
       <main>
         <section className="page grid items-center gap-12 pt-8 pb-16 md:grid-cols-[1.1fr_1fr] md:pt-14 md:pb-24">
@@ -158,14 +151,12 @@ export default async function LandingPage() {
                 <div className="mt-auto max-sm:w-full">{download}</div>
               </div>
             </div>
+            <p className="mt-10 text-sm text-muted">The screenshots on this page show an example collection.</p>
           </div>
         </section>
       </main>
 
-      <footer className="page py-10 text-sm text-muted">
-        TCG Collection is not affiliated with Konami, Wizards of the Coast or Cardmarket. The
-        screenshots show an example collection.
-      </footer>
+      <SiteFooter />
     </div>
   )
 }
