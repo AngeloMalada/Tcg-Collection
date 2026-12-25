@@ -145,12 +145,12 @@ export function Spinner({ label }: { label?: string }) {
   )
 }
 
-export function Switch(props: { label: string; description: string; checked: boolean; onChange: (checked: boolean) => void }) {
+export function Switch(props: { label: string; description?: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
     <label className="flex cursor-pointer items-center gap-4">
       <span className="flex-1">
         <span className="block text-sm font-medium">{props.label}</span>
-        <span className="mt-0.5 block text-sm text-muted">{props.description}</span>
+        {props.description && <span className="mt-0.5 block text-sm text-muted">{props.description}</span>}
       </span>
       <input
         type="checkbox"

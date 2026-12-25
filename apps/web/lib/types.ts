@@ -13,6 +13,10 @@ export type CollectedCard = Collection['cards'][number]
 export type CardPrice = NonNullable<CollectedCard['price']>
 /** What the collection is worth, now and before. */
 export type Portfolio = InferResponseType<Me['portfolio']['$get'], 200>
+/** What a card costs, and cost before. */
+export type CardPrices = InferResponseType<Me['cards'][':id']['prices']['$get'], 200>
+export type AlertSettings = InferResponseType<Me['alerts']['$get'], 200>
+export type PriceAlert = AlertSettings['alerts'][number]
 /** Without the description, which only the open deck shows. */
 export type Precon = Omit<InferResponseType<Me['precons']['$get'], 200>['precons'][number], 'description' | 'deckFileName'>
 export type DeckCard = InferResponseType<Me['precons'][':id']['cards']['$get'], 200>['cards'][number]

@@ -6,6 +6,7 @@ import { changeList, findOnLists } from '@/lib/actions'
 import { rarityColor, type ShownCard } from '@/lib/cards'
 import { slugOf } from '@/lib/games'
 import { LIST_TYPES } from '@/lib/lists'
+import { CardPrice } from './card-price'
 import { CardmarketLink } from './cardmarket-link'
 import { FavoriteButton, GameBadge, ListBadge, Spinner, Stepper } from './controls'
 import { Dialog } from './dialog'
@@ -75,6 +76,7 @@ export function CardSheet(props: {
       )}
       {signedIn && (
         <>
+          {!card.id.startsWith('custom:') && <CardPrice cardId={card.id} />}
           <div
             className={`mt-4 flex items-center justify-between rounded-lg border bg-raised px-3.5 py-2.5 transition-colors ${quantity > 0 ? 'border-emerald/55' : 'border-border'}`}
           >

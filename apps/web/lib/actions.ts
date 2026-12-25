@@ -34,6 +34,25 @@ export async function changeQuantity(cardId: string, delta: number) {
   return send((await userApi()).me.collection.$post({ json: { cardId, delta } }))
 }
 
+/** What a card costs and cost before; null if that could not be found out. */
+export async function readCardPrices(cardId: string) {
+  const res = await (await userApi()).me.cards[':id'].prices.$get({ param: { id: cardId } })
+  return res.ok ? await res.json() : null
+}
+
+/** From how many percent on to tell about price changes, or null for never. */
+export async function saveAlerts(percentages: { collection: number | null; wants: number | null }) {
+  return send((await userApi()).me.alerts.$put({ json: percentages }))
+}
+
+/** Lets a browser get the user's notifications, or no longer. See lib/push.ts. */
+export async function addPushTarget(target: { endpoint: string; keys: { p256dh: string; auth: string } }) {
+  return send((await userApi()).me.push.$post({ json: target }))
+}
+export async function removePushTarget(endpoint: string) {
+  return send((await userApi()).me.push.remove.$post({ json: { endpoint } }))
+}
+
 /** The cards in the text of a file (see the API's transfer.ts). */
 export async function readCardFile(game: Game, text: string) {
   const res = await publicApi.catalog.import.$post({ json: { game, text } })

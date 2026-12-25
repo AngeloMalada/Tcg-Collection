@@ -55,6 +55,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -602,6 +603,8 @@ fun CardDetailBottomSheet(
                 )
             }
 
+            LocalCardPrices.current(card)
+
             Surface(
                 color = VaultSurfaceElevated,
                 shape = RoundedCornerShape(8.dp),
@@ -663,6 +666,9 @@ fun CardDetailBottomSheet(
         }
     }
 }
+
+/** Shows what a card costs and cost before, for a user the server knows. */
+val LocalCardPrices = staticCompositionLocalOf<@Composable (TcgCardEntity) -> Unit> { {} }
 
 /** How the card detail sheet shows and changes what is on the user's lists. */
 class CardListActions(

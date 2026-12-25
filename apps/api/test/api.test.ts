@@ -8,7 +8,18 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../src/db.js'
 import app, { type AppType } from '../src/index.js'
 import { refreshMagicPrices } from '../src/prices.js'
-import { cardNames, portfolioDays } from '../src/schema.js'
+import { recordPrices } from '../src/history.js'
+import { sendAlerts } from '../src/alerts.js'
+import { cardNames, cardPrices, magicProducts, portfolioDays, pushSubscriptions } from '../src/schema.js'
+
+const push = vi.hoisted(() => ({ sent: [] as unknown[][], fail: undefined as number | undefined }))
+vi.mock('web-push', async (original) => ({
+  ...(await original<object>()),
+  sendNotification: async (...args: unknown[]) => {
+    push.sent.push(args)
+    if (push.fail) throw Object.assign(new Error('gone'), { statusCode: push.fail })
+  },
+}))
 
 /** Canned answers of the card databases, by URL fragment. */
 const upstream: Record<string, unknown> = {
@@ -173,7 +184,7 @@ const client = testClient(app as AppType)
 
 beforeAll(() => migrate(db, { migrationsFolder: './migrations' }))
 beforeEach(async () => {
-  await db.execute(sql`truncate users, deleted_accounts, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages, portfolio_days`)
+  await db.execute(sql`truncate users, deleted_accounts, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages, portfolio_days, card_prices, price_watches, price_alerts, push_subscriptions, server_keys`)
   fetchMock.mockClear()
 })
 afterAll(() => db.$client.end())
@@ -841,6 +852,85 @@ const meta = client.v1.catalog.meta
 const count = (part: string) => fetchMock.mock.calls.filter(([url]) => String(url).includes(part)).length
 /** Makes everything that was read about tournament decks two days old. */
 const age = () => db.execute(sql`update meta_pages set fetched_at = now() - interval '2 days'`)
+
+const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 3600_000).toISOString().slice(0, 10)
+const CAT = 'mtg:fdn:11111111-1111-1111-1111-111111111111'
+async function catWithPrice() {
+  await ok(await client.v1.catalog.sets.$get({ query: {} }))
+  await refreshMagicPrices()
+  await db.execute(sql`insert into cards values (${CAT}, 'mtg:fdn', 'MTG', 'Cat Collector', '004', 'Uncommon', '', '', '', null)`)
+}
+const setCatPrice = (price: number) => db.update(magicProducts).set({ price })
+
+test('the price of a card is kept from when someone has it or opens it', async () => {
+  const yugi = await signIn()
+  await catWithPrice()
+  const get = async () => ok(await client.v1.me.cards[':id'].prices.$get({ param: { id: CAT } }, yugi))
+  expect(await get()).toEqual({
+    price: { amount: 0.25, from: false }, week: null, month: 0.3, history: [{ day: daysAgo(0), value: 0.25 }],
+  })
+  await recordPrices()
+  expect(await db.select().from(cardPrices)).toEqual([{ cardId: CAT, day: daysAgo(0), price: 0.25 }])
+
+  await db.update(cardPrices).set({ day: daysAgo(4), price: 2 })
+  await db.insert(cardPrices).values({ cardId: CAT, day: daysAgo(1), price: 0.25 })
+  await recordPrices() // the same as yesterday
+  expect(await db.$count(cardPrices)).toBe(2)
+  expect((await get()).history.map((h) => h.value)).toEqual([2, 2, 2, 0.25, 0.25])
+  expect((await client.v1.me.cards[':id'].prices.$get({ param: { id: 'mtg:fdn:none' } }, yugi)).status).toBe(404)
+})
+
+test('people are told when a card they have or want changed by their percentage', async () => {
+  push.sent = []
+  const yugi = await signIn()
+  await catWithPrice()
+  await setCatPrice(10)
+  await ok(await client.v1.me.collection.$post({ json: { cardId: CAT, delta: 1 } }, yugi))
+  await addCard(yugi, await makeList(yugi), null, 'Cat Collector')
+  await addCard(yugi, await makeList(yugi, { type: 'TRADE' }), CAT, 'Cat Collector')
+  const set = (collection: number | null, wants: number | null) => client.v1.me.alerts.$put({ json: { collection, wants } }, yugi)
+  const get = async () => ok(await client.v1.me.alerts.$get({}, yugi))
+  const news = async (after: number) => ok(await client.v1.me.alerts.news.$get({ query: { after: String(after) } }, yugi))
+  const target = (endpoint: string) => ({ endpoint, keys: { p256dh: 'p', auth: 'a' } })
+  expect(await get()).toMatchObject({ collection: null, wants: null, alerts: [] })
+  expect((await set(0, null)).status).toBe(400)
+  await ok(await set(20, null))
+  expect((await client.v1.me.push.$post({ json: target('https://10.0.0.1/') }, yugi)).status).toBe(400)
+  await ok(await client.v1.me.push.$post({ json: target('https://fcm.googleapis.com/fcm/send/1') }, yugi))
+
+  await setCatPrice(11.9)
+  await sendAlerts()
+  expect(await get()).toMatchObject({ alerts: [] })
+  // Little by little, but by now 20% since it was first watched.
+  await setCatPrice(12)
+  await sendAlerts()
+  await sendAlerts()
+  const { alerts, pushKey } = await get()
+  expect(alerts).toMatchObject([{ source: 'COLLECTION', cardName: 'Cat Collector', from: 10, to: 12, card: { id: CAT, quantity: 1 } }])
+  expect(push.sent).toHaveLength(1)
+  const message = { title: 'Cat Collector is up 20%', body: '€10.00 → €12.00, in your collection', url: '/app/mtg/value' }
+  expect(JSON.parse(push.sent[0]![1] as string)).toEqual(message)
+  expect(push.sent[0]![2]).toMatchObject({ vapidDetails: { publicKey: pushKey } })
+  expect(await news(0)).toEqual({ last: alerts[0]!.id, notification: message })
+  expect(await news(alerts[0]!.id)).toEqual({ last: alerts[0]!.id, notification: null })
+
+  // A list of wants, in any version. The browser has gone meanwhile.
+  await ok(await set(null, 50))
+  await setCatPrice(6)
+  push.fail = 410
+  await sendAlerts()
+  push.fail = undefined
+  expect((await get()).alerts).toMatchObject([{ source: 'WANTS', to: 6, card: null }, { source: 'COLLECTION' }])
+  expect(await db.$count(pushSubscriptions)).toBe(0)
+
+  // Cents are no news.
+  await setCatPrice(0.1)
+  await set(null, null)
+  await set(null, 1)
+  await setCatPrice(0.5)
+  await sendAlerts()
+  expect((await get()).alerts).toHaveLength(2)
+})
 
 test('the top archetypes and their decks are read once a day, and kept when that fails', async () => {
   const first = await ok(await meta.$get())

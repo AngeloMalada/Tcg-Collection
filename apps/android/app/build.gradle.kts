@@ -23,8 +23,8 @@ android {
         applicationId = "com.tcgvault.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 35
-        versionName = "1.19.0"
+        versionCode = 36
+        versionName = "1.20.0"
 
         // Point a build at another backend with -PapiBaseUrl=http://10.0.2.2:8787 (this computer, from the emulator)
         val apiBaseUrl = providers.gradleProperty("apiBaseUrl").getOrElse("https://tcg-collection-api.vercel.app")
@@ -118,6 +118,9 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.view)
     implementation(libs.mlkit.text.recognition)
+
+    // Asking for price alerts while the app is closed
+    implementation(libs.androidx.work.runtime)
 
     // Signing in: Google, Discord and Microsoft
     implementation(libs.clerk.android.ui)

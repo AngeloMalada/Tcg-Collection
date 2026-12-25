@@ -6,11 +6,14 @@ import { nameKey } from './names.js'
  */
 
 export type Product = { idProduct: number; name: string; idExpansion: number }
-export type Price = { idProduct: number; trend: number | null; avg30: number | null; low: number | null }
-export type MagicPrice = Price & Partial<Record<'trend-foil' | 'avg30-foil' | 'low-foil', number | null>>
+export type Price = { idProduct: number; trend: number | null; avg7?: number | null; avg30: number | null; low: number | null }
+export type MagicPrice = Price & Partial<Record<'trend-foil' | 'avg7-foil' | 'avg30-foil' | 'low-foil', number | null>>
 
-/** A product as stored: its id, the id of its expansion and its price in euros. */
-export type MarketProduct = { id: number; expansion: number; price: number | null }
+/** What a product sold for on average in the last 7 and 30 days. */
+export type Averages = { week: number | null; month: number | null }
+
+/** A product as stored: its id, the id of its expansion and its prices in euros. */
+export type MarketProduct = { id: number; expansion: number; price: number | null } & Partial<Averages>
 
 const PACKAGING = / (?:Booster Box|Booster|Card Pack|Bundle|Display)$/
 
@@ -32,12 +35,14 @@ function fairPrice(trend?: number | null, average?: number | null, low?: number 
 
 /** The singles by the name they are looked up with, in the order Cardmarket numbers versions. */
 export function productsByName(singles: Product[], prices: Price[]): Map<string, MarketProduct[]> {
-  const priceOf = new Map(prices.map((p) => [p.idProduct, fairPrice(p.trend, p.avg30, p.low)]))
+  const pricesOf = new Map(
+    prices.map((p) => [p.idProduct, { price: fairPrice(p.trend, p.avg30, p.low), week: p.avg7 || null, month: p.avg30 || null }]),
+  )
   const found = new Map<string, MarketProduct[]>()
   for (const { idProduct: id, name, idExpansion: expansion } of singles.toSorted((a, b) => a.idProduct - b.idProduct)) {
     const key = marketKey(name)
     const products = found.get(key) ?? []
-    products.push({ id, expansion, price: priceOf.get(id) ?? null })
+    products.push({ id, expansion, ...(pricesOf.get(id) ?? { price: null }) })
     found.set(key, products)
   }
   return found
@@ -81,6 +86,8 @@ export function magicSingles(singles: Product[], sealed: Product[], prices: Magi
       price: isFoilOnly ? null : fairPrice(p?.trend, p?.avg30, p?.low),
       // Cards without a foil version have foil prices too, from sales that were listed wrongly.
       foilPrice: isFoilOnly || p?.['low-foil'] ? fairPrice(p?.['trend-foil'], p?.['avg30-foil'], p?.['low-foil']) : null,
+      week: (isFoilOnly ? p?.['avg7-foil'] : p?.avg7) || null,
+      month: (isFoilOnly ? p?.['avg30-foil'] : p?.avg30) || null,
     }
   })
 }

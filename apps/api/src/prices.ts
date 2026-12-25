@@ -1,6 +1,6 @@
 import { waitUntil } from '@vercel/functions'
 import { count, inArray, isNull, min, sql } from 'drizzle-orm'
-import { isForeign, magicSingles, marketKey, originalSetName, productsInSet } from './cardmarket.js'
+import { type Averages, isForeign, magicSingles, type MarketProduct, marketKey, originalSetName, productsInSet } from './cardmarket.js'
 import { refreshMarket } from './catalog.js'
 import { db } from './db.js'
 import { type Game, magicProductIds, magicProducts, marketExpansions, marketProducts, sets } from './schema.js'
@@ -18,15 +18,32 @@ export type CardPrice = { amount: number; from: boolean }
 
 /** The prices of [wanted], in the same order; null when Cardmarket has none or it is not known yet. */
 export async function findPrices(game: Game, wanted: Wanted[]): Promise<(CardPrice | null)[]> {
+  return (await findAllPrices(game, wanted)).map((price) => price && { amount: price.amount, from: price.from })
+}
+
+/** The same, waiting for prices that have to be downloaded first. */
+export async function findSettledPrices(game: Game, wanted: Wanted[]) {
+  const prices = await findPrices(game, wanted)
+  if (!pricesPending()) return prices
+  await pricesSettled()
+  return findPrices(game, wanted)
+}
+
+/** The price of one card, with what it sold for on average lately. */
+export const findPriceAndAverages = async (game: Game, wanted: Wanted) => (await findAllPrices(game, [wanted]))[0]!
+
+type FullPrice = CardPrice & Averages
+
+async function findAllPrices(game: Game, wanted: Wanted[]): Promise<(FullPrice | null)[]> {
   if (wanted.length === 0) return []
   // Cards of a deck someone typed in are only known by name.
   const cards = wanted.map((w) => (w.cardId?.startsWith('custom:') ? { ...w, cardId: null } : w))
   return game === 'MTG' ? magicPrices(cards) : yugiohPrices(cards)
 }
 
-const cheapest = (prices: (number | null)[]): CardPrice | null => {
-  const known = prices.filter((p) => p !== null)
-  return known.length > 0 ? { amount: Math.min(...known), from: prices.length > 1 } : null
+const cheapest = (products: MarketProduct[]): FullPrice | null => {
+  const [best] = products.filter((p) => p.price !== null).sort((a, b) => a.price! - b.price!)
+  return best ? { amount: best.price!, from: products.length > 1, week: best.week ?? null, month: best.month ?? null } : null
 }
 
 /** Work that would keep the visitor waiting; prices show up on a later visit. One at a time. */
@@ -67,11 +84,11 @@ async function yugiohPrices(wanted: Wanted[]) {
   const setNames = new Map(setRows.map((s) => [s.id, s.name]))
   return wanted.map(({ cardId, name }) => {
     const products = productsOf.get(marketKey(name)) ?? []
-    if (!cardId) return cheapest(products.filter((p) => !isForeign(expansions.get(p.expansion))).map((p) => p.price))
+    if (!cardId) return cheapest(products.filter((p) => !isForeign(expansions.get(p.expansion))))
     const setName = setNames.get(setIdOf(cardId))
     if (!setName) return null
     const exact = productsInSet(products, expansions, setName)
-    return cheapest((exact.length > 0 ? exact : productsInSet(products, expansions, originalSetName(setName))).map((p) => p.price))
+    return cheapest(exact.length > 0 ? exact : productsInSet(products, expansions, originalSetName(setName)))
   })
 }
 
@@ -98,13 +115,16 @@ async function magicPrices(wanted: Wanted[]) {
     inBackground('Magic prices', refreshMagicPrices) // before any daily refresh
   }
   const byId = new Map(printings.map((p) => [p.id, { ...p, versions: 1, foils: 1 }]))
-  const cheapestOf = new Map(byName.map((p) => [p.nameKey, p]))
+  const cheapestOf = new Map(byName.map((p) => [p.nameKey, { ...p, week: null, month: null }]))
   return wanted.map(({ cardId, name, foil }) => {
     const found = cardId ? byId.get(productIds.get(scryfallId(cardId)) ?? 0) : cheapestOf.get(marketKey(name))
     if (!found) return null
     // Some cards exist in foil only, without anyone marking them as such.
     const [amount, versions] = foil || found.price === null ? [found.foilPrice, found.foils] : [found.price, found.versions]
-    return amount === null ? null : { amount, from: versions > 1 }
+    if (amount === null) return null
+    // These are of the version that is not foil, unless there is no such version.
+    const { week, month } = foil && found.price !== null ? { week: null, month: null } : found
+    return { amount, from: versions > 1, week, month }
   })
 }
 
@@ -151,8 +171,8 @@ export async function refreshMagicPrices() {
       .values(rows.slice(i, i + 5000))
       .onConflictDoUpdate({
         target: magicProducts.id,
-        set: { nameKey: sql`excluded.name_key`, price: sql`excluded.price`, foilPrice: sql`excluded.foil_price` },
-        setWhere: sql`(${magicProducts.nameKey}, ${magicProducts.price}, ${magicProducts.foilPrice}) is distinct from (excluded.name_key, excluded.price, excluded.foil_price)`,
+        set: { nameKey: sql`excluded.name_key`, price: sql`excluded.price`, foilPrice: sql`excluded.foil_price`, week: sql`excluded.week`, month: sql`excluded.month` },
+        setWhere: sql`(${magicProducts.nameKey}, ${magicProducts.price}, ${magicProducts.foilPrice}, ${magicProducts.week}, ${magicProducts.month}) is distinct from (excluded.name_key, excluded.price, excluded.foil_price, excluded.week, excluded.month)`,
       })
   }
   // Cards that Cardmarket did not have may be there by now.

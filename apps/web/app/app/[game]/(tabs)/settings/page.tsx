@@ -6,10 +6,11 @@ export const metadata: Metadata = { title: 'Settings' }
 
 export default async function SettingsPage({ params }: PageProps<'/app/[game]/settings'>) {
   const { slug } = await gameFrom(params)
-  const { username } = await read((await userApi()).me.$get())
+  const { me } = await userApi()
+  const [{ username }, alerts, unique] = await Promise.all([read(me.$get()), read(me.alerts.$get()), setting('unique')])
   return (
     <div className="enter">
-      <Settings slug={slug} username={username} unique={(await setting('unique')) === 'true'} />
+      <Settings slug={slug} username={username} unique={unique === 'true'} alerts={alerts} />
     </div>
   )
 }
