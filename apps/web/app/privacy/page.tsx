@@ -96,8 +96,9 @@ export default function PrivacyPage() {
 
       <h2>Your rights</h2>
       <p>
-        You can change your username, email address, picture and connected accounts in the app, under Settings, and delete
-        your account there. You can also ask us for a copy of your data, to correct it, or to stop or limit using it.{' '}
+        You can change your username, email address, picture and connected accounts in the app, under Settings. There you
+        can also export your cards and delete your account. You can ask us for a copy of all your data, to correct it, or
+        to stop or limit using it.{' '}
         <Link href="/contact">Contact</Link> says how. If you think we handle your data wrongly, you can complain to the
         data protection authority where you live.
       </p>

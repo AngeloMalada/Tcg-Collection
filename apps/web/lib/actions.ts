@@ -34,6 +34,18 @@ export async function changeQuantity(cardId: string, delta: number) {
   return send((await userApi()).me.collection.$post({ json: { cardId, delta } }))
 }
 
+/** The cards in the text of a file (see the API's transfer.ts). */
+export async function readCardFile(game: Game, text: string) {
+  const res = await publicApi.catalog.import.$post({ json: { game, text } })
+  if (!res.ok) return { error: ((await res.json()) as { error: string }).error }
+  const { cards, unknown } = await res.json()
+  return { cards: cards.map(({ card, quantity }) => ({ id: card.id, quantity })), unknown }
+}
+
+export async function importCards(cards: { id: string; quantity: number }[], replace: boolean) {
+  return send((await userApi()).me.import.$post({ json: { cards, replace } }))
+}
+
 export async function setFavorite(type: 'set' | 'precon' | 'card', id: string, favorite: boolean) {
   return send((await userApi()).me.favorites.$post({ json: { type, id, favorite } }))
 }

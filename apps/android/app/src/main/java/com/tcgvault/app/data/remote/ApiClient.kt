@@ -110,6 +110,16 @@ private data class ScanRequest(val game: TcgGame, val lines: List<ApiTextLine>)
 @Serializable
 private data class Scanned(val printing: ApiPrinting? = null)
 
+@Serializable
+private data class CardFile(val game: TcgGame, val text: String)
+
+@Serializable
+data class CardInFile(val card: ApiCard, val quantity: Int)
+
+/** The cards in a file, and its lines that do not say which version of which card they mean. */
+@Serializable
+data class CardsInFile(val cards: List<CardInFile>, val unknown: List<String>)
+
 /** What a card costs on Cardmarket in euros; [from] when that is the cheapest of several versions. */
 @Serializable
 data class CardPrice(val amount: Double, val from: Boolean)
@@ -315,6 +325,10 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
     /** The id of the card whose printed code is in this text, or null. */
     suspend fun findCardByCode(game: TcgGame, lines: List<ApiTextLine>): String? =
         post<Scanned>("catalog/scan", json.encodeToString(ScanRequest(game, lines))).printing?.card?.id
+
+    /** Reads the text of a file with cards, of this app or another. */
+    suspend fun readCardFile(game: TcgGame, text: String): CardsInFile =
+        post("catalog/import", json.encodeToString(CardFile(game, text)))
 
     /** The prices of up to 500 [cards] in the same order, null where unknown. */
     suspend fun fetchPrices(game: TcgGame, cards: List<PriceRequest>): List<CardPrice?> =

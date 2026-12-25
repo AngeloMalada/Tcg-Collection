@@ -26,6 +26,7 @@ import type { CardRow, Game } from '../schema.js'
 import { nameKey, parseDecklist } from '../names.js'
 import { portfolio } from '../portfolio.js'
 import { findPrices } from '../prices.js'
+import { toCsv } from '../transfer.js'
 import { validate } from '../validate.js'
 import { gameSchema, searchSchema } from './catalog.js'
 
@@ -174,6 +175,37 @@ export const meRoutes = new Hono<AuthEnv>()
     async (c) => {
       const { game, days } = c.req.valid('query')
       return c.json(await portfolio(c.get('user').id, game, days), 200)
+    },
+  )
+  /** The cards of a game as a CSV file. */
+  .get('/export', byGame, async (c) => {
+    const userId = c.get('user').id
+    const owned = await readItems(userId, 'collection')
+    const [cards, setName] = await Promise.all([cardsById(userId, [...owned.keys()]), setNames(userId)])
+    const rows = [...cards.values()]
+      .filter((card) => card.game === c.req.valid('query').game)
+      .map((card) => ({ ...card, ...setName(card.setId), quantity: owned.get(card.id)!.quantity }))
+      .sort((a, b) => a.setCode.localeCompare(b.setCode) || a.collectorNumber.localeCompare(b.collectorNumber))
+    return c.body(toCsv(rows), 200, { 'Content-Type': 'text/csv; charset=utf-8' })
+  })
+  /** Adds the cards of a file to the collection, or with [replace] takes over how many of each it says there are. */
+  .post(
+    '/import',
+    validate(
+      'json',
+      z.object({
+        cards: z.array(z.object({ id: z.string().min(1).max(500), quantity: z.number().int().min(1).max(100_000) })).max(10_000),
+        replace: z.boolean(),
+      }),
+    ),
+    async (c) => {
+      const userId = c.get('user').id
+      const { cards, replace } = c.req.valid('json')
+      await mutateItems(userId, async (tx) => {
+        const owned = replace ? await readItems(userId, 'collection', { keys: cards.map((card) => card.id), tx }) : new Map()
+        return collectionChanges(tx, userId, new Map(cards.map(({ id, quantity }) => [id, quantity - (owned.get(id)?.quantity ?? 0)])))
+      })
+      return c.json({ ok: true }, 200)
     },
   )
   .post('/collection', validate('json', z.object({ cardId: z.string().min(1).max(500), delta })), async (c) => {

@@ -376,6 +376,45 @@ test('the migration for cards that were there twice corrects collections and the
   expect(left.rows.map((r) => r.card_id)).toEqual([KEPT, SECOND_KEPT, 'ygo:SDBE:5'])
 })
 
+test('a collection can be exported, and imported again or from another app', async () => {
+  const yugi = await signIn()
+  await client.v1.catalog.sets.$get({ query: {} })
+  await client.v1.catalog.sets[':id'].cards.$get({ param: { id: 'ygo:SDBE' } })
+  await sync(yugi, { since: 0, changes: [{ kind: 'collection', key: BLUE_EYES, data: entry(2) }] })
+  const res = await client.v1.me.export.$get({ query: { game: 'YUGIOH' } }, yugi)
+  const csv = await res.text()
+  expect(csv).toBe(
+    'Quantity,Name,Set code,Set name,Collector number,Rarity,Card ID\r\n' +
+      `2,Blue-Eyes White Dragon,SDBE,Structure Deck: Blue-Eyes,SDBE-EN001,Ultra Rare,${BLUE_EYES}\r\n`,
+  )
+  const read = async (game: 'YUGIOH' | 'MTG', text: string) => {
+    const found = await ok(await client.v1.catalog.import.$post({ json: { game, text } }))
+    return { cards: found.cards.map((c) => [c.card.id, c.quantity]), unknown: found.unknown }
+  }
+  expect(await read('YUGIOH', csv)).toEqual({ cards: [[BLUE_EYES, 2]], unknown: [] })
+
+  // Known by its number, only at YGOPRODeck, and not saying which version.
+  expect(await read('YUGIOH', 'cardname,cardq,cardcode\n"Blue-Eyes White Dragon",1,SDBE-DE001\nDestiny Draw,3,DP-EN023\nDestiny Draw,1,\n')).toEqual({
+    cards: [[BLUE_EYES, 1], ['ygo:DP:45809008', 3]],
+    unknown: ['1x Destiny Draw'],
+  })
+  const cat = '11111111-1111-1111-1111-111111111111'
+  const collection = upstream['cards/collection']
+  upstream['cards/collection'] = { data: [{ id: cat, set: 'fdn', name: 'Cat', collector_number: '7' }] }
+  expect(await read('MTG', `Name,Set code,Collector number,Foil,Quantity,Scryfall ID\nCat,FDN,7,foil,1,${cat}\nCat,FDN,7,normal,2,${cat}`)).toEqual({
+    cards: [[`mtg:fdn:${cat}`, 3]], unknown: [],
+  })
+  expect(await read('MTG', '1 Cat (FDN) 7\n2x Dog')).toEqual({ cards: [[`mtg:fdn:${cat}`, 1]], unknown: ['2x Dog'] })
+  upstream['cards/collection'] = collection
+
+  const owned = async () => Object.fromEntries((await sync(yugi, { since: 0, changes: [] })).items.map((i) => [i.key, (i.data as { quantity: number }).quantity]))
+  const cards = [{ id: BLUE_EYES, quantity: 5 }, { id: 'ygo:DP:45809008', quantity: 1 }]
+  await ok(await client.v1.me.import.$post({ json: { cards, replace: false } }, yugi))
+  expect(await owned()).toEqual({ [BLUE_EYES]: 7, 'ygo:DP:45809008': 1 })
+  await ok(await client.v1.me.import.$post({ json: { cards, replace: true } }, yugi))
+  expect(await owned()).toEqual({ [BLUE_EYES]: 5, 'ygo:DP:45809008': 1 })
+})
+
 test('deleting an account deletes all that is theirs, and it is not made again by an old token', async () => {
   const yugi = await signIn()
   const kaiba = await signIn('kaiba')

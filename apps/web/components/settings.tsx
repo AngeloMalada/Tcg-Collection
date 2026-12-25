@@ -3,13 +3,16 @@
 import { SignOutButton, useClerk, useSession, useUser } from '@clerk/nextjs'
 import { useRouter } from 'next/navigation'
 import { type ReactNode, useEffect, useOptimistic, useState, useTransition } from 'react'
+import type { GameSlug } from '@/lib/games'
 import { saveSetting } from '@/lib/settings'
 import { AccountPicture } from './account-picture'
 import { useTheme } from './chrome'
 import { actionButton, Switch } from './controls'
+import { InstallHint } from './install-hint'
 import { crossfade } from './motion'
+import { Transfer } from './transfer'
 
-export function Settings({ username, unique }: { username: string; unique: boolean }) {
+export function Settings({ slug, username, unique }: { slug: GameSlug; username: string; unique: boolean }) {
   const router = useRouter()
   const [theme, setTheme] = useTheme()
   const [shownUnique, setShownUnique] = useOptimistic(unique)
@@ -18,6 +21,7 @@ export function Settings({ username, unique }: { username: string; unique: boole
   useRename(username)
   return (
     <div className="mx-auto grid max-w-2xl gap-5">
+      <InstallHint />
       <Section title="Account">
         <AccountDetails username={username} />
         <p className="mt-3 text-sm text-muted">
@@ -45,6 +49,9 @@ export function Settings({ username, unique }: { username: string; unique: boole
             })
           }
         />
+      </Section>
+      <Section title="Export and import">
+        <Transfer slug={slug} />
       </Section>
       <Section title="Appearance">
         <Switch

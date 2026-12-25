@@ -429,6 +429,10 @@ class TcgViewModel(
         }
     }
 
+    fun showBanner(message: String) {
+        _statusBanner.value = message
+    }
+
     fun dismissBanner() {
         _statusBanner.value = null
     }

@@ -93,6 +93,8 @@ import com.tcgvault.app.data.sync.AccountState
 import com.tcgvault.app.ui.screens.AccountPicture
 import com.tcgvault.app.ui.screens.AccountSettings
 import com.tcgvault.app.ui.screens.DeleteAccountDialog
+import com.tcgvault.app.ui.screens.ImportDialog
+import com.tcgvault.app.ui.screens.TransferSettings
 import com.tcgvault.app.ui.screens.ProfileScreen
 import com.tcgvault.app.ui.screens.ArchetypeScreen
 import com.tcgvault.app.ui.screens.CollectionScreen
@@ -130,6 +132,7 @@ import com.tcgvault.app.ui.viewmodel.PortfolioViewModel
 import com.tcgvault.app.ui.viewmodel.CardmarketViewModel
 import com.tcgvault.app.ui.viewmodel.ScanViewModel
 import com.tcgvault.app.ui.viewmodel.TcgViewModel
+import com.tcgvault.app.ui.viewmodel.TransferViewModel
 import com.tcgvault.app.data.model.ListLink
 import com.tcgvault.app.data.model.PortfolioRange
 import com.tcgvault.app.data.model.TcgGame
@@ -177,6 +180,7 @@ class MainActivity : ComponentActivity() {
                         cardmarketViewModel = cardmarket,
                         metaViewModel = viewModel(factory = MetaViewModel.Factory(app)),
                         portfolioViewModel = viewModel(factory = PortfolioViewModel.Factory(app)),
+                        transferViewModel = viewModel(factory = TransferViewModel.Factory(app)),
                         linkedListId = linkedListId.value,
                         onLinkedListOpened = { linkedListId.value = null },
                         lightMode = lightMode,
@@ -234,6 +238,7 @@ private fun TcgVaultRoot(
     cardmarketViewModel: CardmarketViewModel,
     metaViewModel: MetaViewModel,
     portfolioViewModel: PortfolioViewModel,
+    transferViewModel: TransferViewModel,
     linkedListId: String?,
     onLinkedListOpened: () -> Unit,
     lightMode: Boolean,
@@ -291,6 +296,8 @@ private fun TcgVaultRoot(
 
     val portfolios by portfolioViewModel.portfolios.collectAsState()
     val portfolioRange by portfolioViewModel.range.collectAsState()
+
+    val importPreview by transferViewModel.preview.collectAsState()
 
     val market by cardmarketViewModel.state.collectAsState()
 
@@ -667,6 +674,13 @@ private fun TcgVaultRoot(
                                 onDelete = viewModel::askToDeleteAccount
                             )
                         },
+                        transferSettings = {
+                            TransferSettings(
+                                game = selectedGame,
+                                onExport = { transferViewModel.export(selectedGame, it, viewModel::showBanner) },
+                                onImport = { transferViewModel.read(selectedGame, it) }
+                            )
+                        },
                         bottomContentPadding = floatingBarClearance
                     )
                 }
@@ -767,6 +781,14 @@ private fun TcgVaultRoot(
     }
 
     if (isProfileVisible) ProfileScreen(onDismiss = viewModel::hideProfile)
+
+    importPreview?.let { preview ->
+        ImportDialog(
+            preview = preview,
+            onImport = { replace -> transferViewModel.import(replace, viewModel::showBanner) },
+            onDismiss = transferViewModel::dismiss
+        )
+    }
 
     accountDeletion?.let { form ->
         DeleteAccountDialog(form, onDelete = viewModel::deleteAccount, onCancel = viewModel::cancelAccountDeletion)

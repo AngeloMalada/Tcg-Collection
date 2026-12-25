@@ -207,6 +207,15 @@ interface TcgDao {
     }
 
     @Transaction
+    suspend fun importCards(sets: List<TcgSetEntity>, cards: List<Pair<TcgCardEntity, Int>>, replace: Boolean) {
+        insertSetsIgnore(sets)
+        upsertCards(cards.map { it.first })
+        for ((card, quantity) in cards) {
+            if (replace) setCardQuantity(card.id, quantity) else adjustCardQuantity(card.id, quantity)
+        }
+    }
+
+    @Transaction
     suspend fun setCardQuantity(cardId: String, quantity: Int) {
         if (quantity <= 0) {
             deleteCollectionEntry(cardId)
