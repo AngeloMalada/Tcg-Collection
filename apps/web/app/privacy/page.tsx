@@ -37,6 +37,10 @@ export default function PrivacyPage() {
           <strong>Your collection’s value:</strong> what your cards were worth on each day, for the chart.
         </li>
         <li>
+          <strong>What you paid, if you enter it:</strong> the number of copies and their price, to show your profit. Only you
+          see this.
+        </li>
+        <li>
           <strong>Price alerts, if you turn them on:</strong> your percentages, and the alerts of the last 90 days.
         </li>
         <li>
@@ -97,8 +101,9 @@ export default function PrivacyPage() {
           it if you turn them on. They are encrypted, so the maker cannot read them.
         </li>
         <li>
-          <strong>YGOPRODeck</strong> and <strong>Scryfall</strong> provide the card pictures. Your device loads them from
-          there, so they see your IP address.
+          <strong>Scryfall</strong> provides the pictures of Magic cards. Your device loads them from there, so Scryfall sees
+          your IP address. Older versions of the Android app do the same with <strong>YGOPRODeck</strong> for Yu-Gi-Oh!
+          cards; now those pictures come from our own server.
         </li>
         <li>
           <strong>GitHub</strong> provides the Android app and its updates. The app asks GitHub for a new version when it

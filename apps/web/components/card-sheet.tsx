@@ -7,6 +7,7 @@ import { rarityColor, type ShownCard } from '@/lib/cards'
 import { slugOf } from '@/lib/games'
 import { LIST_TYPES } from '@/lib/lists'
 import { CardPrice } from './card-price'
+import { CardPurchases } from './card-purchases'
 import { CardmarketLink } from './cardmarket-link'
 import { FavoriteButton, GameBadge, ListBadge, Spinner, Stepper } from './controls'
 import { Dialog } from './dialog'
@@ -18,7 +19,7 @@ export function CardImage(props: { src: string | null | undefined; className: st
   return (
     <span className={`flex aspect-[0.72] shrink-0 items-center justify-center overflow-hidden bg-raised ${props.className}`}>
       {props.src ? (
-        // Card art comes straight from the card databases, already sized for this.
+        // Card art comes from our API or Scryfall, already sized for this.
         <img src={props.src} alt="" loading="lazy" decoding="async" onLoad={fadeIn} className="size-full object-cover" />
       ) : (
         props.fallback
@@ -88,6 +89,7 @@ export function CardSheet(props: {
             </div>
             <Stepper value={quantity} of={`Copies of ${card.name}`} onStep={step} />
           </div>
+          {!card.id.startsWith('custom:') && <CardPurchases cardId={card.id} quantity={card.quantity} />}
           <CardLists card={card} />
         </>
       )}

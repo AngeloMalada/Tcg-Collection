@@ -4,10 +4,12 @@ import android.app.Application
 import android.content.Context
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.map.Mapper
 import com.tcgvault.app.data.local.TcgDatabase
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.ApiClient
 import com.tcgvault.app.data.remote.ClerkSession
+import com.tcgvault.app.data.remote.ownPicture
 import com.tcgvault.app.data.repository.TcgRepository
 import com.tcgvault.app.data.sync.NewsNotifier
 import com.tcgvault.app.data.sync.SyncManager
@@ -91,6 +93,8 @@ class TcgVaultApp : Application(), ImageLoaderFactory {
         return ImageLoader.Builder(this)
             .okHttpClient(okHttpClient)
             .crossfade(true)
+            // Cards stored by earlier versions still have the address at YGOPRODeck.
+            .components { add(Mapper<String, String> { url, _ -> ownPicture(url) }) }
             .build()
     }
 }

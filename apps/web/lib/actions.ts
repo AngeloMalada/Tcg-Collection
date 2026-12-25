@@ -57,6 +57,19 @@ export async function readCardPrices(cardId: string) {
   return res.ok ? await res.json() : null
 }
 
+/** What the user paid for a card; null if that could not be found out. */
+export async function readPurchases(cardId: string) {
+  const res = await (await userApi()).me.cards[':id'].purchases.$get({ param: { id: cardId } })
+  return res.ok ? await res.json() : null
+}
+/** [price] is that of one copy. */
+export async function addPurchase(cardId: string, purchase: { copies: number; price: number }) {
+  return send((await userApi()).me.cards[':id'].purchases.$post({ param: { id: cardId }, json: purchase }))
+}
+export async function removePurchase(id: number) {
+  return send((await userApi()).me.purchases[':id'].$delete({ param: { id: String(id) } }))
+}
+
 /** From how many percent on to tell about price changes, or null for never. */
 export async function saveAlerts(percentages: { collection: number | null; wants: number | null }) {
   return send((await userApi()).me.alerts.$put({ json: percentages }))

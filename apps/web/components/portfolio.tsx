@@ -32,7 +32,7 @@ export const percent = (share: number) => `${(Math.abs(share) * 100).toFixed(1)}
 /** What the collection is worth, how that changed, and because of which cards. */
 export function Portfolio(props: { slug: GameSlug; range: Range; portfolio: PortfolioData; alerts: ReactNode }) {
   const { slug, range, portfolio, alerts } = props
-  const { change, gained, lost, top } = portfolio
+  const { change, gained, lost, top, profit } = portfolio
   const router = useRouter()
   const [loading, startLoading] = useTransition()
   const [chosen, setChosen] = useState(range)
@@ -87,9 +87,19 @@ export function Portfolio(props: { slug: GameSlug; range: Range; portfolio: Port
                 <Part name="Cards added or removed" note="At today’s prices" amount={change.cards} />
               </dl>
             )}
+            <Profit profit={profit} />
             {alerts}
             <Cards title="Biggest risers" cards={gained} onOpen={setOpenId} detail={(c) => <Move {...c} />} />
             <Cards title="Biggest droppers" cards={lost} onOpen={setOpenId} detail={(c) => <Move {...c} />} />
+            {profit && (
+              <Cards
+                title={`Profit and loss · ${profit.cards.length}`}
+                cards={profit.cards}
+                onOpen={setOpenId}
+                each={(c) => `${euros(c.paid)} → ${euros(c.worth)}${c.copies < c.card.quantity ? ` for ${c.copies}` : ''}`}
+                detail={(c) => <Move from={c.paid} to={c.worth} change={c.change} />}
+              />
+            )}
             <Cards
               title={`Worth the most · ${top.length}`}
               cards={top}
@@ -106,6 +116,28 @@ export function Portfolio(props: { slug: GameSlug; range: Range; portfolio: Port
       </div>
       {open && <CardSheet card={open} onClose={() => setOpenId(undefined)} />}
     </>
+  )
+}
+
+/** What the cards the user entered a purchase for brought them. */
+function Profit({ profit }: { profit: PortfolioData['profit'] }) {
+  return (
+    <section className="panel mt-3 px-3 py-2.5 text-sm">
+      <h2 className="flex items-center justify-between gap-3">
+        Profit and loss
+        {profit && (
+          <span className={`font-mono font-medium ${tone(profit.change)}`}>
+            {signedEuros(profit.change)}
+            {profit.paid > 0 && ` (${percent(profit.change / profit.paid)})`}
+          </span>
+        )}
+      </h2>
+      <p className="text-xs text-muted">
+        {profit
+          ? `You paid ${euros(profit.paid)} for ${profit.copies} ${profit.copies === 1 ? 'copy' : 'copies'}, now worth ${euros(profit.worth)}`
+          : 'Open a card you own and add what you paid for it.'}
+      </p>
+    </section>
   )
 }
 
@@ -137,6 +169,8 @@ function Cards<T extends { card: CollectedCard; from?: number; to?: number }>(pr
   title: string
   cards: T[]
   detail: (card: T) => ReactNode
+  /** In place of the price of one copy. */
+  each?: (card: T) => string
   onOpen: (id: string) => void
 }) {
   if (props.cards.length === 0) return null
@@ -159,9 +193,11 @@ function Cards<T extends { card: CollectedCard; from?: number; to?: number }>(pr
                     {card.setCode} · {card.quantity} {card.quantity === 1 ? 'copy' : 'copies'}
                   </p>
                   <p className="mono truncate">
-                    {from !== undefined && to !== undefined
-                      ? `${euros(from)} → ${euros(to)} each`
-                      : card.price && `${euros(card.price.amount)} each`}
+                    {props.each
+                      ? props.each(entry)
+                      : from !== undefined && to !== undefined
+                        ? `${euros(from)} → ${euros(to)} each`
+                        : card.price && `${euros(card.price.amount)} each`}
                   </p>
                 </>
               }

@@ -5,6 +5,7 @@ import { db } from './db.js'
 import { readItems } from './items.js'
 import { cardsById, cardStates, setNames } from './lists.js'
 import { type CardPrice, findPrices, pricesPending, pricesSettled } from './prices.js'
+import { profitOf, purchasesOf } from './purchases.js'
 import { type CardRow, type Game, portfolioDays, userItems } from './schema.js'
 
 /*
@@ -73,8 +74,9 @@ export async function recordPortfolios() {
 
 /** The value of a collection now and in the last [days], or since it was first recorded. */
 export async function portfolio(userId: string, game: Game, days?: number) {
-  const [now, recorded] = await Promise.all([
+  const [now, bought, recorded] = await Promise.all([
     valueNow(userId, game),
+    purchasesOf(userId),
     db
       .select({ day: portfolioDays.day, value: portfolioDays.value })
       .from(portfolioDays)
@@ -98,12 +100,20 @@ export async function portfolio(userId: string, game: Game, days?: number) {
     return [{ card, from: then[1], to: price.amount, change: cents(Math.min(quantity, then[0]) * (price.amount - then[1])) }]
   })
   const byPrice = cents(changes.reduce((sum, c) => sum + c.change, 0))
-  const total = start ? cents(now.value - start.value) : 0
+  const difference = start ? cents(now.value - start.value) : 0
 
   const gained = changes.filter((c) => c.change > 0).sort((a, b) => b.change - a.change).slice(0, SHOWN)
   const lost = changes.filter((c) => c.change < 0).sort((a, b) => a.change - b.change).slice(0, SHOWN)
   const worth = (h: Held) => h.quantity * (h.price?.amount ?? 0)
   const top = now.held.filter((h) => h.quantity > 0).sort((a, b) => worth(b) - worth(a) || a.card.name.localeCompare(b.card.name))
+
+  const profits = now.held
+    .flatMap(({ card, quantity, price }) => {
+      const profit = profitOf(bought.get(card.id) ?? [], quantity, price?.amount)
+      return profit ? [{ card, ...profit }] : []
+    })
+    .sort((a, b) => b.change - a.change || a.card.name.localeCompare(b.card.name))
+  const total = (of: 'copies' | 'paid' | 'worth' | 'change') => cents(profits.reduce((sum, p) => sum + p[of], 0))
 
   const shown = [...new Set([...gained, ...lost, ...top].map((c) => c.card.id))]
   const [stateOf, setName] = await Promise.all([cardStates(userId, shown), setNames(userId)])
@@ -118,9 +128,20 @@ export async function portfolio(userId: string, game: Game, days?: number) {
     /** Oldest first, at most one a day; the last one is now. */
     history,
     /** Since the first day of [history]; null when that is today. */
-    change: start ? { total, prices: byPrice, cards: cents(total - byPrice) } : null,
+    change: start ? { total: difference, prices: byPrice, cards: cents(difference - byPrice) } : null,
     gained: gained.map(mover),
     lost: lost.map(mover),
+    /** Of the copies the user said they paid something for, the greatest gain first; null if there are none. */
+    profit:
+      profits.length > 0
+        ? {
+            copies: total('copies'),
+            paid: total('paid'),
+            worth: total('worth'),
+            change: total('change'),
+            cards: profits.map(({ card, ...profit }) => ({ card: full(card), ...profit })),
+          }
+        : null,
     /** Every card, by what its copies are worth; those without a price come last. */
     top: top.map((h) => ({ card: full(h.card), worth: cents(worth(h)) })),
   }

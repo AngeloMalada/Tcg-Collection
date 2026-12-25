@@ -15,6 +15,8 @@ export type CardPrice = NonNullable<CollectedCard['price']>
 export type Portfolio = InferResponseType<Me['portfolio']['$get'], 200>
 /** What a card costs, and cost before. */
 export type CardPrices = InferResponseType<Me['cards'][':id']['prices']['$get'], 200>
+/** What someone paid for a card, and gained or lost with it. */
+export type CardPurchases = InferResponseType<Me['cards'][':id']['purchases']['$get'], 200>
 export type AlertSettings = InferResponseType<Me['alerts']['$get'], 200>
 export type PriceAlert = AlertSettings['alerts'][number]
 /** Without the description, which only the open deck shows. */

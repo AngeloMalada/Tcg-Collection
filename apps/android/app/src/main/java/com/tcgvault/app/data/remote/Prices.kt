@@ -13,6 +13,17 @@ data class CardPriceHistory(
     val history: List<PortfolioDay>
 )
 
+/** Copies of a card the user bought; [price] is that of one. */
+@Serializable
+data class Purchase(val id: Int, val copies: Int, val price: Double)
+
+@Serializable
+data class CardProfit(val copies: Int, val paid: Double, val worth: Double, val change: Double)
+
+/** What the user paid for a card; [profit] is null when they no longer have it or its price is not known. */
+@Serializable
+data class CardPurchases(val purchases: List<Purchase>, val profit: CardProfit? = null)
+
 /** From how many percent on the user is told about a price change; null for never. */
 @Serializable
 data class AlertPercentages(val collection: Int?, val wants: Int?) {

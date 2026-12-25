@@ -30,6 +30,7 @@ import { findMetaDeck, gameOfDeck, listFromDeck, withOwned } from '../meta.js'
 import type { CardRow, Game } from '../schema.js'
 import { nameKey, parseDecklist } from '../names.js'
 import { portfolio } from '../portfolio.js'
+import { addPurchase, cardPurchases, removePurchase } from '../purchases.js'
 import { findPrices } from '../prices.js'
 import { hasPremium } from '../tiers.js'
 import { publicPushKey, pushTarget, subscribe, unsubscribe } from '../push.js'
@@ -198,6 +199,32 @@ export const meRoutes = new Hono<AuthEnv>()
   .get('/cards/:id/prices', async (c) => {
     const prices = await priceHistory(c.req.param('id'))
     return prices ? c.json(prices, 200) : c.json({ error: 'No such card.' }, 404)
+  })
+  /** What the user paid for a card, and gained or lost with it. */
+  .get('/cards/:id/purchases', async (c) => {
+    const found = await cardPurchases(c.get('user').id, c.req.param('id'))
+    return found ? c.json(found, 200) : c.json({ error: 'No such card.' }, 404)
+  })
+  .post(
+    '/cards/:id/purchases',
+    validate(
+      'json',
+      z.object({
+        copies: z.number().int().min(1, 'Enter at least 1 copy.').max(100_000, 'That is too many copies.'),
+        /** Of one copy. */
+        price: z.number().min(0, 'The price cannot be negative.').max(1_000_000, 'That price is too high.'),
+      }),
+    ),
+    async (c) => {
+      const [userId, cardId] = [c.get('user').id, c.req.param('id')]
+      if (!(await catalog.getCards([cardId])).has(cardId)) return c.json({ error: 'No such card.' }, 404)
+      await addPurchase(userId, cardId, c.req.valid('json'))
+      return c.json({ ok: true }, 200)
+    },
+  )
+  .delete('/purchases/:id', validate('param', z.object({ id: z.coerce.number().int().positive().max(2 ** 31 - 1) })), async (c) => {
+    await removePurchase(c.get('user').id, c.req.valid('param').id)
+    return c.json({ ok: true }, 200)
   })
 
   /** From how many percent on the user is told about a price change, and about which they were lately. */

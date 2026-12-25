@@ -56,7 +56,11 @@ Both apps have the same screens, and open each other's card lists.
 - **Value.** The Value tab shows what a collection is worth, how that changed, and its biggest risers and droppers
   (`apps/api/src/portfolio.ts`). Cardmarket publishes no older prices, so the API keeps the copies and prices of every
   collection once a day in `portfolio_days`, after the daily price refresh, and again whenever someone looks. History
-  starts on the day this was released. It needs an account, on Android too.
+  starts on the day this was released. It needs an account, on Android too. Someone can also enter what they paid for a
+  card (`apps/api/src/purchases.ts`), and sees their profit or loss there and in the card's details.
+- **Pictures.** Those of Yu-Gi-Oh! cards come from `/v1/pictures`, because YGOPRODeck asks everybody to host their own.
+  The API downloads one when it is first needed and keeps it in Postgres (`apps/api/src/pictures.ts`); Vercel's CDN
+  keeps it too. Pictures of Magic cards come from Scryfall.
 - **Meta.** The Yu-Gi-Oh! catalog ranks the decks that do best in TCG tournaments, with their decklists from YGOPRODeck
   (`apps/api/src/meta.ts`). A list can be made from a deck: from all of it, or only from the cards the user lacks. The
   second kind says how many copies the deck needs and shows the ones still missing, so it follows the collection. The
