@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { expansionNames, magicSingles, originalSetName, productsInSet, raritiesOf } from '../src/cardmarket.js'
+import { expansionNames, magicSingles, marketKey, originalSetName, productsInSet, raritiesOf } from '../src/cardmarket.js'
 
 const sealed = [
   ['Battle Pack 2: War of the Giants Booster Box (36 Booster)', 1],
@@ -42,6 +42,11 @@ test('versions get the rarities in the order Cardmarket numbers them', () => {
   expect(raritiesOf(['Common', 'Common'], unpriced(1))).toEqual(['Common'])
   expect(raritiesOf(['Common'], unpriced(2))).toEqual([null, null])
   expect(raritiesOf(['Common', 'New'], unpriced(2))).toEqual([null, null])
+})
+
+test('cards are found under the name Cardmarket gives them', () => {
+  expect(marketKey('Live☆Twin Lil-la')).toBe(marketKey('Livetwin Lil-la'))
+  expect(marketKey('Crimson Dragon Quetzalcoatl')).toBe(marketKey('Crimson Dragon Quetzacoatl'))
 })
 
 test('prices tell the rarest versions apart where the order does not', () => {
