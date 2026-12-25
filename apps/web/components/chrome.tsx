@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { GAMES, type GameSlug, isGameSlug } from '@/lib/games'
 import { saveSetting, type Settings } from '@/lib/settings'
+import { AccountPicture } from './account-picture'
 import { Menu } from './controls'
 import { GameLogo, Icon } from './icons'
 import { crossfade } from './motion'
@@ -92,11 +93,11 @@ export function SettingsLink({ slug }: { slug: GameSlug }) {
   return (
     <Link
       href={`/app/${slug}/settings`}
-      aria-label="Settings"
+      aria-label="Account and settings"
       aria-current={useTab() === 'settings' ? 'page' : undefined}
-      className="press flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-dim aria-[current]:border-accent aria-[current]:text-accent"
+      className="press rounded-full border border-border aria-[current]:border-accent aria-[current]:ring-1 aria-[current]:ring-accent"
     >
-      <Icon name="settings" className="size-[18px]" />
+      <AccountPicture className="size-[34px]" />
     </Link>
   )
 }

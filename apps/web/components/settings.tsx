@@ -4,6 +4,7 @@ import { SignOutButton, useClerk, useSession, useUser } from '@clerk/nextjs'
 import { useRouter } from 'next/navigation'
 import { type ReactNode, useEffect, useOptimistic, useTransition } from 'react'
 import { saveSetting } from '@/lib/settings'
+import { AccountPicture } from './account-picture'
 import { useTheme } from './chrome'
 import { Switch } from './controls'
 import { crossfade } from './motion'
@@ -18,8 +19,8 @@ export function Settings({ username, unique }: { username: string; unique: boole
   return (
     <div className="mx-auto grid max-w-2xl gap-5">
       <Section title="Account">
-        <p className="text-sm font-medium">{username}</p>
-        <p className="mt-0.5 text-sm text-muted">
+        <AccountDetails username={username} />
+        <p className="mt-3 text-sm text-muted">
           Changes are saved to your account right away. Sign in with it in the Android app to have the same collection there.
         </p>
         <div className="mt-1 -mb-2 flex gap-5">
@@ -54,6 +55,32 @@ export function Settings({ username, unique }: { username: string; unique: boole
         />
       </Section>
     </div>
+  )
+}
+
+function AccountDetails({ username }: { username: string }) {
+  const { user } = useUser()
+  const providers = user?.verifiedExternalAccounts.map(({ provider }) => provider[0]!.toUpperCase() + provider.slice(1))
+  const details = [
+    ['Email', user?.primaryEmailAddress?.emailAddress],
+    ['Signs in with', providers && [...new Set(providers)].join(', ')],
+    ['Member since', user?.createdAt?.toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' })],
+  ].filter(([, value]) => !user || value)
+  return (
+    <>
+      <div className="flex items-center gap-3">
+        <AccountPicture className="size-14" />
+        <p className="min-w-0 truncate text-lg font-semibold">{username}</p>
+      </div>
+      <dl className="mt-3 grid gap-1.5 text-sm">
+        {details.map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-4">
+            <dt className="shrink-0 text-muted">{label}</dt>
+            <dd className="min-w-0 text-right break-words">{value ?? '…'}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
   )
 }
 

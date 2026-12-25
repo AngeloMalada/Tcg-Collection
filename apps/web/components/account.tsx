@@ -6,6 +6,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   return (
     <ClerkProvider
       signInUrl="/app/login"
+      telemetry={false}
       signInFallbackRedirectUrl="/app"
       signUpFallbackRedirectUrl="/app"
       appearance={{

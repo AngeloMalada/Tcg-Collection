@@ -1,0 +1,111 @@
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { TextPage } from '@/components/site'
+
+export const metadata: Metadata = { title: 'Privacy policy', description: 'What TCG Collection stores about you, why, and what you can do about it.' }
+
+export default function PrivacyPage() {
+  return (
+    <TextPage title="Privacy policy" updated="25 December 2026">
+      <p>
+        TCG Collection stores what it needs to keep your collection, and nothing to advertise to you or follow you
+        around. There are no ads and no analytics, and your data is not sold. This page covers the website and the
+        Android app.
+      </p>
+      <p>
+        Angelo Malada runs TCG Collection and is responsible for your data. “We” on this page means the same.{' '}
+        <Link href="/contact">Contact</Link> says how to reach us.
+      </p>
+
+      <h2>What is stored</h2>
+      <ul>
+        <li>
+          <strong>Your account:</strong> your username, email address, profile picture, the Google, Discord or Microsoft
+          account you sign in with, and the devices you are signed in on. Our sign-in provider, Clerk, keeps these. Our
+          own database only has your username and your Clerk number.
+        </li>
+        <li>
+          <strong>Your collection:</strong> your cards, favourites, decks and lists, who you share lists with, and which
+          lists you follow.
+        </li>
+        <li>
+          <strong>Its value:</strong> what your cards were worth on each day, for the chart.
+        </li>
+        <li>
+          <strong>Technical records:</strong> like any website, our hosting providers log requests, including IP
+          addresses, for a limited time, to keep the service running and safe.
+        </li>
+      </ul>
+      <p>
+        We use all this to provide the service you signed up for, and the technical records because we have a legitimate
+        interest in keeping it secure.
+      </p>
+
+      <h2>What stays on your device</h2>
+      <ul>
+        <li>Camera pictures. Codes on cards are read on your device, and the pictures are neither stored nor sent.</li>
+        <li>
+          Your collection in the Android app, as long as you do not sign in. If Android’s own backup is on, Google may
+          keep a copy of it in your Google account.
+        </li>
+      </ul>
+
+      <h2>What other people can see</h2>
+      <ul>
+        <li>Other users can find your username, to share lists with you.</li>
+        <li>A public list, with your username, can be seen by everyone who has its link.</li>
+        <li>A private list can be seen only by you and the people you choose.</li>
+      </ul>
+
+      <h2>Cookies</h2>
+      <p>
+        We only use cookies that the website needs: Clerk’s, which keep you signed in, and three that remember your
+        settings for a year (the game, the theme, and whether to show unique cards only). None are for advertising or
+        tracking.
+      </p>
+
+      <h2>Who else is involved</h2>
+      <ul>
+        <li>
+          <strong>Clerk</strong> (United States) handles signing in, together with Google, Discord or Microsoft, whichever
+          you choose.
+        </li>
+        <li>
+          <strong>Vercel</strong> runs the website and server, and <strong>Neon</strong> the database. Both do so in
+          Frankfurt, Germany; the companies are in the United States.
+        </li>
+        <li>
+          <strong>YGOPRODeck</strong> and <strong>Scryfall</strong> provide the card pictures. Your device loads them from
+          there, so they see your IP address.
+        </li>
+        <li>
+          <strong>GitHub</strong> provides the Android app and its updates. The app asks GitHub for a new version when it
+          starts.
+        </li>
+      </ul>
+      <p>
+        Links to other websites, such as Cardmarket, lead to services with their own privacy policies.
+      </p>
+
+      <h2>How long it is kept</h2>
+      <p>
+        Your data is kept for as long as you have an account. When you ask for your account to be deleted, your
+        collection and everything else about you is deleted with it.
+      </p>
+
+      <h2>Your rights</h2>
+      <p>
+        You can change your username, email address, picture and connected accounts in the app, under Settings. You can
+        also ask us for a copy of your data, to correct or delete it, or to stop or limit using it.{' '}
+        <Link href="/contact">Contact</Link> says how. If you think we handle your data wrongly, you can complain to the
+        data protection authority where you live.
+      </p>
+
+      <h2>Children</h2>
+      <p>TCG Collection accounts are not meant for people under 16 without a parent’s permission.</p>
+
+      <h2>Changes</h2>
+      <p>When this policy changes, the new version appears here with a new date.</p>
+    </TextPage>
+  )
+}

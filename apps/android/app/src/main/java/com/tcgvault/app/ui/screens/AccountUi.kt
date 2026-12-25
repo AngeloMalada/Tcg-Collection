@@ -1,17 +1,24 @@
 package com.tcgvault.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,10 +28,16 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import com.clerk.api.Clerk
 import com.clerk.api.ui.ClerkColors
 import com.clerk.api.ui.ClerkTheme
@@ -69,7 +82,11 @@ fun AccountSettings(
         }
     }
     Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+        if (account is AccountState.SignedIn) {
+            AccountDetails(account.username)
+        } else {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+        }
         Text(description, style = MaterialTheme.typography.bodyMedium, color = TextMuted)
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             val flush = PaddingValues(vertical = 8.dp) // lines the button text up with the text above
@@ -86,6 +103,60 @@ fun AccountSettings(
                     TextButton(onSignOut, contentPadding = flush) { Text("Sign out") }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AccountDetails(username: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        AccountPicture(size = 56.dp)
+        Text(username, style = MaterialTheme.typography.titleLarge, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    val user by Clerk.userFlow.collectAsState()
+    Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        AccountDetail("Email", user?.primaryEmailAddress?.emailAddress)
+        AccountDetail(
+            "Signs in with",
+            user?.verifiedExternalAccounts
+                ?.map { it.provider.removePrefix("oauth_").replaceFirstChar(Char::uppercase) }
+                ?.distinct()?.joinToString()
+        )
+        AccountDetail("Member since", user?.createdAt?.let { DateFormat.getDateInstance(DateFormat.LONG).format(Date(it)) })
+    }
+}
+
+@Composable
+private fun AccountDetail(label: String, value: String?) {
+    if (value.isNullOrEmpty()) return // not known without a connection
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = TextMuted)
+        Text(
+            value,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextPrimary,
+            textAlign = TextAlign.End
+        )
+    }
+}
+
+/** The picture of whoever is signed in, over an icon for when there is none. */
+@Composable
+fun AccountPicture(size: Dp, contentDescription: String? = null, ring: Color = SubtleBorder) {
+    val user by Clerk.userFlow.collectAsState()
+    Box(
+        modifier = Modifier.size(size).clip(CircleShape).background(VaultSurfaceElevated).border(1.5.dp, ring, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(Icons.Default.Person, contentDescription, Modifier.size(size * 0.6f), tint = TextSecondary)
+        user?.imageUrl?.let { url ->
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                modifier = Modifier.matchParentSize().padding(1.5.dp).clip(CircleShape),
+                contentScale = ContentScale.Crop
+            )
         }
     }
 }

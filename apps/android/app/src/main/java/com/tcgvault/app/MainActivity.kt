@@ -45,7 +45,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -90,6 +90,7 @@ import com.tcgvault.app.ui.components.LocalOpenOnCardmarket
 import com.tcgvault.app.ui.components.TopLeftGameSelector
 import com.tcgvault.app.data.remote.Portfolio
 import com.tcgvault.app.data.sync.AccountState
+import com.tcgvault.app.ui.screens.AccountPicture
 import com.tcgvault.app.ui.screens.AccountSettings
 import com.tcgvault.app.ui.screens.ProfileScreen
 import com.tcgvault.app.ui.screens.ArchetypeScreen
@@ -215,7 +216,7 @@ private enum class TopLevelTab(val route: String, val label: String, val icon: I
     LISTS("lists", "Lists", Icons.Default.SwapHoriz),
     VALUE("value", "Collection value", Icons.AutoMirrored.Filled.ShowChart),
     /** Opened from the top, so that scanning is in the middle of the bar. */
-    SETTINGS("settings", "Settings", Icons.Default.Settings);
+    SETTINGS("settings", "Settings", Icons.Default.Person);
 
     companion object {
         /** The tab with this screen on it. */
@@ -407,10 +408,10 @@ private fun TcgVaultRoot(
                                 IconButton(onClick = {
                                     navController.openTab(TopLevelTab.SETTINGS.route, TopLevelTab.SETS.route, atTab = isTopLevel)
                                 }) {
-                                    Icon(
-                                        imageVector = TopLevelTab.SETTINGS.icon,
-                                        contentDescription = TopLevelTab.SETTINGS.label,
-                                        tint = if (currentRoute == TopLevelTab.SETTINGS.route) gameAccentColor(selectedGame) else TextSecondary
+                                    AccountPicture(
+                                        size = 32.dp,
+                                        contentDescription = "Account and settings",
+                                        ring = if (currentRoute == TopLevelTab.SETTINGS.route) gameAccentColor(selectedGame) else SubtleBorder
                                     )
                                 }
                             }
