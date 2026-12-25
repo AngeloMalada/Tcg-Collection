@@ -27,7 +27,7 @@ test('reads short links, plain and compressed', async () => {
 })
 
 test('reads links that carry the list as text', async () => {
-  const text = `TCG Vault · Trade list · Yu-Gi-Oh!
+  const text = `Sidedecked · Trade list · Yu-Gi-Oh!
 3 Ash Blossom & Joyous Spring
 - 2x Called by the Grave
 1 Sol Ring (C21) 263 *F*

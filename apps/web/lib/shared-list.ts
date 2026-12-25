@@ -26,7 +26,6 @@ const line = (quantity: number, name: string, setCode: string | null, collectorN
 
 // --- Text ---
 
-const HEADER_PREFIX = 'TCG Vault'
 function detectListType(text: string): SharedList['listType'] {
   const wants = /\bwants?\b|\bwishlist\b|\bwish list\b|\blooking for\b/i.test(text)
   const trades = /\btrades?\b|\bfor trade\b|\btradelist\b|\bhaves?\b/i.test(text)
@@ -37,8 +36,7 @@ const detectGame = (text: string): Game | null =>
   /yu-gi-oh|yugioh|\bygo\b/i.test(text) ? 'YUGIOH' : /magic|\bmtg\b/i.test(text) ? 'MTG' : null
 
 const isHeader = (text: string) =>
-  text.toLowerCase().startsWith(HEADER_PREFIX.toLowerCase()) ||
-  (!/^\d/.test(text) && detectListType(text) !== null && /list|·|:$/i.test(text))
+  !/^\d/.test(text) && detectListType(text) !== null && /list|·|:$/i.test(text)
 
 /** Reads a list written as text by either app or by hand. */
 function parseText(text: string): SharedList {
