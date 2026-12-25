@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.tcgvault.app.data.model.SetCategoryClassifier
 import com.tcgvault.app.ui.theme.MonoFont
 import com.tcgvault.app.ui.theme.SubtleBorder
 import com.tcgvault.app.ui.theme.TextMuted
@@ -64,7 +65,9 @@ class TourStep(
     /** What to point at, see [tourTarget]. */
     val target: String? = null,
     /** The tab it is on. Those without one can be seen on every tab. */
-    val tab: String? = null
+    val tab: String? = null,
+    /** The category of the catalog it shows. */
+    val category: String? = null
 )
 
 val TOUR = listOf(
@@ -85,8 +88,8 @@ val TOUR = listOf(
     ),
     TourStep(
         "Whole decks",
-        "Precons adds a ready-made deck to your collection in one go. Meta shows the Yu-Gi-Oh! decks that do best in tournaments, and turns one into a list of the cards you’re missing.",
-        "categories", "sets"
+        "Under Precons you find every structure deck and other ready-made deck, to add to your collection in one go. Meta shows the Yu-Gi-Oh! decks that do best in tournaments, and turns one into a list of the cards you’re missing.",
+        "categories", "sets", SetCategoryClassifier.PRECONS_CATEGORY
     ),
     TourStep(
         "Add cards with your camera",
