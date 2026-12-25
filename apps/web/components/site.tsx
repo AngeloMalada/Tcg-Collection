@@ -2,8 +2,11 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 const REPOSITORY = 'https://github.com/AngeloMalada/Tcg-Collection'
-/** Where people write to us. Everyone can read what is there. */
+/** Where people can also report problems. Everyone can read what is there. */
 export const ISSUES = `${REPOSITORY}/issues`
+const EMAIL = 'admin@kurra.agency'
+
+export const EmailLink = () => <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
 
 export function SiteHeader() {
   return (
