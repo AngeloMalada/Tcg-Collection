@@ -50,7 +50,7 @@ export function Settings(props: { slug: GameSlug; username: string; unique: bool
       <Section title="Cards">
         <Switch
           label="Unique cards only"
-          description="Condense every version of a card in a set (alternate art, showcase, borderless, foil-only printings…) into one entry showing the base printing. Owned counts from all versions are added together, and set progress counts each card once."
+          description="Condense every version of a card in a set (rarities, alternate art, showcase, borderless, foil-only printings…) into one entry showing the base printing. Owned counts from all versions are added together, and set progress counts each card once."
           checked={shownUnique}
           onChange={(on) =>
             startTransition(() => {

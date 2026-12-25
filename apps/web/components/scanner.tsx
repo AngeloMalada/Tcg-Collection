@@ -88,7 +88,7 @@ export function Scanner({
         const { id, name } = found!.card
         if (!onAdd) {
           setStatus('opening')
-          window.location.assign(cardmarketPath(id))
+          window.location.assign(cardmarketPath(id, false))
           return false
         }
         const isAdded = await onAdd(found!)

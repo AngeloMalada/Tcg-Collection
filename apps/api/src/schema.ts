@@ -236,6 +236,8 @@ export const sets = pgTable(
     loadedCount: integer('loaded_count'),
     setType: text('set_type').notNull(),
     iconUrl: text('icon_url'),
+    /** Everything sold or given away under this code: the set itself, promos, special editions. Only Yu-Gi-Oh!. */
+    products: text().array().notNull().default([]),
   },
   (t) => [index().on(t.game)],
 )
@@ -253,6 +255,8 @@ export const cards = pgTable(
     manaOrStats: text('mana_or_stats').notNull(),
     description: text().notNull(),
     imageUrl: text('image_url'),
+    /** Which of the products of its set it is from, if not the set itself. */
+    product: text(),
   },
   (t) => [index().on(t.setId), index('cards_name_idx').on(t.game, sql`lower(${t.name})`)],
 )

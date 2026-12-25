@@ -416,7 +416,7 @@ private fun OwnRow(
         name = item.cardName,
         imageUrl = item.imageUrl,
         game = item.game,
-        printing = if (card == null) "Any version" else "${item.setCode.orEmpty()} · #${card.collectorNumber}",
+        printing = if (card == null) "Any version" else "${item.setCode.orEmpty()} · #${card.collectorNumber} · ${card.rarity}",
         foil = item.foil,
         price = price,
         status = status,
@@ -467,7 +467,7 @@ private fun TheirRow(card: TheirCard, type: CardListType, game: TcgGame, onClick
         imageUrl = entry.imageUrl,
         game = game,
         printing = when {
-            entry.card != null -> "${entry.card.setCode.orEmpty()} · #${entry.card.collectorNumber}"
+            entry.card != null -> "${entry.card.setCode.orEmpty()} · #${entry.card.collectorNumber} · ${entry.card.rarity}"
             entry.cardId != null -> "Details are being downloaded"
             else -> "Any version"
         },

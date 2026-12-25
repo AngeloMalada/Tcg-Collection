@@ -272,7 +272,7 @@ function Printing({ entry, game }: { entry: ListEntry; game: List['game'] }) {
   return (
     <p className="mono flex items-center gap-1.5">
       <span className="truncate">
-        {card ? `${card.setCode} · #${card.collectorNumber}` : cardId ? 'Details are being downloaded' : 'Any version'}
+        {card ? [card.setCode, `#${card.collectorNumber}`, card.rarity].filter(Boolean).join(' · ') : cardId ? 'Details are being downloaded' : 'Any version'}
       </span>
       {foil && <FoilBadge game={game} />}
     </p>

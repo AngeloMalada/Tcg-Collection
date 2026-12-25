@@ -127,8 +127,9 @@ export const catalogRoutes = new Hono()
     c.header('Cache-Control', cacheFor(24))
     return c.json(deck, 200)
   })
-  .get('/cardmarket', validate('query', z.object({ cardId: z.string().min(1).max(200) })), async (c) => {
-    const found = await catalog.findOnCardmarket(c.req.valid('query').cardId)
+  .get('/cardmarket', validate('query', z.object({ cardId: z.string().min(1).max(200), exact: z.literal('1').optional() })), async (c) => {
+    const { cardId, exact } = c.req.valid('query')
+    const found = await catalog.findOnCardmarket(cardId, exact === '1')
     if (!found) return c.json({ error: 'No such card.' }, 404)
     c.header('Cache-Control', cacheFor(6))
     return c.json(found, 200)

@@ -109,7 +109,10 @@ data class ApiTextLine(val text: String, val x: Float, val y: Float, val height:
 private data class ScanRequest(val game: TcgGame, val lines: List<ApiTextLine>)
 
 @Serializable
-private data class Scanned(val printing: ApiPrinting? = null)
+private data class Scanned(val printing: ApiPrinting? = null, val rarities: List<ApiPrinting> = emptyList())
+
+/** A scanned card, with the [rarities] it can be when its code does not tell. */
+data class ScannedCard(val printing: ApiPrinting, val rarities: List<ApiPrinting>)
 
 @Serializable
 private data class EnglishRequest(val lines: List<ApiTextLine>)
@@ -342,8 +345,9 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
         }.printings
 
     /** The card whose printed code is in this text, or null. */
-    suspend fun findCardByCode(game: TcgGame, lines: List<ApiTextLine>): ApiPrinting? =
-        post<Scanned>("catalog/scan", json.encodeToString(ScanRequest(game, lines))).printing
+    suspend fun findCardByCode(game: TcgGame, lines: List<ApiTextLine>): ScannedCard? =
+        post<Scanned>("catalog/scan", json.encodeToString(ScanRequest(game, lines)))
+            .let { found -> found.printing?.let { ScannedCard(it, found.rarities) } }
 
     /** The English version of the Yu-Gi-Oh! card, in any language, with this text, or null. */
     suspend fun findEnglishCard(lines: List<ApiTextLine>): EnglishCard? =
@@ -357,9 +361,11 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
     suspend fun fetchPrices(game: TcgGame, cards: List<PriceRequest>): List<CardPrice?> =
         post<PricesResponse>("catalog/prices", json.encodeToString(PricesRequest(game, cards))).prices
 
-    /** Where Cardmarket sells this card. */
-    suspend fun findOnCardmarket(cardId: String): MarketCard =
-        get("catalog", "cardmarket") { addQueryParameter("cardId", cardId) }
+    /** Where Cardmarket sells this card: only the [exact] rarity, or any that it has in its set. */
+    suspend fun findOnCardmarket(cardId: String, exact: Boolean): MarketCard = get("catalog", "cardmarket") {
+        addQueryParameter("cardId", cardId)
+        if (exact) addQueryParameter("exact", "1") else this
+    }
 
     /** The decks that do best in tournaments: of a [format] of Magic, or without one of Yu-Gi-Oh!. */
     suspend fun fetchMetaRanking(format: String? = null): MetaRanking =

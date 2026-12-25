@@ -1,9 +1,9 @@
 import { waitUntil } from '@vercel/functions'
-import { count, inArray, isNull, min, sql } from 'drizzle-orm'
-import { type Averages, isForeign, magicSingles, type MarketProduct, marketKey, originalSetName, productsInSet } from './cardmarket.js'
+import { and, count, inArray, isNull, min, sql } from 'drizzle-orm'
+import { type Averages, isForeign, magicSingles, type MarketProduct, marketKey, originalSetName, productsInSet, raritiesInOrder } from './cardmarket.js'
 import { refreshMarket } from './catalog.js'
 import { db } from './db.js'
-import { type Game, magicProductIds, magicProducts, marketExpansions, marketProducts, sets } from './schema.js'
+import { cards, type Game, magicProductIds, magicProducts, marketExpansions, marketProducts, sets } from './schema.js'
 import * as upstream from './upstream.js'
 
 /*
@@ -64,10 +64,12 @@ export const pricesSettled = () => Promise.all(running.values())
 
 // --- Yu-Gi-Oh! ---
 
-/** Its cards are sold in several rarities under one id, so a printing can have several prices too. */
+/** A printing can have several prices too, when it is not clear which product is of which rarity. */
 async function yugiohPrices(wanted: Wanted[]) {
   const setIdOf = (cardId: string) => cardId.slice(0, cardId.lastIndexOf(':'))
-  const [found, named, setRows] = await Promise.all([
+  const setIds = [...new Set(wanted.flatMap((w) => (w.cardId ? [setIdOf(w.cardId)] : [])))]
+  const names = [...new Set(wanted.flatMap((w) => (w.cardId ? [w.name] : [])))]
+  const [found, named, setRows, printings] = await Promise.all([
     db
       .select()
       .from(marketProducts)
@@ -76,19 +78,31 @@ async function yugiohPrices(wanted: Wanted[]) {
     db
       .select({ id: sets.id, name: sets.name })
       .from(sets)
-      .where(inArray(sets.id, [...new Set(wanted.flatMap((w) => (w.cardId ? [setIdOf(w.cardId)] : [])))])),
+      .where(inArray(sets.id, setIds)),
+    db
+      .select({ id: cards.id, setId: cards.setId, name: cards.name, rarity: cards.rarity, product: cards.product })
+      .from(cards)
+      .where(and(inArray(cards.setId, setIds), sql`${cards.name} = any(${sql.param(names)}::text[])`)),
   ])
   if (named.length === 0) inBackground('Yu-Gi-Oh! prices', refreshMarket)
   const productsOf = new Map(found.map((r) => [r.nameKey, r.products]))
   const expansions = new Map(named.map((r) => [r.id, r.names]))
   const setNames = new Map(setRows.map((s) => [s.id, s.name]))
+  const printingOf = new Map(printings.map((c) => [c.id, c]))
+  const alike = Map.groupBy(printings, (c) => `${c.setId}|${c.name}`)
   return wanted.map(({ cardId, name }) => {
     const products = productsOf.get(marketKey(name)) ?? []
     if (!cardId) return cheapest(products.filter((p) => !isForeign(expansions.get(p.expansion))))
-    const setName = setNames.get(setIdOf(cardId))
+    const card = printingOf.get(cardId)
+    const setName = card?.product ?? setNames.get(setIdOf(cardId))
     if (!setName) return null
     const exact = productsInSet(products, expansions, setName)
-    return cheapest(exact.length > 0 ? exact : productsInSet(products, expansions, originalSetName(setName)))
+    const inSet = exact.length > 0 ? exact : productsInSet(products, expansions, originalSetName(setName))
+    // Cardmarket sells many promos as another version of the card in the set itself.
+    const isOwn = (c: { product: string | null }) => exact.length === 0 || c.product === card?.product
+    const rarities = raritiesInOrder((card ? alike.get(`${card.setId}|${card.name}`)! : []).filter(isOwn).map((c) => c.rarity), inSet.length)
+    const ofRarity = inSet.filter((_, i) => rarities[i] && rarities[i] === card?.rarity)
+    return cheapest(ofRarity.length > 0 ? ofRarity : inSet)
   })
 }
 

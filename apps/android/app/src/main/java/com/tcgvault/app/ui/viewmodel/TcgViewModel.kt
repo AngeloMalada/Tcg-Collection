@@ -588,6 +588,7 @@ class TcgViewModel(
                 .thenBy { naturalNum(it.card.collectorNumber) }
                 .thenBy { it.card.collectorNumber }
                 .thenBy { it.card.name }
+                .thenBy { it.card.id }
 
             CardSortOrder.NAME_ASC -> compareByDescending<CardWithCollection> { it.card.isFavorite }
                 .thenBy { it.card.name.lowercase() }

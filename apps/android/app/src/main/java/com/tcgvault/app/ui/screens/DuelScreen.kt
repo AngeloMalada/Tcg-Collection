@@ -474,7 +474,7 @@ private fun Counter(label: String, count: Int, icon: @Composable () -> Unit, onS
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Sheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) = ModalBottomSheet(
+internal fun Sheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) = ModalBottomSheet(
     onDismissRequest = onClose,
     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     containerColor = VaultSurface

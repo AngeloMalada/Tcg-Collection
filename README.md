@@ -39,13 +39,17 @@ Both apps have the same screens, and open each other's card lists.
   in `apps/web/lib/duel.ts` and, the same, in Android's `data/model/Duel.kt`. For Yu-Gi-Oh! it also scans cards in other
   languages and shows them in English (`POST /v1/catalog/scan/english`): by the 8-digit number that is the same in every
   language, or by the set code, except on Asian cards, whose sets are numbered differently.
+- **Versions.** Every rarity of a Yu-Gi-Oh! card in a set is an entry of its own, with its own count and price. Its id ends
+  in the rarity (`ygo:BPRO:73819701-starlight-rare`), except for the one that has the plain id. A set also has the cards
+  of everything else sold or given away under its code: Sneak Peek and Premiere! promos, Special Editions, reprints.
 - **Cardmarket.** `GET /v1/catalog/cardmarket` gives the product pages of a card. Magic's come from Scryfall.
   Yu-Gi-Oh!'s are matched to Cardmarket's public product list, which is stored daily and names neither rarities nor
   expansions; `apps/api/src/cardmarket.ts` works those out. If a set has several versions, the apps ask which one.
 - **Prices.** Collections and lists show Cardmarket's trend prices, which it publishes daily (`apps/api/src/prices.ts`).
   An entry for any version costs what the cheapest does, leaving out Magic cards that may not be played and Yu-Gi-Oh!
-  cards without an English print. "from" also marks a Yu-Gi-Oh! printing sold in several rarities, as its id does not say
-  which one it is. A list adds up the price of all its copies. The Android app asks `POST /v1/catalog/prices` and shows no prices without a connection.
+  cards without an English print. "from" also marks a Yu-Gi-Oh! printing
+  whose rarity cannot be told apart at Cardmarket. A list adds up the price of all its
+  copies. The Android app asks `POST /v1/catalog/prices` and shows no prices without a connection.
 - **Value.** The Value tab shows what a collection is worth, how that changed, and its biggest risers and droppers
   (`apps/api/src/portfolio.ts`). Cardmarket publishes no older prices, so the API keeps the copies and prices of every
   collection once a day in `portfolio_days`, after the daily price refresh, and again whenever someone looks. History

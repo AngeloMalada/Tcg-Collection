@@ -449,7 +449,7 @@ private fun Side(
                 Column(Modifier.weight(1f)) {
                     Title(card.cardName)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Mono(card.card?.let { "${it.setCode.orEmpty()} ${it.collectorNumber}".trim() } ?: "Any version", TextMuted)
+                        Mono(card.card?.let { "${it.setCode.orEmpty()} ${it.collectorNumber} · ${it.rarity}".trim() } ?: "Any version", TextMuted)
                         if (card.foil) FoilBadge(game)
                     }
                     val price = card.price?.let { (if (it.from) "from " else "") + euros(it.amount) } ?: "No price"

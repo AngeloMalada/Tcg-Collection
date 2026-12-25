@@ -93,9 +93,11 @@ import androidx.lifecycle.Observer
 import coil.compose.AsyncImage
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.local.model.CardWithCollection
+import com.tcgvault.app.data.remote.ApiPrinting
 import com.tcgvault.app.ui.components.AnimatedCounterText
 import com.tcgvault.app.ui.components.QuantityStepButton
 import com.tcgvault.app.ui.components.gameAccentColor
+import com.tcgvault.app.ui.components.rarityColor
 import com.tcgvault.app.ui.theme.SubtleBorder
 import com.tcgvault.app.ui.theme.TextMuted
 import com.tcgvault.app.ui.theme.TextPrimary
@@ -151,12 +153,15 @@ fun ScanToAddScreen(
     wantsPicture: () -> Boolean,
     onPicture: (Bitmap) -> Unit,
     onPhoto: (Uri) -> Unit,
+    /** The chosen one of [ScanState.rarities], or null. */
+    onRarity: (ApiPrinting?) -> Unit,
     onAdjust: (cardId: String, delta: Int) -> Unit,
     onOpenCard: (cardId: String) -> Unit,
     bottomContentPadding: Dp = 24.dp
 ) {
     val haptics = LocalHapticFeedback.current
-    LaunchedEffect(state.added) { if (state.added.isNotEmpty()) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    LaunchedEffect(state.added, state.rarities) { if (state.added.isNotEmpty() || state.rarities.isNotEmpty()) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    if (state.rarities.isNotEmpty()) RaritySheet(state.rarities, onRarity)
     Column(Modifier.fillMaxSize()) {
         Header("Scan to add", "Into your collection", TextMuted, onBack)
         // Not a lazy list: the camera would stop when scrolled out of sight.
@@ -211,6 +216,33 @@ fun EnglishCardScanner(
             shape = RoundedCornerShape(8.dp),
             colors = ButtonDefaults.buttonColors(containerColor = VaultAccentWhite, contentColor = VaultBackground)
         ) { Text("Scan another card") }
+    }
+}
+
+@Composable
+private fun RaritySheet(rarities: List<ApiPrinting>, onChoose: (ApiPrinting?) -> Unit) =
+    Sheet("Which rarity is it?", onClose = { onChoose(null) }) { RarityChoice(rarities, onChoose) }
+
+@Composable
+internal fun RarityChoice(rarities: List<ApiPrinting>, onChoose: (ApiPrinting) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(
+        "${rarities.first().card.name} has ${rarities.size} rarities with this code.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = TextSecondary
+    )
+    for (printing in rarities) {
+        Panel(onClick = { onChoose(printing) }) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                val rarity = printing.card.rarity
+                Box(Modifier.size(10.dp).background(rarityColor(TcgGame.YUGIOH, rarity), CircleShape))
+                Text(rarity, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                Icon(Icons.Default.Add, contentDescription = null, tint = TextSecondary)
+            }
+        }
     }
 }
 

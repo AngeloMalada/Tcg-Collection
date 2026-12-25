@@ -209,7 +209,7 @@ class MainActivity : ComponentActivity() {
                 val cardmarket: CardmarketViewModel = viewModel(factory = CardmarketViewModel.Factory(app))
                 val prices: PricesViewModel = viewModel(factory = PricesViewModel.Factory(app))
                 CompositionLocalProvider(
-                    LocalOpenOnCardmarket provides cardmarket::find,
+                    LocalOpenOnCardmarket provides { cardmarket.find(it) },
                     LocalCardPrices provides { card -> CardPrices(card, app.syncManager, prices) }
                 ) {
                     TcgVaultRoot(
@@ -409,7 +409,7 @@ private fun TcgVaultRoot(
 
     LaunchedEffect(cardToOpen) {
         cardToOpen?.let { id ->
-            cardmarketViewModel.find(id)
+            cardmarketViewModel.find(id, exact = false)
             scanViewModel.cardOpened()
         }
     }
@@ -640,6 +640,7 @@ private fun TcgVaultRoot(
                         wantsPicture = { scanner.wantsPicture },
                         onPicture = { scanner.look(selectedGame, it) },
                         onPhoto = { scanner.read(selectedGame, it) },
+                        onRarity = scanner::choose,
                         onAdjust = scanner::adjust,
                         onOpenCard = listsViewModel::showDetails,
                         bottomContentPadding = floatingBarClearance

@@ -163,6 +163,32 @@ class ScanViewModelTest {
     }
 
     @Test
+    fun aCodeOfSeveralRaritiesAsksWhichOneToAdd() {
+        fun printing(id: String, rarity: String) =
+            """{"card":{"id":"$id","setId":"ygo:NEW","game":"YUGIOH","name":"Fallen","collectorNumber":"NEW-EN001",
+                "rarity":"$rarity","cardType":"","manaOrStats":"","description":"","imageUrl":null},
+                "setName":"Brand New","setCode":"NEW","releaseDate":""}"""
+        fun scan() = repeat(2) {
+            val both = listOf(printing("ygo:NEW:1", "Starlight Rare"), printing("ygo:NEW:1-secret-rare", "Secret Rare"))
+            server.enqueue(MockResponse().setBody("""{"printing":${both[0]},"rarities":$both}"""))
+            look()
+        }
+        viewModel = scanner(ScanPurpose.ADD)
+        viewModel.start()
+        scan()
+        val rarities = viewModel.state.value.rarities
+        assertEquals(listOf("Starlight Rare", "Secret Rare"), rarities.map { it.card.rarity })
+        assertFalse(viewModel.wantsPicture) // until there is an answer
+        viewModel.choose(rarities[1])
+        assertEquals(listOf("ygo:NEW:1-secret-rare" to 1), viewModel.addedCards.await { it.isNotEmpty() }.map { it.card.id to it.ownedQuantity })
+        viewModel.state.await { it.isLooking }
+        scan() // still in view
+        assertTrue(viewModel.state.value.rarities.isEmpty())
+        viewModel.choose(null)
+        assertEquals(listOf("ygo:NEW:1-secret-rare"), viewModel.state.value.added)
+    }
+
+    @Test
     fun aForeignCardIsShownInEnglishOnceItWasReadTwice() {
         text = "89631139"
         viewModel = scanner(ScanPurpose.ENGLISH)
@@ -205,6 +231,6 @@ class ScanViewModelTest {
         val choose = find(found(rare, unknown)) as MarketState.Choose
         assertEquals(listOf("Rare", null), choose.card.versions.map { it.rarity })
         assertEquals(MarketState.Failed, find(MockResponse().setResponseCode(500)))
-        assertTrue(server.takeRequest().path!!.endsWith("/v1/catalog/cardmarket?cardId=ygo%3ASET%3A1"))
+        assertTrue(server.takeRequest().path!!.endsWith("/v1/catalog/cardmarket?cardId=ygo%3ASET%3A1&exact=1"))
     }
 }

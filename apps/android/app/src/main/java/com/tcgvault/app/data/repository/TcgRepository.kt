@@ -29,6 +29,7 @@ import com.tcgvault.app.data.remote.ApiPrinting
 import com.tcgvault.app.data.remote.ApiTextLine
 import com.tcgvault.app.data.remote.EnglishCard
 import com.tcgvault.app.data.remote.MarketCard
+import com.tcgvault.app.data.remote.ScannedCard
 import com.tcgvault.app.data.remote.FoundCard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -259,7 +260,7 @@ class TcgRepository(
     }
 
     /** The card whose printed code is in this text, or null. Needs a connection. */
-    suspend fun findCardByCode(game: TcgGame, lines: List<ApiTextLine>): ApiPrinting? {
+    suspend fun findCardByCode(game: TcgGame, lines: List<ApiTextLine>): ScannedCard? {
         return api.findCardByCode(game, readable(lines) ?: return null)
     }
 
@@ -274,7 +275,7 @@ class TcgRepository(
     }
 
     /** Where Cardmarket sells this card. Needs a connection. */
-    suspend fun findOnCardmarket(cardId: String): MarketCard = api.findOnCardmarket(cardId)
+    suspend fun findOnCardmarket(cardId: String, exact: Boolean): MarketCard = api.findOnCardmarket(cardId, exact)
 
     private fun ApiPrinting.toOption() =
         CardPrintingOption(card.toEntity(), setName, setCode, ownedQuantity = 0, releaseDate)
@@ -314,10 +315,10 @@ class TcgRepository(
     }
 
     /** Downloads a set's cards into Room unless they are already there. */
-    suspend fun ensureSetCardsLoaded(setId: String): Result<Int> = runCatching {
+    suspend fun ensureSetCardsLoaded(setId: String, again: Boolean = false): Result<Int> = runCatching {
         val set = dao.getSetById(setId) ?: return@runCatching 0
         val existingCount = dao.getCardCountForSet(setId)
-        if (set.cardsLoaded && existingCount > 0) {
+        if (!again && set.cardsLoaded && existingCount > 0) {
             return@runCatching existingCount
         }
         val fetched = api.fetchSetCards(setId)
@@ -337,7 +338,7 @@ class TcgRepository(
         val missing = cardIds.toSet()
         dao.insertCardsIgnore(OfflineSeedCatalog.initialCards.filter { it.id in missing })
         missing.map { it.substringBeforeLast(':') }.distinct().chunked(4).forEach { setIds ->
-            setIds.map { async { ensureSetCardsLoaded(it) } }.awaitAll()
+            setIds.map { async { ensureSetCardsLoaded(it, again = true) } }.awaitAll()
         }
     }
 

@@ -11,6 +11,7 @@ import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.ApiPrinting
 import com.tcgvault.app.data.remote.ApiTextLine
 import com.tcgvault.app.data.remote.EnglishCard
+import com.tcgvault.app.data.remote.ScannedCard
 import com.tcgvault.app.data.repository.TcgRepository
 import com.tcgvault.app.data.scan.CardTextReader
 import com.tcgvault.app.data.scan.MlKitCardTextReader
@@ -37,7 +38,9 @@ data class ScanState(
     /** Ids of the cards added since the screen was opened, the latest first. */
     val added: List<String> = emptyList(),
     /** The last card, if it was to be shown in English. */
-    val english: EnglishCard? = null
+    val english: EnglishCard? = null,
+    /** What the last card can be, when its code does not tell the rarity. */
+    val rarities: List<ApiPrinting> = emptyList()
 )
 
 /** What to do with a card: open it on Cardmarket, put it in the collection, or show it in English. */
@@ -142,7 +145,7 @@ class ScanViewModel(
     private class Found(val id: String, val use: suspend () -> Unit)
 
     private suspend fun find(game: TcgGame, lines: List<ApiTextLine>): Found? {
-        if (purpose != ScanPurpose.ENGLISH) return repository.findCardByCode(game, lines)?.let { Found(it.card.id) { take(it) } }
+        if (purpose != ScanPurpose.ENGLISH) return repository.findCardByCode(game, lines)?.let { Found(it.printing.card.id) { take(it) } }
         return repository.findEnglishCard(lines)?.let { card ->
             Found(card.imageUrl) {
                 stop()
@@ -151,19 +154,37 @@ class ScanViewModel(
         }
     }
 
-    private suspend fun take(found: ApiPrinting) {
-        val id = found.card.id
-        if (purpose == ScanPurpose.PRICE) {
-            stop()
-            _cardToOpen.value = id
-            return
+    private suspend fun take(found: ScannedCard) {
+        when {
+            purpose == ScanPurpose.PRICE -> {
+                stop()
+                _cardToOpen.value = found.printing.card.id
+            }
+            found.rarities.isEmpty() -> add(found.printing, thenLook = _state.value.isLooking)
+            else -> {
+                lookAfterChoice = _state.value.isLooking
+                stop()
+                _state.update { it.copy(rarities = found.rarities) }
+            }
         }
+    }
+
+    private var lookAfterChoice = false
+
+    /** Adds the card in the rarity that was asked for, or not at all. */
+    fun choose(rarity: ApiPrinting?) {
+        _state.update { it.copy(rarities = emptyList()) }
+        if (rarity != null) viewModelScope.launch { add(rarity, lookAfterChoice) }
+    }
+
+    private suspend fun add(found: ApiPrinting, thenLook: Boolean) {
+        val id = found.card.id
         repository.importCards(listOf(found.card.toEntity() to 1), replace = false)
-        cardAdded = id
+        cardAdded = cardBefore ?: id // what the code stands for, whichever rarity it was
         val added = listOf(id) + (_state.value.added - id)
         _state.update { it.copy(added = added) }
         val message = "Added ${found.card.name}."
-        if (_state.value.isLooking) keepLooking("$message Show the next card, or use + below for more copies.") else stop(message)
+        if (thenLook) keepLooking("$message Show the next card, or use + below for more copies.") else stop(message)
     }
 
     /** Changes the copies of exactly this printing. */

@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import * as catalog from '../src/catalog.js'
 import { db } from '../src/db.js'
 import app, { type AppType } from '../src/index.js'
 import { refreshMagicPrices } from '../src/prices.js'
@@ -319,7 +320,7 @@ test('catalog: released paper sets only, cards downloaded once', async () => {
     {
       id: BLUE_EYES, setId: 'ygo:SDBE', game: 'YUGIOH', name: 'Blue-Eyes White Dragon',
       collectorNumber: 'SDBE-EN001', rarity: 'Ultra Rare', cardType: 'Normal Monster',
-      manaOrStats: 'ATK 3000 / DEF 2500 • LV 8', description: 'Legendary dragon.', imageUrl: 'https://img/be.jpg',
+      manaOrStats: 'ATK 3000 / DEF 2500 • LV 8', description: 'Legendary dragon.', imageUrl: 'https://img/be.jpg', product: null,
     },
   ])
 })
@@ -916,6 +917,62 @@ test('a scanned card is identified by its printed code alone', async () => {
   expect(await scan('MTG', 'Cat', 'Creature')).toEqual(nothing)
 })
 
+test('a card that a set has in several rarities', async () => {
+  const yugi = await signIn()
+  await ok(await client.v1.catalog.sets.$get({ query: {} }))
+  // The general address below would match first.
+  const before = { ...upstream }
+  for (const key of Object.keys(upstream)) delete upstream[key]
+  const pick = (rows: { id: string; collectorNumber: string; rarity: string }[]) => rows.map((c) => [c.id, c.collectorNumber, c.rarity])
+  const card = (id: number, name: string, ...rarities: string[]) => ({
+    id, name, type: 'Effect Monster',
+    card_sets: rarities.map((set_rarity) => ({ set_name: "Duelist's Pack", set_code: `DP-EN0${id}`, set_rarity })),
+  })
+  try {
+    const promo = { ...card(45, 'Promo', 'Ultra Rare'), card_sets: [{ set_name: "Duelist's Pack Premiere! promotional card", set_code: 'DP-ENPP1', set_rarity: 'Ultra Rare' }] }
+    upstream['cardset=Duelist\'s%20Pack%20Premiere!'] = { data: [promo] }
+    upstream['cardset=Duelist\'s%20Pack'] = {
+      data: [
+        card(41, 'Ecclesia', 'Secret Rare', 'New', 'Starlight Rare'),
+        card(42, 'Fallen', 'Starlight Rare', 'Secret Rare', 'Secret Rare'),
+        card(43, 'Trap', 'Common', 'Short Print', '3'),
+        card(44, 'Mystery', 'New'),
+      ],
+    }
+    Object.assign(upstream, before)
+    // Known from before, by the rarity it was added with, and by another number of the same card.
+    await db.execute(sql`insert into cards values ('ygo:DP:40', 'ygo:DP', 'YUGIOH', 'Ecclesia', 'DP-EN041', 'Starlight Rare', '', '', '', null)`)
+    await db.execute(sql`update sets set loaded_official_count = null, loaded_count = 1, products = array['Duelist''s Pack', 'Duelist''s Pack Premiere! promotional card'] where id = 'ygo:DP'`)
+    await ok(await client.v1.me.collection.$post({ json: { cardId: 'ygo:DP:40', delta: 1 } }, yugi))
+    await catalog.reloadOwnedSets()
+    const { cards } = await ok(await client.v1.catalog.sets[':id'].cards.$get({ param: { id: 'ygo:DP' } }))
+    expect(pick(cards).filter(([, number]) => number! >= 'DP-EN041')).toEqual([
+      ['ygo:DP:40', 'DP-EN041', 'Starlight Rare'],
+      ['ygo:DP:40-secret-rare', 'DP-EN041', 'Secret Rare'],
+      ['ygo:DP:42', 'DP-EN042', 'Secret Rare'],
+      ['ygo:DP:42-starlight-rare', 'DP-EN042', 'Starlight Rare'],
+      ['ygo:DP:43', 'DP-EN043', 'Common'],
+      ['ygo:DP:44', 'DP-EN044', 'New'],
+      ['ygo:DP:45', 'DP-ENPP1', 'Ultra Rare'], // given away before the set came out
+    ])
+
+    // The code does not tell which rarity it is.
+    const lines = [{ text: 'DP-EN041', x: 0, y: 0, height: 8 }]
+    const scanned = await ok(await client.v1.catalog.scan.$post({ json: { game: 'YUGIOH', lines } }))
+    expect([scanned.printing?.card.id, pick(scanned.rarities.map((p) => p.card)).map(([id]) => id)]).toEqual([
+      'ygo:DP:40', ['ygo:DP:40', 'ygo:DP:40-secret-rare'],
+    ])
+    const text = 'Quantity,Name,Collector number,Rarity\n1,Ecclesia,DP-EN041,Secret Rare\n2,Ecclesia,DP-EN041,\n'
+    const read = await ok(await client.v1.catalog.import.$post({ json: { game: 'YUGIOH', text } }))
+    expect(read.cards.map((c) => [c.card.id, c.quantity])).toEqual([['ygo:DP:40-secret-rare', 1], ['ygo:DP:40', 2]])
+  } finally {
+    for (const key of Object.keys(upstream)) delete upstream[key]
+    Object.assign(upstream, before)
+    await db.execute(sql`delete from cards where id like 'ygo:DP:4%' and id not like 'ygo:DP:45809008%'`)
+    await db.execute(sql`update sets set loaded_official_count = null, loaded_count = null, products = array['Duelist''s Pack'] where id = 'ygo:DP'`)
+  }
+})
+
 test('a foreign card is shown in English', async () => {
   await client.v1.catalog.sets.$get({ query: {} })
   const image = (id: number) => ({ id, image_url: `https://img/${id}.jpg`, image_url_small: 'https://img/small.jpg' })
@@ -960,6 +1017,13 @@ test('the Cardmarket pages of a card', async () => {
       { url: `${site}?idProduct=12`, setName: "Duelist's Pack", number: 2, rarity: 'Ultimate Rare', price: 5.5 },
     ],
   })
+  // From a card itself, which says its rarity.
+  const ultimate = 'ygo:DP:45809008-ultimate-rare'
+  const only = await ok(await client.v1.catalog.cardmarket.$get({ query: { cardId: ultimate, exact: '1' } }))
+  expect(only.versions.map((v) => v.rarity)).toEqual(['Ultimate Rare'])
+  const cards = ['ygo:DP:45809008', ultimate].map((cardId) => ({ cardId, name: 'Destiny Draw', foil: false }))
+  const { prices } = await ok(await client.v1.catalog.prices.$post({ json: { game: 'YUGIOH', cards } }))
+  expect(prices).toEqual([{ amount: 0.1, from: false }, { amount: 5.5, from: false }])
   expect((await find('ygo:SDBE:45809008')).versions).toEqual([
     { url: `${site}?idProduct=13`, setName: 'Structure Deck: Blue-Eyes', number: null, rarity: 'Common', price: null },
   ])

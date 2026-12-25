@@ -242,6 +242,7 @@ export function customCards(deck: ItemData<'custom_precon'>): { card: CardRow; q
       manaOrStats: `x${quantity} in deck`,
       description: `Included in ${deck.name} (${deck.category}).`,
       imageUrl: null,
+      product: null,
     },
   }))
 }

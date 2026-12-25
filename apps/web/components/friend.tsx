@@ -106,7 +106,7 @@ function TradeTable({ slug, name, trade }: { slug: GameSlug; name: string; trade
             details={
               <>
                 <p className="mono flex gap-1.5">
-                  <span className="truncate">{card.card ? `${card.card.setCode} ${card.card.collectorNumber}` : 'Any version'}</span>
+                  <span className="truncate">{card.card ? `${card.card.setCode} ${card.card.collectorNumber} · ${card.card.rarity}` : 'Any version'}</span>
                   {card.foil && <FoilBadge game={GAMES[slug].game} />}
                 </p>
                 <p className="mono truncate">

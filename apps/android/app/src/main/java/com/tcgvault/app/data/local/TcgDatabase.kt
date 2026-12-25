@@ -48,7 +48,7 @@ class TcgConverters {
         SyncItemEntity::class,
         SyncStateEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 @TypeConverters(TcgConverters::class)
@@ -165,8 +165,16 @@ abstract class TcgDatabase : RoomDatabase() {
             }
         }
 
+        // Yu-Gi-Oh! sets now have their cards in every rarity, and promos too, so they are downloaded again when opened.
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("UPDATE tcg_sets SET cardsLoaded = 0 WHERE game = 'YUGIOH' AND id NOT LIKE 'custom:%'")
+            }
+        }
+
         internal val MIGRATIONS = arrayOf(
-            MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, NamedListsMigration, MIGRATION_7_8, MIGRATION_8_9
+            MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, NamedListsMigration, MIGRATION_7_8, MIGRATION_8_9,
+            MIGRATION_9_10
         )
 
         fun getInstance(context: Context): TcgDatabase {

@@ -2,15 +2,19 @@
 
 import { useCallback, useState } from 'react'
 import { addCopy, findPrintings } from '@/lib/actions'
-import type { ShownCard } from '@/lib/cards'
+import { rarityColor, type ShownCard } from '@/lib/cards'
 import { GAMES, type GameSlug } from '@/lib/games'
 import { CardRow, rowGrid } from './card-row'
 import { CardSheet, Rarity } from './card-sheet'
 import { Stepper } from './controls'
+import { Dialog } from './dialog'
+import { Icon } from './icons'
 import { type FoundPrinting, Scanner } from './scanner'
 import { BackBar } from './set-cards'
 import { toast } from './toast'
 import { Reload, useQuantity } from './use-change'
+
+type Printing = FoundPrinting['rarities'][number]
 
 /** Scans one card after the other into the collection, one copy each. */
 export function ScanToAdd({ slug }: { slug: GameSlug }) {
@@ -19,7 +23,16 @@ export function ScanToAdd({ slug }: { slug: GameSlug }) {
   const [cards, setCards] = useState<ShownCard[]>([])
   const [openId, setOpenId] = useState<string>()
 
-  const add = useCallback(async ({ card, setName, setCode }: FoundPrinting) => {
+  /** Asks which rarity it is, when the code does not tell. */
+  const [asking, setAsking] = useState<{ rarities: FoundPrinting['rarities']; answer: (chosen?: Printing) => void }>()
+
+  const add = useCallback(async ({ rarities, ...printing }: FoundPrinting) => {
+    if (rarities.length > 0) navigator.vibrate?.(60)
+    const chosen =
+      rarities.length > 0 ? await new Promise<Printing | undefined>((answer) => setAsking({ rarities, answer })) : printing
+    setAsking(undefined)
+    if (!chosen) return false
+    const { card, setName, setCode } = chosen
     const result = await addCopy(card.game, card.name, card.id)
     if ('error' in result) {
       toast(result.error)
@@ -58,6 +71,28 @@ export function ScanToAdd({ slug }: { slug: GameSlug }) {
           </section>
         )}
       </main>
+      {asking && (
+        <Dialog title="Which rarity is it?" onClose={() => asking.answer()}>
+          <p className="text-sm text-dim">
+            {asking.rarities[0]!.card.name} has {asking.rarities.length} rarities with this code.
+          </p>
+          <ul className="mt-4 grid gap-2">
+            {asking.rarities.map((printing) => (
+              <li key={printing.card.id}>
+                <button
+                  type="button"
+                  className="press panel flex w-full items-center gap-3 px-4 py-3 text-left hover:border-muted"
+                  onClick={() => asking.answer(printing)}
+                >
+                  <span aria-hidden className="size-2.5 rounded-full" style={{ background: rarityColor(game, printing.card.rarity) }} />
+                  <span className="flex-1 font-medium">{printing.card.rarity}</span>
+                  <Icon name="add" className="size-5 text-dim" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Dialog>
+      )}
       {open && (
         <Reload value={() => reload(open)}>
           <CardSheet card={open} onClose={() => setOpenId(undefined)} />
