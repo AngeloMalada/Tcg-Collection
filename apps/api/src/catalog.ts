@@ -284,7 +284,10 @@ export async function searchCards(game: Game, query: string): Promise<{ cards: F
 /** Makes cards that are not in the catalog yet part of it. */
 async function fetchByName(game: Game, names: string[]): Promise<CardRow[]> {
   if (game === 'YUGIOH') return saveYugiohPrintings(await upstream.fetchYugiohPrintings(...names))
-  const found = await upstream.fetchMtgCardsByName(names)
+  return saveMagicCards(await upstream.fetchMtgCardsByName(names))
+}
+
+export async function saveMagicCards(found: CardRow[]): Promise<CardRow[]> {
   await upsertCards(found)
   return found
 }

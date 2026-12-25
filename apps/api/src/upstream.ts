@@ -235,13 +235,15 @@ export async function fetchMtgProductIds(scryfallIds: string[]): Promise<Map<str
   return new Map(scryfallIds.map((id) => [id, found.get(id) ?? null]))
 }
 
-/** One printing of each of up to 75 cards. Double-faced cards are found by their front face. */
-export async function fetchMtgCardsByName(names: string[]): Promise<CardRow[]> {
-  const { data } = await getJson('https://api.scryfall.com/cards/collection', {
-    identifiers: names.map((name) => ({ name: name.split(' // ')[0] })),
-  })
+/** Up to 75 cards. Those that do not exist are left out. */
+export async function fetchMtgCardsBy(identifiers: Record<string, string>[]): Promise<CardRow[]> {
+  const { data } = await getJson('https://api.scryfall.com/cards/collection', { identifiers })
   return data.map((c: Json) => parseScryfallCard(c, c.set))
 }
+
+/** One printing of each of up to 75 cards. Double-faced cards are found by their front face. */
+export const fetchMtgCardsByName = (names: string[]) =>
+  fetchMtgCardsBy(names.map((name) => ({ name: name.split(' // ')[0]! })))
 
 export async function fetchMtgNames(): Promise<string[]> {
   return (await getJson('https://api.scryfall.com/catalog/card-names')).data

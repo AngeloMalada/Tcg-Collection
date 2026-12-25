@@ -4,6 +4,7 @@ import * as catalog from '../catalog.js'
 import { archetypeDecks, findMetaDeck, ranking } from '../meta.js'
 import { nameKey } from '../names.js'
 import { findPrices } from '../prices.js'
+import { matchRows, parseFile } from '../transfer.js'
 import { validate } from '../validate.js'
 
 const HOUR = 3600
@@ -129,6 +130,13 @@ export const catalogRoutes = new Hono()
   .post('/prices', validate('json', pricesSchema), async (c) => {
     const { game, cards } = c.req.valid('json')
     return c.json({ prices: await findPrices(game, cards) }, 200)
+  })
+  /** Reads a file with someone's cards (see transfer.ts), and tells which cards are in it. */
+  .post('/import', validate('json', z.object({ game: gameSchema, text: z.string().max(3_000_000) })), async (c) => {
+    const { game, text } = c.req.valid('json')
+    const rows = parseFile(text)
+    if (rows.length > 10_000) return c.json({ error: 'That is more than 10,000 lines. Please split the file.' }, 400)
+    return c.json(await matchRows(game, rows), 200)
   })
   .post('/scan', validate('json', scanSchema), async (c) => {
     const { game, lines } = c.req.valid('json')

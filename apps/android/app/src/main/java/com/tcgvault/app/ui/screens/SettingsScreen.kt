@@ -41,6 +41,7 @@ fun SettingsScreen(
     lightMode: Boolean,
     onLightModeChange: (Boolean) -> Unit,
     accountSettings: @Composable () -> Unit,
+    transferSettings: @Composable () -> Unit,
     bottomContentPadding: Dp = 24.dp
 ) {
     LazyColumn(
@@ -65,6 +66,9 @@ fun SettingsScreen(
                     onCheckedChange = onUniqueCardsOnlyChange
                 )
             }
+        }
+        item {
+            SettingsSection(title = "EXPORT AND IMPORT", content = transferSettings)
         }
         item {
             SettingsSection(title = "APPEARANCE") {

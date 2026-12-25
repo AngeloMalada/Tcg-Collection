@@ -2,6 +2,7 @@ import type { NextConfig } from 'next'
 
 const config: NextConfig = {
   poweredByHeader: false,
+  experimental: { serverActions: { bodySizeLimit: '4mb' } }, // files with cards to import
   transpilePackages: ['@tcg-collection/api'], // for its search, which is TypeScript
   // The app was at the root before the landing page. Lists (/lists/… and /list) still are: their links are out there.
   redirects: async () => [

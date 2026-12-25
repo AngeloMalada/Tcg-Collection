@@ -35,6 +35,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -117,6 +118,18 @@ class TcgRepository(
 
     suspend fun setCardQuantity(cardId: String, quantity: Int) {
         dao.setCardQuantity(cardId, quantity)
+    }
+
+    suspend fun ownedCards(game: TcgGame): List<CardWithCollection> = dao.observeOwnedCards(game, "").first()
+
+    /** Adds [cards] with their counts to the collection, or with [replace] sets the count of each. */
+    suspend fun importCards(cards: List<Pair<TcgCardEntity, Int>>, replace: Boolean) {
+        // Every card's set must exist for the collection screen to show the card.
+        val placeholderSets = cards.map { (card, _) -> card.setId to card.game }.distinct().map { (setId, game) ->
+            val code = setId.substringAfter(':').uppercase()
+            TcgSetEntity(setId, game, code, name = code, releaseDate = "", cardCount = 0, setType = "")
+        }
+        dao.importCards(placeholderSets, cards, replace)
     }
 
     // --- Lists ---

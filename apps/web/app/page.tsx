@@ -17,6 +17,7 @@ const MORE = [
   ['collection', 'Whole decks at once', 'Add a structure deck or Commander precon with all its cards in one go.'],
   ['value', 'Prices everywhere', 'Cardmarket prices, renewed daily, next to the cards in your collection and lists.'],
   ['sort', 'Your order', 'Sort by price, rarity, set or name, and keep favourites on top.'],
+  ['download', 'Your cards, your file', 'Export your collection as a spreadsheet, and import the one you kept in another app.'],
   ['share', 'Lists as text', 'Copy a list as plain text to paste it into a chat or a shop’s order form.'],
 ] as const
 
@@ -136,7 +137,7 @@ export default async function LandingPage() {
                 <h3 className="text-lg font-semibold">On the web</h3>
                 <p className="mt-2 mb-5 text-dim">
                   Works in any browser, on a computer, iPhone or Android phone. Sign in with Google, Discord or Microsoft
-                  and start adding cards.
+                  and start adding cards. On an iPhone, tap the share button and “Add to Home Screen” to have it as an app.
                 </p>
                 <a href="/app" className={`${button} mt-auto bg-ink text-bg max-sm:w-full`}>
                   Open web app
