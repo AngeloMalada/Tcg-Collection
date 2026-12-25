@@ -87,7 +87,12 @@ export function Portfolio(props: { slug: GameSlug; range: Range; portfolio: Port
             )}
             <Cards title="Biggest risers" cards={gained} onOpen={setOpenId} detail={(c) => <Move {...c} />} />
             <Cards title="Biggest droppers" cards={lost} onOpen={setOpenId} detail={(c) => <Move {...c} />} />
-            <Cards title="Worth the most" cards={top} onOpen={setOpenId} detail={(c) => euros(c.worth)} />
+            <Cards
+              title={`Worth the most · ${top.length}`}
+              cards={top}
+              onOpen={setOpenId}
+              detail={(c) => (c.card.price ? euros(c.worth) : <span className="text-muted">No price</span>)}
+            />
             <p className="mt-5 text-xs text-muted">
               Cardmarket trend prices, renewed once a day. Where a set has several rarities of a card, the cheapest one counts.
               {portfolio.unpriced > 0 &&

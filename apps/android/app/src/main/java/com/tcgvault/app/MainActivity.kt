@@ -210,9 +210,10 @@ class MainActivity : ComponentActivity() {
 private enum class TopLevelTab(val route: String, val label: String, val icon: ImageVector) {
     SETS("sets", "Catalog", Icons.Default.Layers),
     COLLECTION("collection", "Collection", Icons.Default.CollectionsBookmark),
-    VALUE("value", "Collection value", Icons.AutoMirrored.Filled.ShowChart),
     SCAN("scan", "Scan", Icons.Default.PhotoCamera),
     LISTS("lists", "Lists", Icons.Default.SwapHoriz),
+    VALUE("value", "Collection value", Icons.AutoMirrored.Filled.ShowChart),
+    /** Opened from the top, so that scanning is in the middle of the bar. */
     SETTINGS("settings", "Settings", Icons.Default.Settings);
 
     companion object {
@@ -350,7 +351,7 @@ private fun TcgVaultRoot(
 
     val isTopLevel = TopLevelTab.entries.any { it.route == currentRoute }
     val navItems = remember {
-        TopLevelTab.entries.map { FloatingNavItem(it.route, it.label, it.icon, prominent = it == TopLevelTab.SCAN) }
+        (TopLevelTab.entries - TopLevelTab.SETTINGS).map { FloatingNavItem(it.route, it.label, it.icon, prominent = it == TopLevelTab.SCAN) }
     }
 
     Scaffold(
@@ -399,6 +400,15 @@ private fun TcgVaultRoot(
                                         imageVector = if (lightMode) Icons.Default.DarkMode else Icons.Default.LightMode,
                                         contentDescription = if (lightMode) "Switch to dark mode" else "Switch to light mode",
                                         tint = TextSecondary
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    navController.openTab(TopLevelTab.SETTINGS.route, TopLevelTab.SETS.route, atTab = isTopLevel)
+                                }) {
+                                    Icon(
+                                        imageVector = TopLevelTab.SETTINGS.icon,
+                                        contentDescription = TopLevelTab.SETTINGS.label,
+                                        tint = if (currentRoute == TopLevelTab.SETTINGS.route) gameAccentColor(selectedGame) else TextSecondary
                                     )
                                 }
                             }

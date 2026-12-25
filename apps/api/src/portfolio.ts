@@ -14,7 +14,7 @@ import { type CardRow, type Game, portfolioDays, userItems } from './schema.js'
  */
 
 const DAY_MS = 24 * 3600_000
-/** Of the cards that gained, lost, or are worth most. */
+/** Of the cards that gained or lost most. */
 const SHOWN = 5
 
 const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10)
@@ -103,7 +103,7 @@ export async function portfolio(userId: string, game: Game, days?: number) {
   const gained = changes.filter((c) => c.change > 0).sort((a, b) => b.change - a.change).slice(0, SHOWN)
   const lost = changes.filter((c) => c.change < 0).sort((a, b) => a.change - b.change).slice(0, SHOWN)
   const worth = (h: Held) => h.quantity * (h.price?.amount ?? 0)
-  const top = now.held.filter((h) => worth(h) > 0).sort((a, b) => worth(b) - worth(a)).slice(0, SHOWN)
+  const top = now.held.filter((h) => h.quantity > 0).sort((a, b) => worth(b) - worth(a) || a.card.name.localeCompare(b.card.name))
 
   const shown = [...new Set([...gained, ...lost, ...top].map((c) => c.card.id))]
   const [stateOf, setName] = await Promise.all([cardStates(userId, shown), setNames(userId)])
@@ -121,6 +121,7 @@ export async function portfolio(userId: string, game: Game, days?: number) {
     change: start ? { total, prices: byPrice, cards: cents(total - byPrice) } : null,
     gained: gained.map(mover),
     lost: lost.map(mover),
+    /** Every card, by what its copies are worth; those without a price come last. */
     top: top.map((h) => ({ card: full(h.card), worth: cents(worth(h)) })),
   }
 }

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -49,7 +48,7 @@ val FloatingNavBarHeight: Dp = 60.dp
 /** Space from the bottom of the screen (above the system nav inset) to the pill. */
 val FloatingNavBarBottomMargin: Dp = 12.dp
 
-/** Floating, pill-shaped bottom navigation of icons. The selected one is inside a tinted capsule; the prominent one is in the exact middle. */
+/** Floating, pill-shaped bottom navigation of icons. The selected one is inside a tinted capsule. */
 @Composable
 fun FloatingNavBar(
     items: List<FloatingNavItem>,
@@ -74,16 +73,14 @@ fun FloatingNavBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            val tab = @Composable { item: FloatingNavItem, modifier: Modifier ->
-                FloatingNavTab(item, item.key == selectedKey, accent, onClick = { onSelect(item) }, modifier)
-            }
-            val middle = items.indexOfFirst { it.prominent }
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                items.take(middle).forEach { tab(it, Modifier.weight(1f)) }
-            }
-            tab(items[middle], Modifier.width(64.dp))
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                items.drop(middle + 1).forEach { tab(it, Modifier.weight(1f)) }
+            items.forEach { item ->
+                FloatingNavTab(
+                    item = item,
+                    selected = item.key == selectedKey,
+                    accent = accent,
+                    onClick = { onSelect(item) },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
