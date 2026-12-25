@@ -47,13 +47,14 @@ class SyncManagerTest {
         private var rev = 0
         var offline = false
         var sessionEnded = false
+        val renamed = mutableMapOf<String, String>()
 
         /** Runs while a sync request is under way, after the device has collected its changes. */
         var duringSync: suspend () -> Unit = {}
 
         fun data(kind: String, key: String) = items[kind to key]?.item?.data
 
-        override suspend fun me(token: String) = ApiUser("id-$token", token)
+        override suspend fun me(token: String) = ApiUser("id-$token", renamed[token] ?: token)
 
         override suspend fun sync(token: String, request: SyncRequest): SyncResponse {
             if (offline) throw IOException("no route to host")
@@ -78,7 +79,7 @@ class SyncManagerTest {
         var username: String? = null
         var offline = false
         override val isActive get() = username != null
-        override suspend fun token() = if (offline) throw IOException("no route to host") else username
+        override suspend fun token(fresh: Boolean) = if (offline) throw IOException("no route to host") else username
         override suspend fun end() {
             username = null
         }
@@ -123,6 +124,28 @@ class SyncManagerTest {
 
     @After
     fun closeDatabases() = databases.forEach { it.close() }
+
+    @Test
+    fun aNewUsernameShowsAndTheCollectionStays() = runBlocking {
+        val phone = Device().apply { addCatalog() }
+        phone.own("mtg:dmu:1", 3)
+        phone.signInAndSync("ash")
+        server.renamed["ash"] = "red"
+        phone.sync.accountChanged().getOrThrow()
+        assertEquals(AccountState.SignedIn("red"), phone.sync.account.value)
+        assertEquals(3, phone.owned("mtg:dmu:1"))
+    }
+
+    @Test
+    fun signingOutInTheAccountScreenKeepsTheCollectionOnTheDevice() = runBlocking {
+        val phone = Device().apply { addCatalog() }
+        phone.signInAndSync("ash")
+        phone.own("mtg:dmu:1", 3)
+        phone.session.end()
+        phone.sync.accountChanged().getOrThrow()
+        assertEquals(AccountState.SignInAgain("ash"), phone.sync.account.value)
+        assertEquals(3, phone.owned("mtg:dmu:1"))
+    }
 
     @Test
     fun everythingTheUserHasReachesAnotherDevice() = runBlocking {

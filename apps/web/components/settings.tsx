@@ -1,8 +1,8 @@
 'use client'
 
-import { SignOutButton } from '@clerk/nextjs'
+import { SignOutButton, useClerk, useSession, useUser } from '@clerk/nextjs'
 import { useRouter } from 'next/navigation'
-import { type ReactNode, useOptimistic, useTransition } from 'react'
+import { type ReactNode, useEffect, useOptimistic, useTransition } from 'react'
 import { saveSetting } from '@/lib/settings'
 import { useTheme } from './chrome'
 import { Switch } from './controls'
@@ -13,6 +13,8 @@ export function Settings({ username, unique }: { username: string; unique: boole
   const [theme, setTheme] = useTheme()
   const [shownUnique, setShownUnique] = useOptimistic(unique)
   const [, startTransition] = useTransition()
+  const { openUserProfile } = useClerk()
+  useRename(username)
   return (
     <div className="mx-auto grid max-w-2xl gap-5">
       <Section title="Account">
@@ -20,9 +22,14 @@ export function Settings({ username, unique }: { username: string; unique: boole
         <p className="mt-0.5 text-sm text-muted">
           Changes are saved to your account right away. Sign in with it in the Android app to have the same collection there.
         </p>
-        <SignOutButton redirectUrl="/app/login">
-          <button className="mt-1 -mb-2 h-10 text-sm font-medium">Sign out</button>
-        </SignOutButton>
+        <div className="mt-1 -mb-2 flex gap-5">
+          <button className="h-10 text-sm font-medium" onClick={() => openUserProfile()}>
+            Manage account
+          </button>
+          <SignOutButton redirectUrl="/app/login">
+            <button className="h-10 text-sm font-medium">Sign out</button>
+          </SignOutButton>
+        </div>
       </Section>
       <Section title="Cards">
         <Switch
@@ -48,6 +55,17 @@ export function Settings({ username, unique }: { username: string; unique: boole
       </Section>
     </div>
   )
+}
+
+/** Shows a username changed in Clerk's account window. The API reads it from the session token, so that has to be new. */
+function useRename(shown: string) {
+  const router = useRouter()
+  const { session } = useSession()
+  const current = useUser().user?.username?.toLowerCase()
+  useEffect(() => {
+    if (!session || !current || current === shown) return
+    session.getToken({ skipCache: true }).then(() => router.refresh(), console.error)
+  }, [session, current, shown, router])
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {

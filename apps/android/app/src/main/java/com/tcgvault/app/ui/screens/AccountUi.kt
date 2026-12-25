@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -28,6 +29,7 @@ import com.clerk.api.Clerk
 import com.clerk.api.ui.ClerkColors
 import com.clerk.api.ui.ClerkTheme
 import com.clerk.ui.auth.AuthView
+import com.clerk.ui.userprofile.UserProfileView
 import com.tcgvault.app.data.sync.AccountState
 import com.tcgvault.app.data.sync.SyncStatus
 import com.tcgvault.app.ui.theme.SubtleBorder
@@ -48,6 +50,7 @@ fun AccountSettings(
     account: AccountState,
     sync: SyncStatus,
     onSignIn: () -> Unit,
+    onManage: () -> Unit,
     onSyncNow: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -78,6 +81,7 @@ fun AccountSettings(
                     TextButton(onSignOut, contentPadding = flush) { Text("Remove from this device") }
                 }
                 is AccountState.SignedIn -> {
+                    TextButton(onManage, contentPadding = flush) { Text("Manage account") }
                     TextButton(onSyncNow, enabled = !sync.isSyncing, contentPadding = flush) { Text("Sync now") }
                     TextButton(onSignOut, contentPadding = flush) { Text("Sign out") }
                 }
@@ -98,43 +102,63 @@ fun SignInScreen(
     onRetry: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    // A window of its own, as it also opens from sheets.
+    ClerkWindow(onDismiss) {
+        when {
+            form.error != null -> AccountProblem(form.error, "Try again", onRetry, onDismiss)
+            form.isBusy -> CircularProgressIndicator(color = VaultAccentWhite)
+            else -> AuthView(
+                clerkTheme = clerkTheme(),
+                logo = {
+                    Text(
+                        text = if (knownUsername != null) {
+                            "Sign in as $knownUsername to keep syncing this collection."
+                        } else {
+                            "Keeps your collection backed up and the same on every device."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                },
+                onDismiss = onDismiss,
+                onAuthComplete = onSignedIn
+            )
+        }
+    }
+}
+
+/** Clerk's screen for the account itself: picture, username, email addresses, connected accounts and devices. */
+@Composable
+fun ProfileScreen(onDismiss: () -> Unit) {
+    ClerkWindow(onDismiss) {
+        val user by Clerk.userFlow.collectAsState()
+        // It can also be used to sign out, and then has nothing left to show.
+        if (user == null) LaunchedEffect(Unit) { onDismiss() } else UserProfileView(clerkTheme(), onDismiss = onDismiss)
+    }
+}
+
+/** A window of its own, as signing in also opens from sheets. Shows [content] once Clerk has started. */
+@Composable
+private fun ClerkWindow(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(
             modifier = Modifier.fillMaxSize().background(VaultBackground).safeDrawingPadding(),
             contentAlignment = Alignment.Center
         ) {
-            val isClerkReady by Clerk.isInitialized.collectAsState()
+            val isReady by Clerk.isInitialized.collectAsState()
             val startProblem by Clerk.initializationError.collectAsState()
             when {
-                form.error != null -> SignInProblem(form.error, "Try again", onRetry, onDismiss)
-                !isClerkReady && startProblem != null ->
-                    SignInProblem("Could not reach the server. Check your connection.", null, {}, onDismiss)
-                form.isBusy || !isClerkReady -> CircularProgressIndicator(color = VaultAccentWhite)
-                else -> AuthView(
-                    clerkTheme = clerkTheme(),
-                    logo = {
-                        Text(
-                            text = if (knownUsername != null) {
-                                "Sign in as $knownUsername to keep syncing this collection."
-                            } else {
-                                "Keeps your collection backed up and the same on every device."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary,
-                            textAlign = TextAlign.Center
-                        )
-                    },
-                    onDismiss = onDismiss,
-                    onAuthComplete = onSignedIn
-                )
+                isReady -> content()
+                startProblem != null ->
+                    AccountProblem("Could not reach the server. Check your connection.", null, {}, onDismiss)
+                else -> CircularProgressIndicator(color = VaultAccentWhite)
             }
         }
     }
 }
 
 @Composable
-private fun SignInProblem(message: String, action: String?, onAction: () -> Unit, onDismiss: () -> Unit) {
+private fun AccountProblem(message: String, action: String?, onAction: () -> Unit, onDismiss: () -> Unit) {
     Column(
         modifier = Modifier.padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

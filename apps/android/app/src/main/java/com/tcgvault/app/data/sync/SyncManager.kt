@@ -121,6 +121,17 @@ class SyncManager(
         requestSync()
     }
 
+    /** Call after the user could change their account: it may have another name now, or be signed out. */
+    suspend fun accountChanged(): Result<Unit> = userResult {
+        if (!signedIn) return@userResult
+        val token = session.token(fresh = true) ?: return@userResult endSession()
+        val user = api.me(token)
+        mutex.withLock {
+            dao.getState()?.takeIf { it.userId == user.id }?.let { dao.setState(it.copy(username = user.username)) }
+        }
+        refreshAccount()
+    }
+
     /**
      * Uploads the last changes, then removes the collection from this device. Fails without
      * removing anything if the upload fails, unless [discardUnsaved] is set.
