@@ -194,7 +194,25 @@ fun SetsScreen(
 
         if (groupedSets.isNotEmpty() || precons.isNotEmpty() || isMeta || isCards || query.isNotBlank()) {
             Spacer(modifier = Modifier.height(10.dp))
+            val pills = rememberLazyListState()
+            // The chosen pill may be past the edge of the screen.
+            LaunchedEffect(selectedCategory) {
+                val shown = pills.layoutInfo
+                val pill = shown.visibleItemsInfo.find { it.key == (selectedCategory ?: "ALL") }
+                if (pill != null && pill.offset >= 0 && pill.offset + pill.size <= shown.viewportEndOffset) return@LaunchedEffect
+                val categories = buildList {
+                    add(SetCategoryClassifier.CARDS_CATEGORY)
+                    groupedSets.forEach { add(it.first) }
+                    if (selectedGame == TcgGame.MTG) add(SetCategoryClassifier.UNIVERSES_BEYOND_CATEGORY)
+                    add(SetCategoryClassifier.PRECONS_CATEGORY)
+                    if (hasMeta) add(SetCategoryClassifier.META_CATEGORY)
+                    add(null)
+                }
+                val index = categories.indexOf(selectedCategory)
+                if (index >= 0) pills.animateScrollToItem(index)
+            }
             LazyRow(
+                state = pills,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()

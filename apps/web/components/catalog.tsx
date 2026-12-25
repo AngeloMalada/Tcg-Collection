@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useDeferredValue, useState } from 'react'
+import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { CATEGORIES, GAMES, type GameSlug, magicArchetype } from '@/lib/games'
 import { searchCards } from '@/lib/actions'
 import { search } from '@tcg-collection/api/search'
@@ -13,6 +13,7 @@ import { Icon } from './icons'
 import { ArchetypeCard, MetaCredit } from './meta'
 import { useGlide } from './motion'
 import { NewPrecon, PreconCard, PreconSheet } from './precons'
+import { useTourCategory } from './tour'
 import { useGrowing, useRemembered, useRememberedScroll } from './use-remembered'
 import { useMagicRanking } from './use-magic-ranking'
 import { useSearch } from './use-search'
@@ -52,7 +53,9 @@ export function Catalog(props: {
 }) {
   const { slug, formats } = props
   const screen = `catalog:${slug}`
-  const [category, setCategory] = useRemembered(`${screen}:category`, CATEGORIES[slug][0]!)
+  const [chosen, setCategory] = useRemembered(`${screen}:category`, CATEGORIES[slug][0]!)
+  const category = useTourCategory() ?? chosen
+  const pillRow = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useRemembered(`${screen}:query`, '')
   const [openId, setOpenId] = useState<string>()
   const [openCard, setOpenCard] = useState<string>()
@@ -62,6 +65,16 @@ export function Catalog(props: {
   const glide = useGlide()
   const [creating, setCreating] = useState(false)
   useRememberedScroll(`${screen}:scroll`)
+
+  // The chosen pill may be past the edge of a narrow screen.
+  useEffect(() => {
+    const row = pillRow.current!
+    const pill = row.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (!pill) return
+    const edge = row.getBoundingClientRect()
+    const { left, right, width } = pill.getBoundingClientRect()
+    if (left < edge.left || right > edge.right) row.scrollBy({ left: left + width / 2 - edge.left - edge.width / 2 })
+  }, [category])
 
   const wanted = useDeferredValue(query)
   const { game, name: gameName } = GAMES[slug]
@@ -125,7 +138,7 @@ export function Catalog(props: {
           Scan to add
         </Link>
       </div>
-      <div role="group" aria-label="Category" data-tour="categories" className="pills mt-2.5">
+      <div ref={pillRow} role="group" aria-label="Category" data-tour="categories" className="pills mt-2.5">
         {pills.map(([name, count]) => (
           <button key={name} type="button" className="pill" aria-pressed={name === category} onClick={() => setCategory(name)}>
             {name}

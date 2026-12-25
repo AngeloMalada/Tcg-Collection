@@ -4,23 +4,29 @@ import { usePathname, useRouter } from 'next/navigation'
 import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react'
 import { rememberTour } from '@/lib/actions'
 import type { GameSlug } from '@/lib/games'
-import { type Box, placeBeside, TOUR } from '@/lib/tour'
+import { type Box, placeBeside, TOUR, type TourStep } from '@/lib/tour'
 import { actionButton } from './controls'
 import { Icon } from './icons'
 
 const StartTour = createContext(() => {})
+const CurrentStep = createContext<TourStep | undefined>(undefined)
+
+/** The category of the catalog that the tour is about right now, whichever one the user chose. */
+export const useTourCategory = () => use(CurrentStep)?.category
 
 /** Shows the guided tour over the screens inside it, also while it goes from one to the next. */
 export function TourProvider({ slug, children }: { slug: GameSlug; children: ReactNode }) {
-  const [running, setRunning] = useState(false)
+  const [index, setIndex] = useState<number>()
   return (
-    <StartTour value={() => setRunning(true)}>
-      {children}
-      {running && (
+    <StartTour value={() => setIndex(0)}>
+      <CurrentStep value={index === undefined ? undefined : TOUR[index]}>{children}</CurrentStep>
+      {index !== undefined && (
         <Tour
           slug={slug}
+          index={index}
+          setIndex={setIndex}
           onEnd={() => {
-            setRunning(false)
+            setIndex(undefined)
             rememberTour().catch(console.error)
           }}
         />
@@ -86,8 +92,8 @@ function useBox(target: string | undefined) {
   return found?.target === target ? found : undefined
 }
 
-function Tour({ slug, onEnd }: { slug: GameSlug; onEnd: () => void }) {
-  const [index, setIndex] = useState(0)
+function Tour(props: { slug: GameSlug; index: number; setIndex: (index: number) => void; onEnd: () => void }) {
+  const { slug, index, setIndex, onEnd } = props
   const step = TOUR[index]!
   const found = useBox(step.target)
   const router = useRouter()

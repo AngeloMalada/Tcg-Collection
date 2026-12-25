@@ -592,7 +592,7 @@ private fun TcgVaultRoot(
                 composable(TopLevelTab.SETS.route) {
                     SetsScreen(
                         selectedGame = selectedGame,
-                        selectedCategory = selectedCategory,
+                        selectedCategory = tourStep?.let { TOUR[it].category } ?: selectedCategory,
                         sets = sets,
                         precons = precons,
                         activePreconCards = activePreconCards,
@@ -805,13 +805,14 @@ private fun TcgVaultRoot(
                         listsViewModel.refreshOthers()
                         friendsViewModel.refresh()
                     }
+                    val isFriendsOpen = showsFriends || tourStep?.let { TOUR[it].target } == "friends"
                     Column {
                         ListsOrFriends(
-                            showsFriends = showsFriends,
+                            showsFriends = isFriendsOpen,
                             news = news,
                             onSelect = { showsFriends = it }
                         )
-                        if (showsFriends) {
+                        if (isFriendsOpen) {
                             FriendsScreen(
                                 state = friends.takeIf { isSignedIn },
                                 search = peopleSearch,

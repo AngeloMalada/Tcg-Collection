@@ -5,7 +5,9 @@ export type TourStep = {
   /** What to point at: the element with this `data-tour`. */
   target?: string
   /** The tab it is on. Those without one can be seen on every tab. */
-  tab?: 'sets' | 'collection' | 'lists' | 'value'
+  tab?: 'sets' | 'collection' | 'lists' | 'friends' | 'value'
+  /** The category of the catalog it shows. */
+  category?: string
 }
 
 export const TOUR: TourStep[] = [
@@ -28,9 +30,10 @@ export const TOUR: TourStep[] = [
   },
   {
     title: 'Whole decks',
-    text: 'Precons adds a ready-made deck to your collection in one go. Meta shows the Yu-Gi-Oh! decks that do best in tournaments, and turns one into a list of the cards you’re missing.',
+    text: 'Under Precons you find every structure deck and other ready-made deck, to add to your collection in one go. Meta shows the Yu-Gi-Oh! decks that do best in tournaments, and turns one into a list of the cards you’re missing.',
     target: 'categories',
     tab: 'sets',
+    category: 'Precons',
   },
   {
     title: 'Add cards with your camera',
@@ -59,7 +62,7 @@ export const TOUR: TourStep[] = [
     title: 'Friends',
     text: 'Add friends to see their public lists and the cards you could trade, and to chat with them.',
     target: 'friends',
-    tab: 'lists',
+    tab: 'friends',
   },
   {
     title: 'What it’s all worth',
