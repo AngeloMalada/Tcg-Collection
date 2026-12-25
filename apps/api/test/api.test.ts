@@ -694,7 +694,7 @@ test('the value of a collection is kept daily, and says what changed it', async 
   const day = (ago: number) => new Date(Date.now() - ago * 24 * 3600_000).toISOString().slice(0, 10)
   const first = await get()
   expect(first).toMatchObject({ value: 1, copies: 5, unpriced: 1, history: [{ day: day(0), value: 1 }], change: null })
-  expect(first.top).toMatchObject([{ card: { id: cat, quantity: 4 }, worth: 1 }])
+  expect(first.top).toMatchObject([{ card: { id: cat, quantity: 4 }, worth: 1 }, { card: { id: dog, price: null }, worth: 0 }])
 
   // Three copies then, at other prices, and a card that was sold since.
   const { id: userId } = (await ok(await client.v1.me.$get({}, yugi)))

@@ -198,10 +198,11 @@ fun PortfolioScreen(
                 moves("Biggest risers", portfolio.gained, onOpenCard)
                 moves("Biggest droppers", portfolio.lost, onOpenCard)
                 if (portfolio.top.isNotEmpty()) {
-                    item(key = "top") { SectionTitle("Worth the most") }
+                    item(key = "top") { SectionTitle("Worth the most · ${portfolio.top.size}") }
                     items(portfolio.top, key = { "top:${it.card.id}" }) { (card, worth) ->
                         val each = card.price?.let { "${euros(it.amount)} each" }.orEmpty()
-                        ValuedCard(card, each, euros(worth), TextPrimary) { onOpenCard(card.id) }
+                        val (amount, color) = if (card.price != null) euros(worth) to TextPrimary else "No price" to TextMuted
+                        ValuedCard(card, each, amount, color) { onOpenCard(card.id) }
                     }
                 }
                 item(key = "note") {
@@ -258,7 +259,7 @@ private fun ValuedCard(card: PortfolioCard, each: String, amount: String, color:
             Column(modifier = Modifier.weight(1f)) {
                 Title(card.name)
                 Mono("${card.setCode} · ${card.quantity} ${if (card.quantity == 1) "copy" else "copies"}", TextMuted)
-                Mono(each, TextMuted)
+                if (each.isNotEmpty()) Mono(each, TextMuted)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(amount, fontFamily = MonoFont, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = color)
