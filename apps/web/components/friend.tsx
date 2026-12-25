@@ -1,15 +1,17 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { GAMES, type GameSlug, isGameSlug } from '@/lib/games'
 import { cards, countCards, totalPrice } from '@/lib/lists'
-import { balanceOf } from '@/lib/trade'
+import { leaveDraft } from '@/lib/chat'
+import { balanceOf, offerAsText } from '@/lib/trade'
 import type { Friend, Trade, TradeCard } from '@/lib/types'
 import { CardRow } from './card-row'
 import { CardVersions } from './card-versions'
-import { EmptyMessage, FoilBadge, Stepper } from './controls'
-import { RemoveFriend } from './friends'
+import { ActionLabel, actionButton, EmptyMessage, FoilBadge, Stepper } from './controls'
+import { friendHref, RemoveFriend } from './friends'
 import { ListRows } from './lists'
 import { euros, Price } from './price'
 import { BackBar } from './set-cards'
@@ -25,6 +27,9 @@ export function FriendView({ slug, friend, trade }: { slug: GameSlug; friend: Fr
         </div>
       </header>
       <main className="enter page pt-3 pb-28">
+        <Link href={`${friendHref(slug, username)}/chat`} className={`mb-5 ${actionButton(true)}`}>
+          <ActionLabel icon="chat">Message</ActionLabel>
+        </Link>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Possible trade</h2>
           <nav aria-label="Game" className="flex gap-1.5">
@@ -34,7 +39,7 @@ export function FriendView({ slug, friend, trade }: { slug: GameSlug; friend: Fr
                 <Link
                   key={key}
                   replace
-                  href={`/app/${key}/friends/${encodeURIComponent(username)}`}
+                  href={friendHref(key, username)}
                   className="pill"
                   aria-current={key === slug ? 'page' : undefined}
                   aria-pressed={key === slug}
@@ -71,6 +76,7 @@ const keyOf = (card: TradeCard) => `${card.foil}|${card.cardId ?? card.cardName}
 function TradeTable({ slug, name, trade }: { slug: GameSlug; name: string; trade: Trade }) {
   /** By key, where it differs from what the server suggests. */
   const [chosen, setChosen] = useState<Record<string, number>>({})
+  const router = useRouter()
   const [openCard, setOpenCard] = useState<string>()
   const side = (which: 'give' | 'get') =>
     trade[which].map((card) => {
@@ -137,7 +143,18 @@ function TradeTable({ slug, name, trade }: { slug: GameSlug; name: string; trade
         {column(`${name} wants`, give, `You have nothing from the want lists of ${name} you can see.`)}
         {column(`${name} offers`, get, `Nothing on the trade lists of ${name} you can see is on your want lists.`)}
       </div>
-      <p className="mt-3 text-sm text-muted">Set how many copies of each card change hands. Nothing is sent, and your collection stays as it is.</p>
+      <p className="mt-3 text-sm text-muted">Set how many copies of each card change hands. Your collection stays as it is.</p>
+      <button
+        type="button"
+        className={`mt-3 ${actionButton()}`}
+        disabled={countCards(give) + countCards(get) === 0}
+        onClick={() => {
+          leaveDraft(name, offerAsText(give, get, { give: totals.give.amount, get: totals.get.amount }))
+          router.push(`${friendHref(slug, name)}/chat`)
+        }}
+      >
+        <ActionLabel icon="chat">Write as a message</ActionLabel>
+      </button>
       {openCard && <CardVersions game={GAMES[slug].game} name={openCard} signedIn onClose={() => setOpenCard(undefined)} />}
     </>
   )

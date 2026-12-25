@@ -21,6 +21,8 @@ import {
 } from '../items.js'
 import { db, type Tx } from '../db.js'
 import { addFriend, findFriend, friendsOf, removeFriend } from '../friends.js'
+import { chatsOf, deleteMessage, LONGEST_MESSAGE, markRead, readMessages, sendMessage } from '../chat.js'
+import { CURSOR, news, tellOfFriend, tellOfMessage } from '../news.js'
 import { priceHistory } from '../history.js'
 import * as lists from '../lists.js'
 import { cardsById, cardStates, customCards, setNames } from '../lists.js'
@@ -29,7 +31,7 @@ import type { CardRow, Game } from '../schema.js'
 import { nameKey, parseDecklist } from '../names.js'
 import { portfolio } from '../portfolio.js'
 import { findPrices } from '../prices.js'
-import { notify, publicPushKey, pushTarget, subscribe, unsubscribe } from '../push.js'
+import { publicPushKey, pushTarget, subscribe, unsubscribe } from '../push.js'
 import { trade } from '../trade.js'
 import { toCsv } from '../transfer.js'
 import { validate } from '../validate.js'
@@ -64,6 +66,13 @@ async function ownList(tx: Tx | typeof db, userId: string, id: string) {
   const list = (await readItems(userId, 'card_list', { keys: [id], tx })).get(id)
   if (!list) throw new HTTPException(404, { message: 'You have no such list.' })
   return list
+}
+
+/** A friend of the user; anyone else ends the request with 404. */
+async function friendOf(userId: string, name: string) {
+  const friend = await findFriend(userId, name)
+  if (!friend) throw new HTTPException(404, { message: 'You are not friends.' })
+  return friend
 }
 
 /** Null turns the alerts off. */
@@ -196,10 +205,16 @@ export const meRoutes = new Hono<AuthEnv>()
     await setAlerts(c.get('user').id, c.req.valid('json'))
     return c.json({ ok: true }, 200)
   })
-  /** What to notify someone of who has seen the alerts up to [after], for apps that cannot be sent a push message. */
+  /** For version 1.20 and 1.21 of the Android app, which only know of alerts. */
   .get('/alerts/news', validate('query', z.object({ after: z.coerce.number().int().min(0) })), async (c) =>
     c.json(await alertNews(c.get('user').id, c.req.valid('query').after), 200),
   )
+  /** What to notify the user of since [cursor], for apps that cannot be sent a push message (see news.ts). */
+  .get('/news', validate('query', z.object({ cursor: z.string().regex(CURSOR).optional() })), async (c) =>
+    c.json(await news(c.get('user').id, c.req.valid('query').cursor), 200),
+  )
+  /** The key browsers need to let this server notify them. */
+  .get('/push', async (c) => c.json({ key: await publicPushKey() }, 200))
   /** A browser that wants to show the notifications, as it describes itself. */
   .post('/push', validate('json', pushTarget), async (c) => {
     await subscribe(c.get('user').id, c.req.valid('json'))
@@ -393,7 +408,11 @@ export const meRoutes = new Hono<AuthEnv>()
   )
 
   // Friends, by username
-  .get('/friends', async (c) => c.json(await friendsOf(c.get('user').id), 200))
+  .get('/friends', async (c) => {
+    const userId = c.get('user').id
+    const [friends, chats] = await Promise.all([friendsOf(userId), chatsOf(userId)])
+    return c.json({ ...friends, chats }, 200)
+  })
   .put('/friends/:name', async (c) => {
     const user = c.get('user')
     const result = await addFriend(user.id, c.req.param('name'))
@@ -401,9 +420,7 @@ export const meRoutes = new Hono<AuthEnv>()
     if (result === 'self') return c.json({ error: 'That is you.' }, 400)
     if (result === 'too many') return c.json({ error: 'Too many of your requests are unanswered. Take some back first.' }, 400)
     const { tell, ...added } = result
-    const title = added.state === 'friends' ? `${user.username} is your friend now` : `${user.username} wants to be your friend`
-    const body = added.state === 'friends' ? 'See which cards you could trade.' : 'Open the app to accept or decline.'
-    if (tell) waitUntil(notify(tell, { title, body, url: '/app/yugioh/friends' }))
+    if (tell) waitUntil(tellOfFriend(tell, user.username, added.state))
     return c.json(added, 200)
   })
   .delete('/friends/:name', async (c) => {
@@ -412,14 +429,39 @@ export const meRoutes = new Hono<AuthEnv>()
   })
   /** The lists of a friend that the user may see. */
   .get('/friends/:name', async (c) => {
-    const friend = await findFriend(c.get('user').id, c.req.param('name'))
-    if (!friend) return c.json({ error: 'You are not friends.' }, 404)
+    const friend = await friendOf(c.get('user').id, c.req.param('name'))
     return c.json({ username: friend.username, lists: await lists.listsOfFriend(friend, c.get('user').id) }, 200)
+  })
+  /** What the two wrote each other. */
+  .get('/friends/:name/messages', validate('query', z.object({ before: z.coerce.number().int().positive().optional() })), async (c) => {
+    const friend = await friendOf(c.get('user').id, c.req.param('name'))
+    return c.json(await readMessages(c.get('user').id, friend.id, c.req.valid('query').before), 200)
+  })
+  .post(
+    '/friends/:name/messages',
+    validate('json', z.object({ text: z.string().trim().min(1, 'Write something first.').max(LONGEST_MESSAGE, 'That message is too long.') })),
+    async (c) => {
+      const user = c.get('user')
+      const friend = await friendOf(user.id, c.req.param('name'))
+      const message = await sendMessage(user.id, friend.id, c.req.valid('json').text)
+      if (!message) return c.json({ error: 'You are writing very fast. Wait a minute.' }, 429)
+      waitUntil(tellOfMessage(friend.id, user.username, message.text))
+      return c.json(message, 201)
+    },
+  )
+  .delete('/messages/:id', validate('param', z.object({ id: z.coerce.number().int().positive().max(2 ** 31 - 1) })), async (c) => {
+    await deleteMessage(c.get('user').id, c.req.valid('param').id)
+    return c.json({ ok: true }, 200)
+  })
+  /** The user has seen the friend's messages up to [last]. */
+  .put('/friends/:name/read', validate('json', z.object({ last: z.number().int().positive().max(2 ** 31 - 1) })), async (c) => {
+    const friend = await friendOf(c.get('user').id, c.req.param('name'))
+    await markRead(c.get('user').id, friend.id, c.req.valid('json').last)
+    return c.json({ ok: true }, 200)
   })
   /** The cards the two could trade. */
   .get('/friends/:name/trade', byGame, async (c) => {
-    const friend = await findFriend(c.get('user').id, c.req.param('name'))
-    if (!friend) return c.json({ error: 'You are not friends.' }, 404)
+    const friend = await friendOf(c.get('user').id, c.req.param('name'))
     return c.json(await trade(c.get('user').id, friend.id, c.req.valid('query').game), 200)
   })
 

@@ -19,6 +19,7 @@ const MORE = [
   ['bell', 'Price alerts', 'Get a notification when a card you have or want becomes cheaper or dearer by the percentage you choose.'],
   ['value', 'Price history', 'See for every card how its price moved since you started following it.'],
   ['person', 'Trade with friends', 'Add friends, see their public lists and the cards you could trade, with what both sides are worth.'],
+  ['chat', 'Talk it over', 'Write to your friends in the app, and send them a trade you put together.'],
   ['sort', 'Your order', 'Sort by price, rarity, set or name, and keep favourites on top.'],
   ['download', 'Your cards, your file', 'Export your collection as a spreadsheet, and import the one you kept in another app.'],
   ['share', 'Lists as text', 'Copy a list as plain text to paste it into a chat or a shop’s order form.'],

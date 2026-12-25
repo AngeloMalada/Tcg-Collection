@@ -1,4 +1,4 @@
-import { addPushTarget, removePushTarget } from './actions'
+import { addPushTarget, readPushKey, removePushTarget } from './actions'
 
 /*
  * Notifications in this browser. The messages come from the API (its push.ts) by way of the browser's
@@ -21,13 +21,13 @@ export async function notificationState(): Promise<DeviceState> {
 }
 
 /** Has to be called from a click: the browser asks for permission. */
-export async function startNotifications(publicKey: string): Promise<DeviceState> {
+export async function startNotifications(): Promise<DeviceState> {
   if (!isSupported()) return 'unsupported'
   const permission = await Notification.requestPermission()
   if (permission !== 'granted') return permission === 'denied' ? 'blocked' : 'off'
   await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
   const { pushManager } = await navigator.serviceWorker.ready
-  await save(await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey }))
+  await save(await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: await readPushKey() }))
   return 'on'
 }
 

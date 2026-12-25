@@ -9,7 +9,7 @@ import com.tcgvault.app.data.remote.ApiClient
 import com.tcgvault.app.data.remote.CardPriceHistory
 import com.tcgvault.app.data.remote.PriceAlerts
 import com.tcgvault.app.data.sync.AccountState
-import com.tcgvault.app.data.sync.AlertNotifier
+import com.tcgvault.app.data.sync.NewsNotifier
 import com.tcgvault.app.data.sync.SyncManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 class PricesViewModel(
     private val syncManager: SyncManager,
     private val api: ApiClient,
-    private val notifier: AlertNotifier
+    private val notifier: NewsNotifier
 ) : ViewModel() {
     private val _history = MutableStateFlow<Pair<String, Load<CardPriceHistory>>?>(null)
 
@@ -75,9 +75,9 @@ class PricesViewModel(
         }
     }
 
-    /** Call once the user has allowed notifications. What they could already see is not announced again. */
+    /** Call once the user has allowed notifications. */
     fun setNotifies(on: Boolean) {
-        notifier.set(on, last = (_alerts.value as? Load.Ready)?.value?.alerts?.maxOfOrNull { it.id } ?: 0)
+        notifier.set(on)
         _notifies.value = notifier.isOn
     }
 
@@ -86,6 +86,6 @@ class PricesViewModel(
 
     class Factory(private val app: TcgVaultApp) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = PricesViewModel(app.syncManager, app.api, app.alertNotifier) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = PricesViewModel(app.syncManager, app.api, app.newsNotifier) as T
     }
 }

@@ -17,7 +17,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Remove
@@ -51,6 +51,7 @@ import com.tcgvault.app.data.remote.Friend
 import com.tcgvault.app.data.remote.Friends
 import com.tcgvault.app.data.remote.Trade
 import com.tcgvault.app.data.remote.TradeCard
+import com.tcgvault.app.data.remote.asOffer
 import com.tcgvault.app.data.remote.balanceOf
 import com.tcgvault.app.data.remote.total
 import com.tcgvault.app.ui.components.AnimatedCounterText
@@ -71,9 +72,9 @@ import com.tcgvault.app.ui.viewmodel.Load
 import com.tcgvault.app.ui.viewmodel.OpenFriend
 import com.tcgvault.app.ui.viewmodel.PeopleSearch
 
-/** Switches between the two halves of the Lists tab. [requests] is how many people wait for an answer. */
+/** Switches between the two halves of the Lists tab. [news] is how many requests and messages the user has not seen to. */
 @Composable
-fun ListsOrFriends(showsFriends: Boolean, requests: Int, onSelect: (friends: Boolean) -> Unit) {
+fun ListsOrFriends(showsFriends: Boolean, news: Int, onSelect: (friends: Boolean) -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -102,14 +103,14 @@ fun ListsOrFriends(showsFriends: Boolean, requests: Int, onSelect: (friends: Boo
                             style = MaterialTheme.typography.labelLarge,
                             color = if (selected) TextPrimary else TextMuted
                         )
-                        if (isFriends && requests > 0) {
+                        if (isFriends && news > 0) {
                             Surface(
                                 color = VaultAccentWhite,
                                 shape = CircleShape,
-                                modifier = Modifier.semantics { contentDescription = "$requests waiting for your answer" }
+                                modifier = Modifier.semantics { contentDescription = "$news unread messages and requests" }
                             ) {
                                 Text(
-                                    text = "$requests",
+                                    text = "$news",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = VaultBackground,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
@@ -134,6 +135,7 @@ fun FriendsScreen(
     onAdd: (String) -> Unit,
     onRemove: (String) -> Unit,
     onOpen: (String) -> Unit,
+    onChat: (String) -> Unit,
     onSignIn: () -> Unit,
     onRetry: () -> Unit,
     bottomContentPadding: Dp = 24.dp
@@ -190,9 +192,12 @@ fun FriendsScreen(
                     )
                 }
             }
-            items(people.friends, key = { "friend $it" }) { name ->
-                Person(name, onClick = { onOpen(name) }) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
+            val chats = people.chats.associateBy { it.name }
+            // Those who wrote last come first.
+            items((chats.keys + people.friends).toList(), key = { "friend $it" }) { name ->
+                val chat = chats[name]
+                Person(name, details = chat?.let { (if (it.mine) "You: " else "") + it.text }, onClick = { onOpen(name) }) {
+                    ChatButton(name, chat?.unread ?: 0) { onChat(name) }
                 }
             }
             if (people.sent.isNotEmpty()) {
@@ -218,7 +223,7 @@ private fun Heading(text: String) = Text(
 private fun Note(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = TextMuted)
 
 @Composable
-private fun Person(name: String, onClick: (() -> Unit)? = null, actions: @Composable () -> Unit) = Panel(onClick = onClick) {
+private fun Person(name: String, details: String? = null, onClick: (() -> Unit)? = null, actions: @Composable () -> Unit) = Panel(onClick = onClick) {
     Row(
         modifier = Modifier
             .heightIn(min = 54.dp)
@@ -227,15 +232,38 @@ private fun Person(name: String, onClick: (() -> Unit)? = null, actions: @Compos
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Icon(Icons.Default.Person, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
-        Text(
-            text = name,
-            style = MaterialTheme.typography.titleMedium,
-            color = TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (details != null) {
+                Text(
+                    text = details.replace('\n', ' '),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
         actions()
+    }
+}
+
+@Composable
+private fun ChatButton(name: String, unread: Int, onClick: () -> Unit) = Surface(
+    onClick = onClick,
+    color = if (unread > 0) VaultAccentWhite else VaultSurfaceElevated,
+    contentColor = if (unread > 0) VaultBackground else TextPrimary,
+    shape = RoundedCornerShape(8.dp),
+    border = if (unread > 0) null else BorderStroke(1.dp, SubtleBorder),
+    modifier = Modifier.semantics { contentDescription = "Chat with $name" + if (unread > 0) ", $unread unread" else "" }
+) {
+    Row(
+        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(19.dp))
+        if (unread > 0) Text("$unread", style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -265,6 +293,8 @@ fun FriendScreen(
     onSelectGame: (TcgGame) -> Unit,
     onOpenList: (String) -> Unit,
     onOpenCard: (TradeCard) -> Unit,
+    /** Opens the chat, with an offer to send if there is one. */
+    onChat: (offer: String?) -> Unit,
     onRemove: () -> Unit,
     onRetry: () -> Unit,
     bottomContentPadding: Dp = 24.dp
@@ -289,6 +319,9 @@ fun FriendScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(top = 6.dp, bottom = bottomContentPadding)
         ) {
+            item(key = "chat") {
+                ListActionButton("Message", { onChat(null) }, Modifier.fillMaxWidth(), Icons.AutoMirrored.Filled.Chat, primary = true)
+            }
             item(key = "games") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (game in TcgGame.entries) {
@@ -307,7 +340,7 @@ fun FriendScreen(
                 return@LazyColumn
             }
             val (details, trade) = page.value
-            item(key = "trade") { TradeTable(name, friend.game, trade, onOpenCard) }
+            item(key = "trade") { TradeTable(name, friend.game, trade, onOpenCard, onChat) }
             lists(details, onOpenList)
             item(key = "remove") {
                 TextButton(onClick = { asksToRemove = true }, modifier = Modifier.fillMaxWidth()) {
@@ -337,7 +370,7 @@ private fun LazyListScope.lists(friend: Friend, onOpenList: (String) -> Unit) {
 
 /** Both sides of a trade, where the user chooses how many copies of each card change hands. */
 @Composable
-private fun TradeTable(name: String, game: TcgGame, trade: Trade, onOpenCard: (TradeCard) -> Unit) {
+private fun TradeTable(name: String, game: TcgGame, trade: Trade, onOpenCard: (TradeCard) -> Unit, onOffer: (String) -> Unit) {
     if (trade.give.isEmpty() && trade.get.isEmpty()) {
         ListMessage(
             title = "Nothing to trade right now",
@@ -375,7 +408,14 @@ private fun TradeTable(name: String, game: TcgGame, trade: Trade, onOpenCard: (T
         Side("$name offers", game, trade.get, get, "Nothing on the trade lists of $name you can see is on your want lists.", onOpenCard) { card, count ->
             getting[card.key] = count
         }
-        Note("Set how many copies of each card change hands. Nothing is sent, and your collection stays as it is.")
+        Note("Set how many copies of each card change hands. Your collection stays as it is.")
+        ListActionButton(
+            label = "Write as a message",
+            onClick = { onOffer(trade.asOffer(give, get) { euros(it) }) },
+            modifier = Modifier.fillMaxWidth(),
+            icon = Icons.AutoMirrored.Filled.Chat,
+            enabled = trade.give.sumOf(give) + trade.get.sumOf(get) > 0
+        )
     }
 }
 

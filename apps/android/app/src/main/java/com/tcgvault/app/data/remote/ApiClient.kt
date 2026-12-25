@@ -374,9 +374,9 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
         send<JsonElement>("PUT", "me/alerts", json.encodeToString(percentages), token)
     }
 
-    /** What to notify of when the alert with the id [after] was the last one seen. */
-    suspend fun fetchAlertNews(token: String, after: Int): AlertNews =
-        get("me", "alerts", "news", token = token) { addQueryParameter("after", "$after") }
+    /** What to notify of since the answer with [cursor]; nothing yet without one. */
+    suspend fun news(token: String, cursor: String?): News =
+        get("me", "news", token = token) { if (cursor == null) this else addQueryParameter("cursor", cursor) }
 
     // --- Lists ---
 
@@ -424,6 +424,24 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
 
     suspend fun trade(token: String, name: String, game: TcgGame): Trade =
         get("me", "friends", name, "trade", token = token) { addQueryParameter("game", game.name) }
+
+    // --- Messages ---
+
+    /** The latest messages with a friend, or those before the one with the id [before]. */
+    suspend fun messages(token: String, name: String, before: Int? = null): Messages =
+        get("me", "friends", name, "messages", token = token) { if (before == null) this else addQueryParameter("before", "$before") }
+
+    suspend fun sendMessage(token: String, name: String, text: String): Message =
+        send("POST", "me/friends/$name/messages", json.encodeToString(mapOf("text" to text)), token)
+
+    suspend fun deleteMessage(token: String, id: Int) {
+        send<JsonElement>("DELETE", "me/messages/$id", null, token)
+    }
+
+    /** The user has seen what [name] wrote, up to the message with the id [last]. */
+    suspend fun markRead(token: String, name: String, last: Int) {
+        send<JsonElement>("PUT", "me/friends/$name/read", json.encodeToString(mapOf("last" to last)), token)
+    }
 
     // --- HTTP ---
 

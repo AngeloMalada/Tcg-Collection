@@ -143,18 +143,12 @@ fun AlertSettings(
     onRetry: () -> Unit,
     onSignIn: () -> Unit
 ) {
-    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        onNotify(allowed)
-        if (!allowed) onRefused()
-    }
-    // Before Android 13 there is nothing to ask for.
-    fun notify(on: Boolean) =
-        if (on && Build.VERSION.SDK_INT >= 33) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else onNotify(on)
+    val notify = askingPermission(onNotify, onRefused)
 
     Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
         Note(
             "Get a notification when a card becomes cheaper or dearer by your percentage. Prices are renewed once a day. " +
-                "A change of less than €0.50 is left out."
+                "A change of less than €0.50 is left out. You also find the alerts under Collection value."
         )
         when (state) {
             null -> TextButton(onSignIn) { Text("Sign in to use this") }
@@ -169,10 +163,29 @@ fun AlertSettings(
     }
     Source("Cards in my collection", percentages.collection) { change(percentages.copy(collection = it)) }
     Source("Cards on my want lists", percentages.wants) { change(percentages.copy(wants = it)) }
-    if (percentages.isOn) {
-        HorizontalDivider(color = SubtleBorder, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
-        SettingsToggleRow("Notifications on this phone", "You also find the alerts under Collection value.", notifies, ::notify)
+}
+
+/** Turns notifications on, once the user allows them, or off. */
+@Composable
+private fun askingPermission(onNotify: (Boolean) -> Unit, onRefused: () -> Unit): (Boolean) -> Unit {
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        onNotify(allowed)
+        if (!allowed) onRefused()
     }
+    // Before Android 13 there is nothing to ask for.
+    return { on -> if (on && Build.VERSION.SDK_INT >= 33) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else onNotify(on) }
+}
+
+/** The switch for everything there are notifications about. */
+@Composable
+fun NotificationSettings(isSignedIn: Boolean, notifies: Boolean, onNotify: (Boolean) -> Unit, onRefused: () -> Unit, onSignIn: () -> Unit) {
+    val notify = askingPermission(onNotify, onRefused)
+    SettingsToggleRow(
+        "Notifications on this phone",
+        "About messages, friend requests and price alerts. They can arrive some time later, as Android saves battery.",
+        checked = notifies && isSignedIn,
+        onCheckedChange = { if (isSignedIn) notify(it) else onSignIn() }
+    )
 }
 
 @Composable

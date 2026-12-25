@@ -11,8 +11,8 @@ import { toast } from './toast'
 import { save } from './use-change'
 import { usePeople } from './use-search'
 
-/** Switches between the two halves of the Lists tab. [requests] is how many people wait for an answer. */
-export function ListsOrFriends({ slug, open, requests }: { slug: GameSlug; open: 'lists' | 'friends'; requests: number }) {
+/** Switches between the two halves of the Lists tab. [news] is how many requests and messages the user has not seen to. */
+export function ListsOrFriends({ slug, open, news }: { slug: GameSlug; open: 'lists' | 'friends'; news: number }) {
   return (
     <nav aria-label="Lists or friends" className="mb-4 flex gap-1 rounded-lg border border-border bg-surface p-1">
       {(['lists', 'friends'] as const).map((key) => (
@@ -23,10 +23,10 @@ export function ListsOrFriends({ slug, open, requests }: { slug: GameSlug; open:
           className="press flex h-9 flex-1 items-center justify-center gap-2 rounded-md text-sm text-dim aria-[current]:bg-raised aria-[current]:font-semibold aria-[current]:text-ink"
         >
           {key === 'lists' ? 'Lists' : 'Friends'}
-          {key === 'friends' && requests > 0 && (
+          {key === 'friends' && news > 0 && (
             <span className="rounded-full bg-accent px-1.5 text-xs font-semibold text-[light-dark(#fff,#09090b)]">
-              {requests}
-              <span className="sr-only"> waiting for your answer</span>
+              {news}
+              <span className="sr-only"> unread messages and requests</span>
             </span>
           )}
         </Link>
@@ -38,7 +38,10 @@ export function ListsOrFriends({ slug, open, requests }: { slug: GameSlug; open:
 export const friendHref = (slug: GameSlug, name: string) => `/app/${slug}/friends/${encodeURIComponent(name)}`
 
 /** The user's friends, requests in both directions, and a search for more. */
-export function Friends({ slug, friends, received, sent }: { slug: GameSlug } & FriendLists) {
+export function Friends({ slug, friends, received, sent, chats }: { slug: GameSlug } & FriendLists) {
+  const chatWith = new Map(chats.map((c) => [c.name, c]))
+  // Those who wrote last come first.
+  const sorted = [...chatWith.keys(), ...friends.filter((name) => !chatWith.has(name))]
   const [query, setQuery] = useState('')
   const [busy, start] = useTransition()
   const { found, wanted } = usePeople(query, findPeople)
@@ -108,8 +111,27 @@ export function Friends({ slug, friends, received, sent }: { slug: GameSlug } & 
             Search for someone’s username above. Once they accept, you see each other’s public lists and which cards you could trade.
           </EmptyMessage>
         ) : (
-          <People names={friends} href={(name) => friendHref(slug, name)}>
-            {() => <Icon name="down" className="size-5 -rotate-90 text-muted" />}
+          <People
+            names={sorted}
+            href={(name) => friendHref(slug, name)}
+            details={(name) => {
+              const chat = chatWith.get(name)
+              return chat && `${chat.mine ? 'You: ' : ''}${chat.text}`
+            }}
+          >
+            {(name) => {
+              const unread = chatWith.get(name)?.unread ?? 0
+              return (
+                <Link
+                  href={`${friendHref(slug, name)}/chat`}
+                  aria-label={`Chat with ${name}${unread ? `, ${unread} unread` : ''}`}
+                  className={`relative z-1 press flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold ${unread ? 'bg-accent text-[light-dark(#fff,#09090b)]' : 'border border-border bg-raised'}`}
+                >
+                  <Icon name="chat" className="size-[18px]" />
+                  {unread > 0 && unread}
+                </Link>
+              )
+            }}
           </People>
         )}
       </section>
@@ -124,16 +146,25 @@ export function Friends({ slug, friends, received, sent }: { slug: GameSlug } & 
   )
 }
 
-function People(props: { names: string[]; href?: (name: string) => string; children: (name: string) => React.ReactNode }) {
+function People(props: {
+  names: string[]
+  href?: (name: string) => string
+  /** A second line. */
+  details?: (name: string) => string | undefined
+  children: (name: string) => React.ReactNode
+}) {
   return (
     <ul className="mt-2.5 grid grid-cols-1 gap-2 lg:grid-cols-2">
       {props.names.map((name) => (
         <li key={name} className={`panel relative flex min-h-14 items-center gap-2 px-3.5 py-2 ${props.href ? 'transition-colors hover:border-muted' : ''}`}>
           <Icon name="person" className="size-5 shrink-0 text-muted" />
           {props.href ? (
-            <Link href={props.href(name)} className="min-w-0 flex-1 truncate text-sm font-medium after:absolute after:inset-0 after:rounded-lg">
-              {name}
-            </Link>
+            <span className="min-w-0 flex-1">
+              <Link href={props.href(name)} className="block truncate text-sm font-medium after:absolute after:inset-0 after:rounded-lg">
+                {name}
+              </Link>
+              {props.details?.(name) && <span className="block truncate text-xs text-muted">{props.details(name)}</span>}
+            </span>
           ) : (
             <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
           )}

@@ -67,7 +67,7 @@ export async function addFriend(
     if (!row) {
       const waiting = await tx.$count(friendships, and(eq(friendships.fromId, userId), inArray(friendships.state, ['SENT', 'DECLINED'])))
       if (waiting >= MOST_SENT) return 'too many'
-      await tx.insert(friendships).values({ fromId: userId, toId: other.id, state: 'SENT' })
+      await tx.insert(friendships).values({ fromId: userId, toId: other.id, state: 'SENT', changedAt: Date.now() })
       return result('sent', true)
     }
     if (row.state === 'ACCEPTED') return result('friends', false)
@@ -77,10 +77,10 @@ export async function addFriend(
     }
     if (row.state === 'WITHDRAWN') {
       // Nothing to accept any more, so this is a request of its own.
-      await tx.update(friendships).set({ fromId: userId, toId: other.id, state: 'SENT' }).where(between(userId, other.id))
+      await tx.update(friendships).set({ fromId: userId, toId: other.id, state: 'SENT', changedAt: Date.now() }).where(between(userId, other.id))
       return result('sent', true)
     }
-    await tx.update(friendships).set({ state: 'ACCEPTED' }).where(between(userId, other.id))
+    await tx.update(friendships).set({ state: 'ACCEPTED', changedAt: Date.now() }).where(between(userId, other.id))
     return result('friends', true)
   })
 }

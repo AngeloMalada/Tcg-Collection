@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -39,7 +40,9 @@ data class FloatingNavItem(
     val label: String,
     val icon: ImageVector,
     /** Always filled with the accent colour. */
-    val prominent: Boolean = false
+    val prominent: Boolean = false,
+    /** Marked with a dot. */
+    val hasNews: Boolean = false
 )
 
 /** Height of the pill itself, excluding outer margins and system insets. */
@@ -128,9 +131,17 @@ private fun FloatingNavTab(
     ) {
         Icon(
             imageVector = item.icon,
-            contentDescription = item.label,
+            contentDescription = if (item.hasNews) "${item.label}, something new" else item.label,
             tint = tint,
             modifier = Modifier.size(22.dp)
         )
+        if (item.hasNews) {
+            Box(
+                Modifier
+                    .offset(x = 13.dp, y = (-10).dp)
+                    .size(9.dp)
+                    .background(accent, CircleShape)
+            )
+        }
     }
 }
