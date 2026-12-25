@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Layers
@@ -125,6 +126,7 @@ import com.tcgvault.app.ui.screens.ListsScreen
 import com.tcgvault.app.ui.screens.AddCardSheet
 import com.tcgvault.app.ui.screens.ListDetailScreen
 import com.tcgvault.app.ui.screens.ListFormSheet
+import com.tcgvault.app.ui.screens.DuelScreen
 import com.tcgvault.app.ui.screens.ScanScreen
 import com.tcgvault.app.ui.screens.ScanToAddScreen
 import com.tcgvault.app.ui.screens.SetDetailScreen
@@ -155,6 +157,7 @@ import com.tcgvault.app.ui.viewmodel.FriendsViewModel
 import com.tcgvault.app.ui.viewmodel.OpenChat
 import com.tcgvault.app.ui.viewmodel.OpenFriend
 import com.tcgvault.app.ui.viewmodel.CardmarketViewModel
+import com.tcgvault.app.ui.viewmodel.DuelViewModel
 import com.tcgvault.app.ui.viewmodel.ScanViewModel
 import com.tcgvault.app.ui.viewmodel.TcgViewModel
 import com.tcgvault.app.ui.viewmodel.TransferViewModel
@@ -503,6 +506,9 @@ private fun TcgVaultRoot(
                                         )
                                     }
                                 }
+                                IconButton(onClick = { navController.navigate("duel") { launchSingleTop = true } }) {
+                                    Icon(Icons.Default.Casino, contentDescription = "Duel mode", tint = TextSecondary)
+                                }
                                 IconButton(onClick = onToggleLightMode) {
                                     Icon(
                                         imageVector = if (lightMode) Icons.Default.DarkMode else Icons.Default.LightMode,
@@ -581,6 +587,13 @@ private fun TcgVaultRoot(
                         },
                         bottomContentPadding = floatingBarClearance
                     )
+                }
+
+                composable("duel") {
+                    val app = context.applicationContext as TcgVaultApp
+                    val counter: DuelViewModel = viewModel(factory = DuelViewModel.Factory(app, selectedGame))
+                    val duel by counter.duel.collectAsState()
+                    DuelScreen(selectedGame, duel, update = counter::update, onBack = { navController.popBackStack() })
                 }
 
                 composable("scan-to-add") {
@@ -928,7 +941,7 @@ private fun TcgVaultRoot(
                     hostState = snackbarHostState,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 )
-                Box(
+                if (currentRoute != "duel") Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(

@@ -37,7 +37,7 @@ export function GameSelector({ slug }: { slug: GameSlug }) {
   return (
     <Menu
       label="Select game"
-      className="flex h-9 items-center gap-2 rounded-lg border border-border bg-surface px-2.5 text-sm font-semibold"
+      className="flex h-9 items-center gap-2 rounded-lg border border-border bg-surface px-2.5 text-sm font-semibold whitespace-nowrap"
       items={Object.keys(GAMES)
         .filter(isGameSlug)
         .map((key) => ({
@@ -53,7 +53,9 @@ export function GameSelector({ slug }: { slug: GameSlug }) {
         }))}
     >
       <GameLogo slug={slug} />
-      {GAMES[slug].name}
+      {/* There is little room at the top of a phone. */}
+      <span className="sm:hidden">{GAMES[slug].name.split(':')[0]}</span>
+      <span className="max-sm:hidden">{GAMES[slug].name}</span>
       <Icon name="down" className="size-4 text-dim transition-transform group-aria-expanded:rotate-180" />
     </Menu>
   )
@@ -88,6 +90,19 @@ export function ThemeToggle() {
     >
       <Icon name={next} className="size-[18px]" />
     </button>
+  )
+}
+
+export function DuelLink({ slug }: { slug: GameSlug }) {
+  return (
+    <Link
+      href={`/app/${slug}/duel`}
+      aria-label="Duel mode"
+      className="press flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface text-sm font-semibold sm:px-2.5"
+    >
+      <Icon name="dice" className="size-[18px] text-dim" />
+      <span className="max-sm:hidden">Duel mode</span>
+    </Link>
   )
 }
 

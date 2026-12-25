@@ -294,8 +294,9 @@ fun TopLeftGameSelector(
                     ) {
                         GameLogo(game = game, sizeDp = 18)
                         Text(
-                            text = game.displayName,
+                            text = game.displayName.substringBefore(':'), // there is little room at the top of a phone
                             style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
                             fontWeight = FontWeight.SemiBold,
                             color = TextPrimary
                         )

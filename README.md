@@ -35,6 +35,8 @@ Both apps have the same screens, and open each other's card lists.
   of each card it sees in the collection. Android reads with ML Kit. The web app
   runs PP-OCR in a worker; its models, about 30 MB, are copied from `node_modules` to `apps/web/public/ocr` before `dev`
   and `build`, and load on the first scan.
+- **Duel mode.** Counts life for Yu-Gi-Oh!, Magic and Commander, with dice and a coin. It never leaves the device: the rules are
+  in `apps/web/lib/duel.ts` and, the same, in Android's `data/model/Duel.kt`.
 - **Cardmarket.** `GET /v1/catalog/cardmarket` gives the product pages of a card. Magic's come from Scryfall.
   Yu-Gi-Oh!'s are matched to Cardmarket's public product list, which is stored daily and names neither rarities nor
   expansions; `apps/api/src/cardmarket.ts` works those out. If a set has several versions, the apps ask which one.
