@@ -36,6 +36,7 @@ export type Trade = InferResponseType<Me['friends'][':name']['trade']['$get'], 2
 export type TradeCard = Trade['give'][number]
 /** The Yu-Gi-Oh! archetypes that do best in tournaments. */
 export type Ranking = InferResponseType<V1['catalog']['meta']['$get'], 200>
+export type MagicFormat = InferResponseType<V1['catalog']['meta']['formats']['$get'], 200>['formats'][number]
 export type MetaDeckSummary = InferResponseType<V1['catalog']['meta']['decks']['$get'], 200>['decks'][number]
 /** A tournament deck with the user's copies of its cards. */
 export type MetaDeck = InferResponseType<Me['decks'][':id']['$get'], 200>

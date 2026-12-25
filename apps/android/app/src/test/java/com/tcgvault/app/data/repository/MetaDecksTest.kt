@@ -10,6 +10,8 @@ import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.OwnedMetaDeck
 import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.model.archetypeName
+import com.tcgvault.app.data.model.magicArchetype
 import com.tcgvault.app.data.remote.ApiClient
 import com.tcgvault.app.data.remote.DeckSection
 import kotlinx.coroutines.flow.first
@@ -70,6 +72,34 @@ class MetaDecksTest {
         assertEquals(listOf(3, 1, 1), deck.cards.map { it.owned })
         assertEquals(DeckSection.SIDE, deck.cards.last().card.section)
         assertEquals(listOf(6, 5, 1), listOf(deck.total, deck.owned, deck.missing))
+    }
+
+    @Test
+    fun magicDecksAreOfAFormat() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"formats":[{"id":"EDH","name":"Commander"}]}"""))
+        assertEquals(listOf("Commander"), api.fetchMagicFormats().map { it.name })
+        assertEquals("/v1/catalog/meta/formats", server.takeRequest().path)
+        server.enqueue(MockResponse().setBody("""{"since":"2026-11-25","total":3,"archetypes":[{"name":"Kraum + Tymna","decks":2,"imageUrl":null}]}"""))
+        assertEquals(2, api.fetchMetaRanking("EDH").archetypes.single().decks)
+        assertEquals("/v1/catalog/meta?format=EDH", server.takeRequest().path)
+
+        val archetype = magicArchetype("EDH", "Kraum + Tymna")
+        server.enqueue(MockResponse().setBody("""{"decks":[]}"""))
+        api.fetchMetaDecks(archetype)
+        assertEquals("mtg:EDH:Kraum + Tymna", server.takeRequest().requestUrl!!.queryParameter("archetype"))
+        assertEquals(listOf("Kraum + Tymna", "Blue-Eyes"), listOf(archetypeName(archetype), archetypeName("Blue-Eyes")))
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"id":"mtg:EDH:new:ann","name":"Kraum + Tymna","player":"Ann","tournament":"New","placement":"Winner","players":20,
+                "played":"20 December","url":"https://topdeck.gg/bracket/new","cards":[
+                {"section":"commander","name":"Kraum","cardType":"Creature","imageUrl":null,"quantity":1,"card":null}]}"""
+            )
+        )
+        val deck = OwnedMetaDeck(api.fetchMetaDeck("mtg:EDH:new:ann"), mapOf("kraum" to 1))
+        assertEquals(TcgGame.MTG, deck.game)
+        assertEquals(DeckSection.COMMANDER, deck.cards.single().card.section)
+        assertEquals(0, deck.missing)
     }
 
     @Test

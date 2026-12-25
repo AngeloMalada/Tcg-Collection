@@ -335,7 +335,7 @@ class ListsViewModel(
 
     /** For a new list with the cards of a tournament deck. */
     fun openForm(deck: OwnedMetaDeck) {
-        openForm(TcgGame.YUGIOH)
+        openForm(deck.game)
         _form.value = _form.value?.copy(deck = deck)
     }
 

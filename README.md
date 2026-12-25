@@ -35,6 +35,8 @@ Both apps have the same screens, and open each other's card lists.
   of each card it sees in the collection. Android reads with ML Kit. The web app
   runs PP-OCR in a worker; its models, about 30 MB, are copied from `node_modules` to `apps/web/public/ocr` before `dev`
   and `build`, and load on the first scan.
+- **Duel mode.** Counts life for Yu-Gi-Oh!, Magic and Commander, with dice and a coin. It never leaves the device: the rules are
+  in `apps/web/lib/duel.ts` and, the same, in Android's `data/model/Duel.kt`.
 - **Cardmarket.** `GET /v1/catalog/cardmarket` gives the product pages of a card. Magic's come from Scryfall.
   Yu-Gi-Oh!'s are matched to Cardmarket's public product list, which is stored daily and names neither rarities nor
   expansions; `apps/api/src/cardmarket.ts` works those out. If a set has several versions, the apps ask which one.
@@ -50,7 +52,9 @@ Both apps have the same screens, and open each other's card lists.
   (`apps/api/src/meta.ts`). A list can be made from a deck: from all of it, or only from the cards the user lacks. The
   second kind says how many copies the deck needs and shows the ones still missing, so it follows the collection. The
   ranking is read once a day, a decklist once, and the last ones stay when that fails: these pages of YGOPRODeck are not
-  part of its documented API and may change.
+  part of its documented API and may change. Magic has a ranking for each format from the API of
+  [TopDeck.gg](https://topdeck.gg) (`apps/api/src/topdeck.ts`), which needs a free key in `TOPDECK_API_KEY` and a link
+  to it wherever its results are shown. Without a key the Magic catalog has no Meta section.
 - **Web** has a landing page at `/`, which links to the newest APK on GitHub, and the app at `/app`. Links to lists stay
   outside `/app`, as the Android app opens and sends them. The app talks to the API
   from the Next.js server only. Clerk's middleware (`apps/web/proxy.ts`) keeps the session fresh there.

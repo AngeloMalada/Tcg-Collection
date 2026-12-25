@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Layers
@@ -125,6 +126,7 @@ import com.tcgvault.app.ui.screens.ListsScreen
 import com.tcgvault.app.ui.screens.AddCardSheet
 import com.tcgvault.app.ui.screens.ListDetailScreen
 import com.tcgvault.app.ui.screens.ListFormSheet
+import com.tcgvault.app.ui.screens.DuelScreen
 import com.tcgvault.app.ui.screens.ScanScreen
 import com.tcgvault.app.ui.screens.ScanToAddScreen
 import com.tcgvault.app.ui.screens.SetDetailScreen
@@ -155,12 +157,14 @@ import com.tcgvault.app.ui.viewmodel.FriendsViewModel
 import com.tcgvault.app.ui.viewmodel.OpenChat
 import com.tcgvault.app.ui.viewmodel.OpenFriend
 import com.tcgvault.app.ui.viewmodel.CardmarketViewModel
+import com.tcgvault.app.ui.viewmodel.DuelViewModel
 import com.tcgvault.app.ui.viewmodel.ScanViewModel
 import com.tcgvault.app.ui.viewmodel.TcgViewModel
 import com.tcgvault.app.ui.viewmodel.TransferViewModel
 import com.tcgvault.app.data.model.ListLink
 import com.tcgvault.app.data.model.PortfolioRange
 import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.model.gameOfMeta
 import com.tcgvault.app.data.model.cardCount
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -349,6 +353,10 @@ private fun TcgVaultRoot(
     val cardLists = remember { CardListActions(listsViewModel::listsOf, listsViewModel::adjustCardOnList) }
 
     val ranking by metaViewModel.ranking.collectAsState()
+    val magicRanking by metaViewModel.magicRanking.collectAsState()
+    val formats by metaViewModel.formats.collectAsState()
+    val format by metaViewModel.format.collectAsState()
+    LaunchedEffect(selectedGame) { if (selectedGame == TcgGame.MTG) metaViewModel.loadFormats() }
     val metaDecks by metaViewModel.decks.collectAsState()
     val metaDeck by metaViewModel.deck.collectAsState()
 
@@ -503,6 +511,9 @@ private fun TcgVaultRoot(
                                         )
                                     }
                                 }
+                                IconButton(onClick = { navController.navigate("duel") { launchSingleTop = true } }) {
+                                    Icon(Icons.Default.Casino, contentDescription = "Duel mode", tint = TextSecondary)
+                                }
                                 IconButton(onClick = onToggleLightMode) {
                                     Icon(
                                         imageVector = if (lightMode) Icons.Default.DarkMode else Icons.Default.LightMode,
@@ -573,14 +584,24 @@ private fun TcgVaultRoot(
                         onCreateCustomPrecon = viewModel::createCustomPrecon,
                         onToggleSetFavorite = viewModel::toggleSetFavorite,
                         onTogglePreconFavorite = viewModel::togglePreconFavorite,
-                        ranking = ranking,
-                        onLoadRanking = metaViewModel::loadRanking,
+                        ranking = if (selectedGame == TcgGame.MTG) magicRanking else ranking,
+                        formats = if (selectedGame == TcgGame.MTG) formats else emptyList(),
+                        selectedFormat = format,
+                        onSelectFormat = metaViewModel::selectFormat,
+                        onLoadRanking = { metaViewModel.loadRanking(selectedGame) },
                         onOpenArchetype = {
                             metaViewModel.openArchetype(it) // before the screen could show the previous one's decks
                             navController.navigate("archetype/${Uri.encode(it)}") { launchSingleTop = true }
                         },
                         bottomContentPadding = floatingBarClearance
                     )
+                }
+
+                composable("duel") {
+                    val app = context.applicationContext as TcgVaultApp
+                    val counter: DuelViewModel = viewModel(factory = DuelViewModel.Factory(app, selectedGame))
+                    val duel by counter.duel.collectAsState()
+                    DuelScreen(selectedGame, duel, update = counter::update, onBack = { navController.popBackStack() })
                 }
 
                 composable("scan-to-add") {
@@ -632,7 +653,7 @@ private fun TcgVaultRoot(
                         state = state,
                         onBack = { navController.popBackStack() },
                         onCreateList = listsViewModel::openForm,
-                        onOpenCard = { listsViewModel.showVersions(TcgGame.YUGIOH, it) },
+                        onOpenCard = { listsViewModel.showVersions(gameOfMeta(deckId), it) },
                         onRetry = { metaViewModel.openDeck(deckId) },
                         bottomContentPadding = floatingBarClearance
                     )
@@ -928,7 +949,7 @@ private fun TcgVaultRoot(
                     hostState = snackbarHostState,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 )
-                Box(
+                if (currentRoute != "duel") Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(

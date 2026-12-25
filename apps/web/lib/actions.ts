@@ -8,7 +8,7 @@ import type { Game, GameSlug } from './games'
 import type { TextLine } from './ocr'
 import type { SharedLine } from './shared-list'
 import { newsOf } from './chat'
-import type { ListType, Message } from './types'
+import type { ListType, Message, Ranking } from './types'
 
 /*
  * Everything the browser can ask this server to do. The API validates all input and checks the
@@ -155,6 +155,17 @@ export async function searchNames(game: Game, q: string) {
 /** Cards of any version whose names match [q], with how many copies the user has. */
 export async function searchCards(game: Game, q: string) {
   return (await read((await userApi()).me.cards.$get({ query: { game, q } }))).cards
+}
+
+/** The decks that do best in tournaments of a format of Magic. */
+export async function readRanking(format: string): Promise<Ranking | { error: string }> {
+  try {
+    const res = await publicApi.catalog.meta.$get({ query: { format } })
+    return res.ok ? await res.json() : ((await res.json()) as { error: string })
+  } catch (err) {
+    console.error(err)
+    return { error: UNREACHABLE }
+  }
 }
 
 export async function findPrintings(game: Game, name: string) {

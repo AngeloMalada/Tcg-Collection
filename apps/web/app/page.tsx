@@ -21,6 +21,7 @@ const MORE = [
   ['value', 'Price history', 'See for every card how its price moved since you started following it.'],
   ['person', 'Trade with friends', 'Add friends, see their public lists and the cards you could trade, with what both sides are worth.'],
   ['chat', 'Talk it over', 'Write to your friends in the app, and send them a trade you put together.'],
+  ['dice', 'Duel mode', 'Count life for Yu-Gi-Oh!, Magic and Commander on one phone, with dice and a coin.'],
   ['sort', 'Your order', 'Sort by price, rarity, set or name, and keep favourites on top.'],
   ['download', 'Your cards, your file', 'Export your collection as a spreadsheet, and import the one you kept in another app.'],
   ['share', 'Lists as text', 'Copy a list as plain text to paste it into a chat or a shop’s order form.'],
@@ -104,7 +105,7 @@ export default async function LandingPage() {
             image={<Phone src="/landing/meta.webp" alt="A tournament deck, with how many of its cards you own" />}
             title="Build the decks that win"
           >
-            Browse the Yu-Gi-Oh! decks that do best in tournaments, with full decklists. Turn one into a list of the
+            Browse the Yu-Gi-Oh! and Magic decks that do best in tournaments, Commander included, with full decklists. Turn one into a list of the
             whole deck, or of only the cards you’re missing. That list gets shorter as you collect them.
           </Showcase>
         </div>

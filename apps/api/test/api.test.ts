@@ -1098,7 +1098,7 @@ test('people are told when a card they have or want changed by their percentage'
 })
 
 test('the top archetypes and their decks are read once a day, and kept when that fails', async () => {
-  const first = await ok(await meta.$get())
+  const first = await ok(await meta.$get({ query: {} }))
   expect(first).toEqual({
     since: '2026-12-04',
     total: 100,
@@ -1111,7 +1111,7 @@ test('the top archetypes and their decks are read once a day, and kept when that
   expect(decks.map((d) => d.id)).toEqual(['blue-eyes-turbo-7', 'new-8'])
   expect(decks[0]).toMatchObject({ player: 'Seto K.', placement: 'Winner', players: 41, played: '4 days ago' })
   expect((await meta.decks.$get({ query: { archetype: 'Nothing' } })).status).toBe(404)
-  await ok(await meta.$get())
+  await ok(await meta.$get({ query: {} }))
   expect([count('getTopArchetypes'), count('getDecks')]).toEqual([1, 1])
 
   await age()
@@ -1119,12 +1119,98 @@ test('the top archetypes and their decks are read once a day, and kept when that
   upstream['getTopArchetypes.php'] = { error: 'Changed' }
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   try {
-    expect(await ok(await meta.$get())).toEqual(first)
+    expect(await ok(await meta.$get({ query: {} }))).toEqual(first)
     await vi.waitFor(() => expect(log).toHaveBeenCalled())
-    expect(await ok(await meta.$get())).toEqual(first)
+    expect(await ok(await meta.$get({ query: {} }))).toEqual(first)
   } finally {
     upstream['getTopArchetypes.php'] = answer
     log.mockRestore()
+  }
+})
+
+test('Magic tournament decks come from TopDeck.gg, once there is a key', async () => {
+  const as = await signIn()
+  expect(await ok(await meta.formats.$get())).toEqual({ formats: [] })
+  expect((await meta.$get({ query: { format: 'EDH' } })).status).toBe(404)
+  vi.stubEnv('TOPDECK_API_KEY', 'fill-me-in')
+  expect(await ok(await meta.formats.$get())).toEqual({ formats: [] })
+  vi.stubEnv('TOPDECK_API_KEY', 'secret')
+
+  const seats = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `Player ${i}`, id: `p${i}` }))
+  const named = [
+    { name: 'Ann', id: 'ann', leader: 'Kraum / Tymna' },
+    { name: 'Bo', id: 'bo', leader: 'Cat Collector' },
+    { name: 'Cy', id: 'cy' }, // has not said what they played
+    { name: 'Di', id: 'di', leader: 'Kraum / Tymna' },
+    { name: 'Ed', id: 'ed', leader: 'Not in the top' },
+  ]
+  const start = Date.UTC(2026, 11, 20) / 1000
+  const added = {
+    'topdeck.gg/api/v2/tournaments/old/players/di': { decklist: 'https://example.com/deck' },
+    'topdeck.gg/api/v2/tournaments/new/players/ann': {
+      deckObj: {
+        metadata: { game: 'Magic: The Gathering' },
+        Commanders: { 'Cat Collector': { id: 'x', count: 1 } },
+        Mainboard: { 'Sol Ring': { count: 1 }, 'Unheard Of': { count: 2 } },
+      },
+    },
+    'topdeck.gg/api/v2/tournaments/new/players/bo': { decklist: '~~Commanders~~\n1 Cat Collector\n\n~~Mainboard~~\n1x Sol Ring\n7 Plains' },
+    'topdeck.gg/api/v2/tournaments': [
+      { TID: 'old', tournamentName: 'Old', startDate: start - 86400, topCut: 0, standings: [named[3], ...seats(15)] },
+      { TID: 'new', tournamentName: 'New', startDate: start, topCut: 3, standings: [...named, ...seats(15)] },
+      { TID: 'team', isTeamEvent: true, startDate: start, standings: [{ id: 'x', leader: 'Team' }, ...seats(20)] },
+    ],
+  }
+  Object.assign(upstream, added)
+  const collection = upstream['cards/collection']
+  upstream['cards/collection'] = {
+    data: [
+      { id: 'cc', set: 'fdn', name: 'Cat Collector', type_line: 'Legendary Creature', image_uris: { normal: 'https://img/cc.jpg' } },
+      { id: 'sr', set: 'fdn', name: 'Sol Ring', type_line: 'Artifact' },
+    ],
+  }
+  try {
+    const found = await ok(await meta.$get({ query: { format: 'EDH' } }))
+    expect(found).toMatchObject({
+      total: 3,
+      archetypes: [
+        { name: 'Kraum + Tymna', decks: 2, imageUrl: null },
+        { name: 'Cat Collector', decks: 1, imageUrl: 'https://img/cc.jpg' },
+      ],
+    })
+    expect((await meta.$get({ query: { format: 'Nothing' } })).status).toBe(404)
+    const { decks } = await ok(await meta.decks.$get({ query: { archetype: 'mtg:EDH:Kraum + Tymna' } }))
+    expect(decks).toEqual([
+      { id: 'mtg:EDH:new:ann', name: 'Kraum + Tymna', player: 'Ann', tournament: 'New', placement: 'Winner', players: 20, played: '20 December' },
+      { id: 'mtg:EDH:old:di', name: 'Kraum + Tymna', player: 'Di', tournament: 'Old', placement: 'Winner', players: 16, played: '19 December' },
+    ])
+    expect((await meta.decks.$get({ query: { archetype: 'mtg:EDH:Nothing' } })).status).toBe(404)
+    expect((await meta.decks.$get({ query: { archetype: 'mtg:Nothing:x' } })).status).toBe(404)
+    expect(count('topdeck.gg/api/v2/tournaments')).toBe(1)
+
+    const deck = async (id: string) => client.v1.me.decks[':id'].$get({ param: { id } }, as)
+    const opened = await ok(await deck('mtg:EDH:new:ann'))
+    expect(opened.url).toBe('https://topdeck.gg/bracket/new')
+    expect(opened.cards.map((c) => [c.section, c.name, c.cardType, c.quantity])).toEqual([
+      ['commander', 'Cat Collector', 'Legendary Creature', 1],
+      ['main', 'Sol Ring', 'Artifact', 1],
+      ['main', 'Unheard Of', '', 2],
+    ])
+    const text = await ok(await deck('mtg:EDH:new:bo'))
+    expect(text.cards.map((c) => [c.section, c.name, c.quantity])).toEqual([
+      ['commander', 'Cat Collector', 1], ['main', 'Sol Ring', 1], ['main', 'Plains', 7],
+    ])
+    expect((await deck('mtg:EDH:old:di')).status).toBe(404) // only a link
+    expect((await deck('mtg:EDH:new:someone')).status).toBe(404)
+
+    await sync(as, { since: 0, changes: [{ kind: 'collection', key: 'mtg:fdn:sr', data: entry(1) }] })
+    const id = await makeList(as, { game: 'MTG', deck: { id: 'mtg:EDH:new:ann', missingOnly: true } })
+    const { entries } = await ok(await open(id, as))
+    expect(entries.map((e) => [e.cardName, e.quantity])).toEqual([['Cat Collector', 1], ['Unheard Of', 2]])
+  } finally {
+    for (const key of Object.keys(added)) delete upstream[key]
+    upstream['cards/collection'] = collection
+    vi.unstubAllEnvs()
   }
 })
 

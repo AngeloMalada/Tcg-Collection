@@ -59,6 +59,8 @@ import com.tcgvault.app.data.model.FuzzySearch
 import com.tcgvault.app.data.model.OwnedMetaCard
 import com.tcgvault.app.data.model.OwnedMetaDeck
 import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.model.archetypeName
+import com.tcgvault.app.data.model.gameOfMeta
 import com.tcgvault.app.data.remote.DeckSection
 import com.tcgvault.app.data.remote.MetaArchetype
 import com.tcgvault.app.data.remote.MetaDeckSummary
@@ -79,11 +81,18 @@ import com.tcgvault.app.ui.viewmodel.Load
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-private const val RANKING_URL = "https://ygoprodeck.com/tournaments/top-archetypes/"
+/** Where the results come from. Both want to be named wherever they are shown. */
+private class Site(val name: String, val url: String, val tournaments: String)
+
+private fun siteOf(game: TcgGame) = when (game) {
+    TcgGame.YUGIOH -> Site("YGOPRODeck", "https://ygoprodeck.com/tournaments/top-archetypes/", "TCG tournaments")
+    TcgGame.MTG -> Site("TopDeck.gg", "https://topdeck.gg", "tournaments of 16 players or more")
+}
 
 /** The archetypes with the most top places in tournaments, in the catalog. */
 @Composable
 fun MetaRankingList(
+    game: TcgGame,
     ranking: Load<MetaRanking>,
     query: String,
     onOpen: (archetype: String) -> Unit,
@@ -101,13 +110,14 @@ fun MetaRankingList(
     ) {
         item(key = "credit") {
             val since = remember(found.since) { longDate(found.since)?.let { " since $it" }.orEmpty() }
-            Source("Most top places in TCG tournaments$since. Results from ", RANKING_URL, ".")
+            val site = siteOf(game)
+            Source("Most top places in ${site.tournaments}$since. Results from ", site, site.url, ".")
         }
         if (shown.isEmpty()) {
             item(key = "none") { Message("No matching decks", "Try a different search.") }
         }
         items(shown, key = { it.value.name }) { (index, archetype) ->
-            ArchetypeCard(index + 1, archetype, found.total, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
+            ArchetypeCard(game, index + 1, archetype, found.total, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
                 onOpen(archetype.name)
             }
         }
@@ -115,7 +125,7 @@ fun MetaRankingList(
 }
 
 @Composable
-private fun ArchetypeCard(rank: Int, archetype: MetaArchetype, total: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun ArchetypeCard(game: TcgGame, rank: Int, archetype: MetaArchetype, total: Int, modifier: Modifier, onClick: () -> Unit) {
     val share = archetype.decks.toFloat() / total.coerceAtLeast(1)
     Panel(modifier, onClick) {
         Row(
@@ -124,7 +134,7 @@ private fun ArchetypeCard(rank: Int, archetype: MetaArchetype, total: Int, modif
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Mono("$rank", TextMuted, Modifier.width(22.dp), textAlign = TextAlign.Center)
-            Art(archetype.imageUrl)
+            Art(archetype.imageUrl, game)
             Column(modifier = Modifier.weight(1f)) {
                 Title(archetype.name)
                 Spacer(modifier = Modifier.height(8.dp))
@@ -160,7 +170,7 @@ fun ArchetypeScreen(
     bottomContentPadding: Dp
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        Header(archetype, (decks as? Load.Ready)?.let { "${it.value.size} tournament decklists" }, TextMuted, onBack)
+        Header(archetypeName(archetype), (decks as? Load.Ready)?.let { "${it.value.size} tournament decklists" }, TextMuted, onBack)
         HorizontalDivider(color = SubtleBorder)
         Loaded(decks, onRetry) { found ->
             LazyColumn(
@@ -191,7 +201,10 @@ fun ArchetypeScreen(
                         }
                     }
                 }
-                item { Source("Decklists from ", RANKING_URL, ".") }
+                item {
+                    val site = siteOf(gameOfMeta(archetype))
+                    Source("Decklists from ", site, site.url, ".")
+                }
             }
         }
     }
@@ -245,7 +258,7 @@ private fun DeckCards(
             Column {
                 Title(deck.tournament)
                 Detail(joined(deck.placement, deck.players?.let { "$it players" }, deck.player), TextSecondary)
-                Source("From ", deck.url, ". Copies of any version count as owned.")
+                Source("From ", siteOf(found.game), deck.url, ". Copies of any version count as owned.")
                 Spacer(modifier = Modifier.height(10.dp))
                 Button(
                     onClick = onCreateList,
@@ -275,14 +288,14 @@ private fun DeckCards(
                 }
             }
             items(cards, key = { "$section|${it.card.name}" }) { item ->
-                DeckCardRow(item) { onOpenCard(item.card.name) }
+                DeckCardRow(found.game, item) { onOpenCard(item.card.name) }
             }
         }
     }
 }
 
 @Composable
-private fun DeckCardRow(item: OwnedMetaCard, onClick: () -> Unit) {
+private fun DeckCardRow(game: TcgGame, item: OwnedMetaCard, onClick: () -> Unit) {
     val (card, owned) = item
     Panel(onClick = onClick) {
         Row(
@@ -290,7 +303,7 @@ private fun DeckCardRow(item: OwnedMetaCard, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Art(card.imageUrl)
+            Art(card.imageUrl, game)
             Column(modifier = Modifier.weight(1f)) {
                 Title("${card.quantity}× ${card.name}")
                 Detail(card.cardType, TextMuted)
@@ -442,12 +455,12 @@ internal fun Mono(
 
 /** Says where the decks come from, with a link to it. */
 @Composable
-private fun Source(before: String, url: String, after: String) {
+private fun Source(before: String, site: Site, url: String, after: String) {
     val link = TextLinkStyles(SpanStyle(color = TextPrimary, textDecoration = TextDecoration.Underline))
     Text(
         text = buildAnnotatedString {
             append(before)
-            withLink(LinkAnnotation.Url(url, link)) { append("YGOPRODeck") }
+            withLink(LinkAnnotation.Url(url, link)) { append(site.name) }
             append(after)
         },
         style = MaterialTheme.typography.bodyMedium,

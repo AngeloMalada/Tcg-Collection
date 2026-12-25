@@ -1,4 +1,4 @@
-import { GameSelector, SettingsLink, ThemeToggle } from '@/components/chrome'
+import { DuelLink, GameSelector, SettingsLink, ThemeToggle } from '@/components/chrome'
 import { gameFrom } from '@/lib/api'
 
 /** The screens opened by the bar at the bottom. */
@@ -10,6 +10,7 @@ export default async function TabsLayout({ children, params }: LayoutProps<'/app
         <div className="page flex items-center justify-between py-2.5">
           <GameSelector slug={slug} />
           <div className="flex gap-2">
+            <DuelLink slug={slug} />
             <ThemeToggle />
             <SettingsLink slug={slug} />
           </div>

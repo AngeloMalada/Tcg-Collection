@@ -26,7 +26,7 @@ import { CURSOR, news, tellOfFriend, tellOfMessage } from '../news.js'
 import { priceHistory } from '../history.js'
 import * as lists from '../lists.js'
 import { cardsById, cardStates, customCards, setNames } from '../lists.js'
-import { findMetaDeck, listFromDeck, withOwned } from '../meta.js'
+import { findMetaDeck, gameOfDeck, listFromDeck, withOwned } from '../meta.js'
 import type { CardRow, Game } from '../schema.js'
 import { nameKey, parseDecklist } from '../names.js'
 import { portfolio } from '../portfolio.js'
@@ -307,7 +307,7 @@ export const meRoutes = new Hono<AuthEnv>()
       const userId = c.get('user').id
       const { id, people, deck, ...settings } = c.req.valid('json')
       const from = deck && (await findMetaDeck(deck.id))
-      if (deck && (!from || settings.game !== 'YUGIOH')) return c.json({ error: 'No such deck.' }, 404)
+      if (deck && (!from || settings.game !== gameOfDeck(deck.id))) return c.json({ error: 'No such deck.' }, 404)
       const cards = from ? listFromDeck(from.cards) : []
       const missingOnly = deck?.missingOnly || undefined
       const now = Date.now()
@@ -327,7 +327,7 @@ export const meRoutes = new Hono<AuthEnv>()
   .get('/decks/:id', async (c) => {
     const [deck, owned] = await Promise.all([
       findMetaDeck(c.req.param('id')),
-      lists.ownedByName(c.get('user').id, 'YUGIOH'),
+      lists.ownedByName(c.get('user').id, gameOfDeck(c.req.param('id'))),
     ])
     if (!deck) return c.json({ error: 'No such deck.' }, 404)
     return c.json({ ...deck, cards: withOwned(deck.cards, owned).map(({ card: _, ...card }) => card) }, 200)

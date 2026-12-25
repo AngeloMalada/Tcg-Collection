@@ -2,10 +2,10 @@
 
 import Link from 'next/link'
 import { useDeferredValue, useState } from 'react'
-import { CATEGORIES, GAMES, type GameSlug } from '@/lib/games'
+import { CATEGORIES, GAMES, type GameSlug, magicArchetype } from '@/lib/games'
 import { searchCards } from '@/lib/actions'
 import { search } from '@tcg-collection/api/search'
-import type { FoundCard, OwnedSet, Precon, Ranking } from '@/lib/types'
+import type { FoundCard, MagicFormat, OwnedSet, Precon, Ranking } from '@/lib/types'
 import { CardImage } from './card-sheet'
 import { CardVersions } from './card-versions'
 import { CodeBadge, EmptyMessage, FavoriteButton, GameBadge, SearchBar, Spinner } from './controls'
@@ -14,6 +14,7 @@ import { ArchetypeCard, MetaCredit } from './meta'
 import { useGlide } from './motion'
 import { NewPrecon, PreconCard, PreconSheet } from './precons'
 import { useGrowing, useRemembered, useRememberedScroll } from './use-remembered'
+import { useMagicRanking } from './use-magic-ranking'
 import { useSearch } from './use-search'
 
 const CARDS = 'Cards'
@@ -44,15 +45,20 @@ export function Catalog(props: {
   slug: GameSlug
   sets: OwnedSet[]
   precons: Precon[]
-  /** The archetypes that do best in tournaments. */
+  /** The Yu-Gi-Oh! archetypes that do best in tournaments. */
   ranking?: Ranking
+  /** The formats of Magic there are tournament decks for. */
+  formats: MagicFormat[]
 }) {
-  const { slug, ranking } = props
+  const { slug, formats } = props
   const screen = `catalog:${slug}`
   const [category, setCategory] = useRemembered(`${screen}:category`, CATEGORIES[slug][0]!)
   const [query, setQuery] = useRemembered(`${screen}:query`, '')
   const [openId, setOpenId] = useState<string>()
   const [openCard, setOpenCard] = useState<string>()
+  const [format, setFormat] = useRemembered(`${screen}:format`, formats[0]?.id)
+  const magic = useMagicRanking(format, slug === 'mtg' && category === META)
+  const ranking = slug === 'mtg' ? magic.ranking : props.ranking
   const glide = useGlide()
   const [creating, setCreating] = useState(false)
   useRememberedScroll(`${screen}:scroll`)
@@ -77,7 +83,7 @@ export function Catalog(props: {
     ...groups.map((g): [string, number] => [g.name, g.sets.length]),
     ...(slug === 'mtg' ? [[UNIVERSES_BEYOND, beyond.sets.length + beyondPrecons.length] as [string, number]] : []),
     [PRECONS, precons.length],
-    ...(ranking ? [[META, archetypes.length] as [string, number]] : []),
+    ...(props.ranking || formats.length > 0 ? [[META, ranking && archetypes.length] as [string, number | undefined]] : []),
     [ALL, sets.length + precons.length + (cards.found?.length ?? 0)],
   ]
 
@@ -103,7 +109,7 @@ export function Catalog(props: {
   if (category === META) {
     rows.push(...archetypes.map((a) => ({ type: 'archetype' as const, ...a })))
   }
-  const [visible, end] = useGrowing(rows, screen, `${category}|${wanted}`)
+  const [visible, end] = useGrowing(rows, screen, `${category}|${wanted}|${format}`)
   const open = props.precons.find((p) => p.id === openId)
 
   return (
@@ -126,9 +132,31 @@ export function Catalog(props: {
           </button>
         ))}
       </div>
-      {category === META && ranking && <MetaCredit ranking={ranking} />}
+      {category === META && formats.length > 0 && (
+        <div role="group" aria-label="Format" className="pills mt-2">
+          {formats.map(({ id, name }) => (
+            <button key={id} type="button" className="pill" aria-pressed={id === format} onClick={() => setFormat(id)}>
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+      {category === META && ranking && <MetaCredit slug={slug} ranking={ranking} />}
       {rows.length === 0 ? (
-        showsCards && cards.searching ? (
+        category === META && !ranking ? (
+          magic.error ? (
+            <EmptyMessage title="Could not load the decks">
+              {magic.error}{' '}
+              <button type="button" className="text-ink underline underline-offset-2" onClick={magic.retry}>
+                Try again
+              </button>
+            </EmptyMessage>
+          ) : (
+            <p className="mt-6 flex justify-center">
+              <Spinner label="Loading decks..." />
+            </p>
+          )
+        ) : showsCards && cards.searching ? (
           <p className="mt-6 flex justify-center">
             <Spinner label="Searching cards..." />
           </p>
@@ -143,7 +171,12 @@ export function Catalog(props: {
         <ul ref={glide} className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-3">
           {visible.map((row) =>
             row.type === 'archetype' ? (
-              <ArchetypeCard key={row.archetype.name} {...row} total={ranking!.total} />
+              <ArchetypeCard
+                key={row.archetype.name}
+                {...row}
+                id={slug === 'mtg' ? magicArchetype(format!, row.archetype.name) : row.archetype.name}
+                total={ranking!.total}
+              />
             ) : row.type === 'card' ? (
               <CardRow key={`card:${row.card.name}`} card={row.card} slug={slug} onOpen={() => setOpenCard(row.card.name)} />
             ) : row.type === 'set' ? (
