@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { expansionNames, magicSingles, originalSetName, productsInSet, raritiesInOrder } from '../src/cardmarket.js'
+import { expansionNames, magicSingles, originalSetName, productsInSet, raritiesOf } from '../src/cardmarket.js'
 
 const sealed = [
   ['Battle Pack 2: War of the Giants Booster Box (36 Booster)', 1],
@@ -29,16 +29,32 @@ test.each([
   expect(productsInSet(products, expansions, setName)[0]?.expansion).toBe(expansion)
 })
 
+const priced = (...prices: (number | null)[]) => prices.map((price) => ({ price }))
+const unpriced = (count: number) => priced(...Array<null>(count).fill(null))
+
 test('versions get the rarities in the order Cardmarket numbers them', () => {
   const rarityCollection = [
     "Collector's Rare", 'PLatinum Secret Rare', 'Quarter Century Secret Rare', 'Secret Rare', 'Super Rare', 'Ultimate Rare', 'Ultra Rare',
   ]
-  expect(raritiesInOrder(rarityCollection, 7)).toEqual([
+  expect(raritiesOf(rarityCollection, unpriced(7))).toEqual([
     'Super Rare', 'Ultra Rare', 'Secret Rare', 'PLatinum Secret Rare', 'Quarter Century Secret Rare', "Collector's Rare", 'Ultimate Rare',
   ])
-  expect(raritiesInOrder(['Common', 'Common'], 1)).toEqual(['Common'])
-  expect(raritiesInOrder(['Common'], 2)).toEqual([null, null])
-  expect(raritiesInOrder(['Common', 'New'], 2)).toEqual([null, null])
+  expect(raritiesOf(['Common', 'Common'], unpriced(1))).toEqual(['Common'])
+  expect(raritiesOf(['Common'], unpriced(2))).toEqual([null, null])
+  expect(raritiesOf(['Common', 'New'], unpriced(2))).toEqual([null, null])
+})
+
+test('prices tell the rarest versions apart where the order does not', () => {
+  const [ultra, secret, starlight, master, collectors] = ['Ultra Rare', 'Secret Rare', 'Starlight Rare', 'Grand Master Rare', "Collector's Rare"] as const
+  // Magnificent Maestros: Fallen of Albaz, Animimicat, and The Guiding Flute, which has a version nobody named yet.
+  expect(raritiesOf([secret, starlight, ultra], priced(0.1, 0.28, 9.9))).toEqual([ultra, secret, starlight])
+  expect(raritiesOf([secret, starlight, ultra], priced(1, 14.05, 1.4))).toEqual([ultra, starlight, secret])
+  expect(raritiesOf([master, starlight, ultra], priced(0.57, 14.29, 97.55, 3140))).toEqual([null, null, starlight, master])
+  expect(raritiesOf([master, starlight, ultra], priced(0.57, 14.29, null, 3140))).toEqual([null, null, null, null])
+  expect(raritiesOf([starlight, ultra], priced(5, 20, 21))).toEqual([null, null, null])
+  // Collector's Rares are not always dearer, so only a clear difference counts.
+  expect(raritiesOf([secret, collectors], priced(6, 5))).toEqual([secret, collectors])
+  expect(raritiesOf([ultra, collectors], priced(40, 1))).toEqual([collectors, ultra])
 })
 
 test('prices of Magic cards leave out glitches and foils that do not exist', () => {
