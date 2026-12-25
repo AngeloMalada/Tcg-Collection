@@ -44,7 +44,7 @@
   var agent = navigator.userAgent;
   if (/Android/i.test(agent) && !/; wv\)|FBAN|FBAV|Instagram/i.test(agent)) {
     target = "intent://list?" + match[1] +
-      "#Intent;scheme=tcgvault;package=com.tcgvault.app;S.browser_fallback_url=" +
+      "#Intent;scheme=sidedecked;package=com.sidedecked.app;S.browser_fallback_url=" +
       encodeURIComponent(target + "&web=1") + ";end";
   }
   openButton.href = target;

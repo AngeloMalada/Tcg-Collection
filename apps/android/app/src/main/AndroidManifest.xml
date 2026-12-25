@@ -12,7 +12,7 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <application
-        android:name=".TcgVaultApp"
+        android:name=".SidedeckedApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -20,27 +20,26 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.TcgVault">
+        android:theme="@style/Theme.Sidedecked">
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.TcgVault">
+            android:theme="@style/Theme.Sidedecked">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- "Open in the Android app" on the web page of a list: tcgvault://lists/<id> -->
+            <!-- "Open in the Android app" on the web page of a list: sidedecked://lists/<id> -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="tcgvault" android:host="lists" />
+                <data android:scheme="sidedecked" android:host="lists" />
             </intent-filter>
             <!-- The https link of a list. The web app's .well-known/assetlinks.json lists this app's
-                 signing certificate, so Android opens these links here without asking. Both
-                 hosts are that web app, the second under its old name. Add no other https host:
-                 Android 11 and older verify all of them or none. -->
+                 signing certificate, so Android opens these links here without asking. Keep this
+                 the only https host: Android 11 and older verify all of them or none. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -48,10 +47,6 @@
                 <data
                     android:scheme="https"
                     android:host="sidedecked.vercel.app"
-                    android:pathPrefix="/lists/" />
-                <data
-                    android:scheme="https"
-                    android:host="tcg-collection-web.vercel.app"
                     android:pathPrefix="/lists/" />
             </intent-filter>
         </activity>

@@ -81,7 +81,7 @@ function parseLine(raw: string): SharedLine | null {
 
 // --- Links ---
 
-const LINK = /(?:tcgvault:\/\/list\/?\?|\/list\/?#)([dzr])=([A-Za-z0-9_.~=-]+)/i
+const LINK = /(?:sidedecked:\/\/list\/?\?|\/list\/?#)([dzr])=([A-Za-z0-9_.~=-]+)/i
 
 /** A decoded list is at most this large; guards against a hostile link inflating to gigabytes. */
 const MAX_DECODED = 512 * 1024

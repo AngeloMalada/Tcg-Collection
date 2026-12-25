@@ -16,11 +16,11 @@ val keystoreProps = Properties().apply {
 }
 
 android {
-    namespace = "com.tcgvault.app"
+    namespace = "com.sidedecked.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.tcgvault.app"
+        applicationId = "com.sidedecked.app"
         minSdk = 24
         targetSdk = 34
         versionCode = 48
@@ -198,8 +198,8 @@ tasks.register("runDebug") {
     doLast {
         val adb = android.adbExecutable.absolutePath
         val proc = ProcessBuilder(
-            adb, "shell", "am", "start", "-n", "com.tcgvault.app/.MainActivity"
+            adb, "shell", "am", "start", "-n", "com.sidedecked.app/.MainActivity"
         ).inheritIO().start()
-        check(proc.waitFor() == 0) { "Failed to launch com.tcgvault.app/.MainActivity" }
+        check(proc.waitFor() == 0) { "Failed to launch com.sidedecked.app/.MainActivity" }
     }
 }
