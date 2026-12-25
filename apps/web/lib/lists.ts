@@ -1,4 +1,4 @@
-import type { ListEntry, ListType } from './types'
+import type { CardPrice, ListEntry, ListType } from './types'
 
 /** Want reads gold (something to hunt for), trade reads emerald (something on offer). */
 export const LIST_TYPES: Record<ListType, { name: string; explanation: string; accent: string }> = {
@@ -15,4 +15,13 @@ export function listAsText(entries: Pick<ListEntry, 'cardName' | 'quantity'>[]):
   const copies = new Map<string, number>()
   for (const { cardName, quantity } of entries) copies.set(cardName, (copies.get(cardName) ?? 0) + quantity)
   return [...copies].map(([name, quantity]) => `${quantity}x ${name}`).join('\n')
+}
+
+/** What all copies on a list cost together, and how many copies have no known price to count. */
+export function totalPrice(entries: { quantity: number; price: CardPrice | null }[]) {
+  const priced = entries.filter((e) => e.price)
+  return {
+    amount: priced.reduce((sum, e) => sum + e.quantity * e.price!.amount, 0),
+    unpriced: countCards(entries) - countCards(priced),
+  }
 }

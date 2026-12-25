@@ -54,6 +54,7 @@ import com.tcgvault.app.data.local.model.CardListItem
 import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.FuzzySearch
 import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.model.TotalPrice
 import com.tcgvault.app.data.model.cardCount
 import com.tcgvault.app.data.remote.ApiCard
 import com.tcgvault.app.data.remote.ApiList
@@ -66,6 +67,7 @@ import com.tcgvault.app.ui.components.PriceText
 import com.tcgvault.app.ui.components.QuantityStepButton
 import com.tcgvault.app.ui.components.SearchAndSort
 import com.tcgvault.app.ui.components.cardListAccent
+import com.tcgvault.app.ui.components.euros
 import com.tcgvault.app.ui.theme.MonoFont
 import com.tcgvault.app.ui.theme.SubtleBorder
 import com.tcgvault.app.ui.theme.TextMuted
@@ -276,6 +278,7 @@ private fun <T> ListBody(
                 if (entries.isEmpty()) {
                     ListMessage("This list is empty", emptyText)
                 } else {
+                    TotalPrice.of(entries.map(fieldsOf).map { it.quantity to it.price })?.let { TotalPanel(it) }
                     SearchAndSort(
                         query = query,
                         onQueryChange = { query = it },
@@ -316,6 +319,40 @@ private fun ShareButton(onShareLink: () -> Unit, onShareText: () -> Unit, modifi
                     }
                 )
             }
+        }
+    }
+}
+
+/** What to ask for the whole list, or to expect when buying it. */
+@Composable
+internal fun TotalPanel(total: TotalPrice) {
+    Surface(
+        color = VaultSurface,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, SubtleBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Total price", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                if (total.unpriced > 0) {
+                    Text(
+                        text = "Without ${cardCount(total.unpriced)} of unknown price",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted
+                    )
+                }
+            }
+            Text(
+                text = euros(total.amount),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary
+            )
         }
     }
 }

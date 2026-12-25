@@ -7,7 +7,7 @@ import { changeList, followList } from '@/lib/actions'
 import { androidAppLink } from '@/lib/android'
 import { ENTRY_SORTS, type EntrySort, sortEntries } from '@/lib/cards'
 import { GAMES, type GameSlug } from '@/lib/games'
-import { cards, countCards, LIST_TYPES, listAsText } from '@/lib/lists'
+import { cards, countCards, LIST_TYPES, listAsText, totalPrice } from '@/lib/lists'
 import type { ListEntry, OpenedList } from '@/lib/types'
 import { AddCard } from './add-card'
 import { CardRow, rowGrid } from './card-row'
@@ -16,7 +16,7 @@ import { CardVersions } from './card-versions'
 import { ActionLabel, actionButton, EmptyMessage, FoilBadge, ListBadge, Menu, SearchBar, Stepper } from './controls'
 import { ListForm } from './list-form'
 import { useGlide } from './motion'
-import { Price } from './price'
+import { euros, Price } from './price'
 import { BackBar } from './set-cards'
 import { besideSearch, SortMenu } from './sort-menu'
 import { toast } from './toast'
@@ -140,6 +140,7 @@ export function OpenList({ slug, list, entries, signedIn }: { slug: GameSlug } &
             )}
           </>
         )}
+        {entries.length > 0 && <Total entries={entries} />}
         {entries.length === 0 ? (
           <EmptyMessage title={list.missingOnly ? 'No cards are missing' : 'This list is empty'}>
             {list.missingOnly
@@ -247,6 +248,21 @@ function Summary(props: { list: List; entries: ListEntry[]; canOffer: (entry: Li
             : 'They are shown first.'}
         </p>
       )}
+    </div>
+  )
+}
+
+/** What to ask for the whole list, or to expect when buying it. */
+function Total({ entries }: { entries: ListEntry[] }) {
+  const { amount, unpriced } = totalPrice(entries)
+  if (unpriced === countCards(entries)) return null
+  return (
+    <div className="panel mb-2.5 flex items-center justify-between gap-3 px-3.5 py-3">
+      <div>
+        <p className="text-sm font-semibold">Total price</p>
+        {unpriced > 0 && <p className="text-xs text-muted">Without {cards(unpriced)} of unknown price</p>}
+      </div>
+      <p className="shrink-0 text-xl font-semibold">{euros(amount)}</p>
     </div>
   )
 }
