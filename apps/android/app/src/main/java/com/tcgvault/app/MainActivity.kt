@@ -1,6 +1,12 @@
 package com.tcgvault.app
 
 import android.content.Intent
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
@@ -92,7 +98,8 @@ import com.tcgvault.app.ui.components.LocalOpenOnCardmarket
 import com.tcgvault.app.ui.components.TopLeftGameSelector
 import com.tcgvault.app.data.remote.Portfolio
 import com.tcgvault.app.data.sync.AccountState
-import com.tcgvault.app.data.sync.AlertNotifier
+import com.tcgvault.app.data.sync.NewsNotifier
+import com.tcgvault.app.data.sync.NewsTarget
 import com.tcgvault.app.data.sync.SyncManager
 import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.ui.screens.AccountPicture
@@ -104,6 +111,8 @@ import com.tcgvault.app.ui.screens.ImportDialog
 import com.tcgvault.app.ui.screens.TransferSettings
 import com.tcgvault.app.ui.screens.ProfileScreen
 import com.tcgvault.app.ui.screens.ArchetypeScreen
+import com.tcgvault.app.ui.screens.ChatScreen
+import com.tcgvault.app.ui.screens.NotificationSettings
 import com.tcgvault.app.ui.screens.FriendScreen
 import com.tcgvault.app.ui.screens.FriendsScreen
 import com.tcgvault.app.ui.screens.ListsOrFriends
@@ -140,7 +149,9 @@ import com.tcgvault.app.ui.viewmodel.OpenListState
 import com.tcgvault.app.ui.viewmodel.PortfolioKey
 import com.tcgvault.app.ui.viewmodel.PortfolioViewModel
 import com.tcgvault.app.ui.viewmodel.PricesViewModel
+import com.tcgvault.app.ui.viewmodel.ChatViewModel
 import com.tcgvault.app.ui.viewmodel.FriendsViewModel
+import com.tcgvault.app.ui.viewmodel.OpenChat
 import com.tcgvault.app.ui.viewmodel.OpenFriend
 import com.tcgvault.app.ui.viewmodel.CardmarketViewModel
 import com.tcgvault.app.ui.viewmodel.ScanViewModel
@@ -157,8 +168,8 @@ class MainActivity : ComponentActivity() {
     /** The list whose link was tapped, waiting to be opened. */
     private val linkedListId: MutableState<String?> = mutableStateOf(null)
 
-    /** The game whose collection value a tapped notification is about, waiting to be opened. */
-    private val valueOf: MutableState<TcgGame?> = mutableStateOf(null)
+    /** What a tapped notification is about, waiting to be opened. */
+    private val newsTarget: MutableState<NewsTarget?> = mutableStateOf(null)
 
     override fun onStart() {
         super.onStart()
@@ -170,7 +181,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
             linkedListId.value = intent.linkedListId()
-            valueOf.value = intent.valueOf()
+            newsTarget.value = intent.newsTarget()
         }
         val app = application as TcgVaultApp
         applySystemBars(app.isLightMode())
@@ -206,10 +217,11 @@ class MainActivity : ComponentActivity() {
                         transferViewModel = viewModel(factory = TransferViewModel.Factory(app)),
                         pricesViewModel = prices,
                         friendsViewModel = viewModel(factory = FriendsViewModel.Factory(app)),
+                        chatViewModel = viewModel(factory = ChatViewModel.Factory(app)),
                         linkedListId = linkedListId.value,
                         onLinkedListOpened = { linkedListId.value = null },
-                        valueOf = valueOf.value,
-                        onValueOpened = { valueOf.value = null },
+                        newsTarget = newsTarget.value,
+                        onNewsOpened = { newsTarget.value = null },
                         lightMode = lightMode,
                         onToggleLightMode = {
                             lightMode = !lightMode
@@ -225,11 +237,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.linkedListId()?.let { linkedListId.value = it }
-        intent.valueOf()?.let { valueOf.value = it }
+        intent.newsTarget()?.let { newsTarget.value = it }
     }
 
-    private fun Intent.valueOf(): TcgGame? =
-        getStringExtra(AlertNotifier.EXTRA_VALUE_OF)?.let { name -> TcgGame.entries.find { it.name == name } }
+    private fun Intent.newsTarget(): NewsTarget? = getStringExtra(NewsNotifier.EXTRA_URL)?.let(NewsTarget::of)
 
     private fun Intent.linkedListId(): String? =
         if (action == Intent.ACTION_VIEW) dataString?.let(ListLink::listIdIn) else null
@@ -267,7 +278,7 @@ private enum class TopLevelTab(val route: String, val label: String, val icon: I
     companion object {
         /** The tab with this screen on it. */
         fun of(route: String?): TopLevelTab =
-            entries.find { it.route == route } ?: if (route?.startsWith("list/") == true || route?.startsWith("friend/") == true) LISTS else SETS
+            entries.find { it.route == route } ?: if (route?.substringBefore('/') in listOf("list", "friend", "chat")) LISTS else SETS
     }
 }
 
@@ -282,10 +293,11 @@ private fun TcgVaultRoot(
     transferViewModel: TransferViewModel,
     pricesViewModel: PricesViewModel,
     friendsViewModel: FriendsViewModel,
+    chatViewModel: ChatViewModel,
     linkedListId: String?,
     onLinkedListOpened: () -> Unit,
-    valueOf: TcgGame?,
-    onValueOpened: () -> Unit,
+    newsTarget: NewsTarget?,
+    onNewsOpened: () -> Unit,
     lightMode: Boolean,
     onToggleLightMode: () -> Unit,
     takeAccountInvitation: () -> Boolean
@@ -400,15 +412,35 @@ private fun TcgVaultRoot(
     }
 
     val isTopLevel = TopLevelTab.entries.any { it.route == currentRoute }
-    LaunchedEffect(valueOf) {
-        viewModel.selectGame(valueOf ?: return@LaunchedEffect)
-        navController.openTab(TopLevelTab.VALUE.route, TopLevelTab.SETS.route, atTab = isTopLevel)
-        onValueOpened()
+    fun openChat(name: String) = navController.navigate("chat/${Uri.encode(name)}") { launchSingleTop = true }
+
+    LaunchedEffect(newsTarget) {
+        when (newsTarget) {
+            null -> return@LaunchedEffect
+            is NewsTarget.Value -> {
+                viewModel.selectGame(newsTarget.game)
+                navController.openTab(TopLevelTab.VALUE.route, TopLevelTab.SETS.route, atTab = isTopLevel)
+            }
+            is NewsTarget.Chat -> openChat(newsTarget.name)
+            NewsTarget.Friends -> {
+                showsFriends = true
+                navController.openTab(TopLevelTab.LISTS.route, TopLevelTab.SETS.route, atTab = isTopLevel)
+            }
+        }
+        onNewsOpened()
+    }
+
+    // For the dot on the tab with the friends.
+    LifecycleResumeEffect(account) {
+        if (account is AccountState.SignedIn) friendsViewModel.refresh()
+        onPauseOrDispose {}
     }
 
     /** Null when signed out. */
     fun portfolioStateOf(range: PortfolioRange): Load<Portfolio>? =
         if (account is AccountState.SignedIn) portfolios[PortfolioKey(selectedGame, range)] ?: Load.Loading else null
+
+    fun explainRefusal() = viewModel.showBanner("Allow notifications for this app in your phone's settings first.")
 
     fun shareText(subject: String, text: String) {
         val send = Intent(Intent.ACTION_SEND).apply {
@@ -422,8 +454,11 @@ private fun TcgVaultRoot(
     fun shareLink(name: String, cards: Int, id: String) =
         shareText(name, "$name (${cardCount(cards)}): ${ListLink.to(id)}")
 
-    val navItems = remember {
-        (TopLevelTab.entries - TopLevelTab.SETTINGS).map { FloatingNavItem(it.route, it.label, it.icon, prominent = it == TopLevelTab.SCAN) }
+    val news = if (account is AccountState.SignedIn) (friends as? Load.Ready)?.value?.news ?: 0 else 0
+    val navItems = remember(news > 0) {
+        (TopLevelTab.entries - TopLevelTab.SETTINGS).map {
+            FloatingNavItem(it.route, it.label, it.icon, prominent = it == TopLevelTab.SCAN, hasNews = it == TopLevelTab.LISTS && news > 0)
+        }
     }
 
     Scaffold(
@@ -674,7 +709,7 @@ private fun TcgVaultRoot(
                     Column {
                         ListsOrFriends(
                             showsFriends = showsFriends,
-                            requests = (friends as? Load.Ready)?.value?.received.orEmpty().size,
+                            news = news,
                             onSelect = { showsFriends = it }
                         )
                         if (showsFriends) {
@@ -686,6 +721,7 @@ private fun TcgVaultRoot(
                                 onAdd = { friendsViewModel.add(it, viewModel::showBanner) },
                                 onRemove = { friendsViewModel.remove(it, viewModel::showBanner) },
                                 onOpen = { navController.navigate("friend/${Uri.encode(it)}") { launchSingleTop = true } },
+                                onChat = ::openChat,
                                 onSignIn = viewModel::showAccountSheet,
                                 onRetry = friendsViewModel::refresh,
                                 bottomContentPadding = floatingBarClearance
@@ -725,10 +761,42 @@ private fun TcgVaultRoot(
                             if (printing != null) listsViewModel.showDetails(printing)
                             else listsViewModel.showVersions(game, card.cardName)
                         },
+                        onChat = { offer ->
+                            if (offer != null) chatViewModel.write(name, offer)
+                            openChat(name)
+                        },
                         onRemove = {
                             friendsViewModel.remove(name, viewModel::showBanner, onDone = { navController.popBackStack() })
                         },
                         onRetry = { friendsViewModel.openFriend(name, game) },
+                        bottomContentPadding = floatingBarClearance
+                    )
+                }
+
+                composable(
+                    route = "chat/{name}",
+                    arguments = listOf(navArgument("name") { type = NavType.StringType })
+                ) { entry ->
+                    val name = entry.arguments?.getString("name").orEmpty()
+                    val chat by chatViewModel.chat.collectAsState()
+                    val drafts by chatViewModel.drafts.collectAsState()
+                    val lifecycle = LocalLifecycleOwner.current.lifecycle
+                    var attempt by remember { mutableIntStateOf(0) }
+                    LaunchedEffect(name, account, attempt) {
+                        if (account is AccountState.SignedIn) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { chatViewModel.watch(name) }
+                    }
+                    // What was read there no longer counts as new.
+                    DisposableEffect(name) { onDispose(friendsViewModel::refresh) }
+                    ChatScreen(
+                        chat = chat?.takeIf { it.name == name } ?: OpenChat(name),
+                        draft = drafts[name].orEmpty(),
+                        accent = gameAccentColor(selectedGame),
+                        onBack = { navController.popBackStack() },
+                        onWrite = { chatViewModel.write(name, it) },
+                        onSend = { chatViewModel.send(name, viewModel::showBanner) },
+                        onDelete = { chatViewModel.delete(name, it, viewModel::showBanner) },
+                        onOlder = { chatViewModel.loadOlder(name, viewModel::showBanner) },
+                        onRetry = { attempt++ },
                         bottomContentPadding = floatingBarClearance
                     )
                 }
@@ -796,15 +864,22 @@ private fun TcgVaultRoot(
                                 onDelete = viewModel::askToDeleteAccount
                             )
                         },
+                        notificationSettings = {
+                            NotificationSettings(
+                                isSignedIn = isSignedIn,
+                                notifies = notifies,
+                                onNotify = pricesViewModel::setNotifies,
+                                onRefused = ::explainRefusal,
+                                onSignIn = viewModel::showAccountSheet
+                            )
+                        },
                         alertSettings = {
                             AlertSettings(
                                 state = priceAlerts.takeIf { isSignedIn },
                                 notifies = notifies,
                                 onChange = { pricesViewModel.setPercentages(it, viewModel::showBanner) },
                                 onNotify = pricesViewModel::setNotifies,
-                                onRefused = {
-                                    viewModel.showBanner("Allow notifications for this app in your phone's settings first.")
-                                },
+                                onRefused = ::explainRefusal,
                                 onRetry = pricesViewModel::loadAlerts,
                                 onSignIn = viewModel::showAccountSheet
                             )

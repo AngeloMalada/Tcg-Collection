@@ -46,6 +46,8 @@ async function accountOf({ clerkId, username }: { clerkId: string; username: str
   const [known] = await db.select(columns).from(users).where(eq(users.clerkId, clerkId))
   if (known?.username === username) return known
   return db.transaction(async (tx) => {
+    // A first visit is several requests at once, and only one of them can make the account.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`account:${username}`}, 0))`)
     const [deleted] = await tx
       .select()
       .from(deletedAccounts)

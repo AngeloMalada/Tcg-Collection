@@ -17,7 +17,7 @@ export const pushTarget = z.object({
   keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }),
 })
 
-export type Notification = { title: string; body: string; url: string }
+export type Notification = { title: string; body: string; url: string; /** A newer notification takes the place of one with the same tag. */ tag: string }
 
 type Keys = { publicKey: string; privateKey: string }
 

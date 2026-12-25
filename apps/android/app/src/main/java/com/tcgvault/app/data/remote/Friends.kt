@@ -10,8 +10,13 @@ import kotlin.math.roundToLong
 data class Friends(
     val friends: List<String> = emptyList(),
     val received: List<String> = emptyList(),
-    val sent: List<String> = emptyList()
-)
+    val sent: List<String> = emptyList(),
+    /** Those the user has written with, the latest first. */
+    val chats: List<ChatSummary> = emptyList()
+) {
+    /** How many requests and messages the user has not seen to. */
+    val news: Int get() = received.size + chats.sumOf { it.unread }
+}
 
 /** A friend, with their lists that the user may see. */
 @Serializable

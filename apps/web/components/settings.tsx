@@ -9,6 +9,7 @@ import { stopNotifications } from '@/lib/push'
 import type { AlertSettings } from '@/lib/types'
 import { AccountPicture } from './account-picture'
 import { AlertSettingsForm } from './alert-settings'
+import { DeviceNotifications } from './device-notifications'
 import { useTheme } from './chrome'
 import { actionButton, Switch } from './controls'
 import { InstallHint } from './install-hint'
@@ -59,6 +60,9 @@ export function Settings(props: { slug: GameSlug; username: string; unique: bool
             })
           }
         />
+      </Section>
+      <Section title="Notifications">
+        <DeviceNotifications key={alerts.collection !== null || alerts.wants !== null ? 'on' : 'off'} />
       </Section>
       <Section title="Price alerts">
         <AlertSettingsForm alerts={alerts} />

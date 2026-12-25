@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { readNews } from '@/lib/actions'
 import { GAMES, type GameSlug, isGameSlug } from '@/lib/games'
 import { saveSetting, type Settings } from '@/lib/settings'
 import { AccountPicture } from './account-picture'
@@ -103,9 +104,30 @@ export function SettingsLink({ slug }: { slug: GameSlug }) {
   )
 }
 
+/** Whether friends wrote or asked something the user has not seen to, looked up on every screen and on coming back. */
+function useHasNews() {
+  const path = usePathname()
+  const [hasNews, setHasNews] = useState(false)
+  useEffect(() => {
+    let isCurrent = true
+    const look = () => {
+      if (document.hidden) return
+      readNews().then((news) => isCurrent && setHasNews(news > 0), console.error)
+    }
+    look()
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      isCurrent = false
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [path])
+  return hasNews
+}
+
 /** The floating bar at the bottom of every screen. Scanning, in the middle, stands out. */
 export function NavBar({ slug }: { slug: GameSlug }) {
   const tab = useTab()
+  const hasNews = useHasNews()
   return (
     <nav
       aria-label="Main"
@@ -115,15 +137,16 @@ export function NavBar({ slug }: { slug: GameSlug }) {
         <Link
           key={key}
           href={`/app/${slug}/${key}`}
-          aria-label={name}
+          aria-label={key === 'lists' && hasNews ? `${name}, something new` : name}
           aria-current={key === tab ? 'page' : undefined}
-          className={`press flex h-12 flex-1 items-center justify-center rounded-full ${
+          className={`press relative flex h-12 flex-1 items-center justify-center rounded-full ${
             key === 'scan'
               ? 'bg-accent text-[light-dark(#fff,#09090b)]'
               : 'text-muted hover:text-ink aria-[current]:bg-accent/16 aria-[current]:text-accent'
           }`}
         >
           <Icon name={icon} className="size-[22px]" />
+          {key === 'lists' && hasNews && <span className="badge absolute top-2.5 left-1/2 ml-2 size-2.5 rounded-full bg-accent" />}
         </Link>
       ))}
     </nav>

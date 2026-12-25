@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import {
+  bigint,
   boolean,
   date,
   doublePrecision,
@@ -100,8 +101,47 @@ export const friendships = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     /** WITHDRAWN is for a request taken back after it was declined. */
     state: text().$type<'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN'>().notNull(),
+    /** When they asked or were accepted, in milliseconds. */
+    changedAt: bigint('changed_at', { mode: 'number' }).notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.fromId, t.toId] }), index().on(t.toId)],
+)
+
+/** What friends write to each other (see chat.ts). */
+export const messages = pgTable(
+  'messages',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    fromId: uuid('from_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    toId: uuid('to_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    text: text().notNull(),
+    /** In milliseconds. */
+    sentAt: bigint('sent_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [
+    index('messages_chat_idx').on(sql`least(${t.fromId}, ${t.toId})`, sql`greatest(${t.fromId}, ${t.toId})`, t.id),
+    index().on(t.toId, t.id),
+    index().on(t.fromId, t.sentAt),
+  ],
+)
+
+/** The last message of a friend that a user has seen. */
+export const chatReads = pgTable(
+  'chat_reads',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    friendId: uuid('friend_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    last: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.friendId] }), index().on(t.friendId)],
 )
 
 /** What a user's cards of a game were worth on a day (see portfolio.ts). */

@@ -41,6 +41,7 @@ fun SettingsScreen(
     lightMode: Boolean,
     onLightModeChange: (Boolean) -> Unit,
     accountSettings: @Composable () -> Unit,
+    notificationSettings: @Composable () -> Unit,
     alertSettings: @Composable () -> Unit,
     transferSettings: @Composable () -> Unit,
     bottomContentPadding: Dp = 24.dp
@@ -67,6 +68,9 @@ fun SettingsScreen(
                     onCheckedChange = onUniqueCardsOnlyChange
                 )
             }
+        }
+        item {
+            SettingsSection(title = "NOTIFICATIONS", content = notificationSettings)
         }
         item {
             SettingsSection(title = "PRICE ALERTS", content = alertSettings)

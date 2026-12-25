@@ -98,16 +98,18 @@ function describe(alerts: Alert[]): Notification | null {
   const [first] = cards
   if (!first) return null
   const url = `/app/${first.game === 'MTG' ? 'mtg' : 'yugioh'}/value`
+  const tag = 'prices'
   if (cards.length === 1) {
     const where = first.source === 'WANTS' ? 'on your want list' : 'in your collection'
     return {
       title: `${first.cardName} is ${first.to > first.from ? 'up' : 'down'} ${percentOf(first)}`,
       body: `${euros(first.from)} → ${euros(first.to)}, ${where}`,
       url,
+      tag,
     }
   }
   const lines = cards.slice(0, 4).map((a) => `${a.to > a.from ? '▲' : '▼'} ${percentOf(a)} ${a.cardName}, now ${euros(a.to)}`)
-  return { title: `${cards.length} of your cards changed in price`, body: lines.join('\n'), url }
+  return { title: `${cards.length} of your cards changed in price`, body: lines.join('\n'), url, tag }
 }
 
 export async function alertsOf(userId: string) {

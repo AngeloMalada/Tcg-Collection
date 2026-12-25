@@ -184,7 +184,7 @@ const client = testClient(app as AppType)
 
 beforeAll(() => migrate(db, { migrationsFolder: './migrations' }))
 beforeEach(async () => {
-  await db.execute(sql`truncate users, deleted_accounts, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages, portfolio_days, card_prices, price_watches, price_alerts, push_subscriptions, server_keys, friendships`)
+  await db.execute(sql`truncate users, deleted_accounts, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages, portfolio_days, card_prices, price_watches, price_alerts, push_subscriptions, server_keys, friendships, messages, chat_reads`)
   fetchMock.mockClear()
 })
 afterAll(() => db.$client.end())
@@ -221,6 +221,14 @@ async function sync(as: { headers: Record<string, string> }, json: Sync) {
   const res = await client.v1.me.sync.$post({ json }, as)
   return ok(res)
 }
+
+test('the first visit can be several requests at once', async () => {
+  for (let round = 0; round < 10; round++) {
+    const as = await signIn(`mai${round}`)
+    const answers = await Promise.all(Array.from({ length: 8 }, async () => ok(await client.v1.me.$get({}, as))))
+    expect(new Set(answers.map((a) => a.id)).size).toBe(1)
+  }
+})
 
 test('an account is made on the first visit and follows its Clerk user through a new name', async () => {
   const me = async (as: As) => ok(await client.v1.me.$get({}, as))
@@ -626,7 +634,7 @@ test('people become friends when one asks and the other accepts', async () => {
   const add = (as: As, name: string) => client.v1.me.friends[':name'].$put({ param: { name } }, as)
   const remove = async (as: As, name: string) => ok(await client.v1.me.friends[':name'].$delete({ param: { name } }, as))
   const view = (as: As, name: string) => client.v1.me.friends[':name'].$get({ param: { name } }, as)
-  const none = { friends: [], received: [], sent: [] }
+  const none = { friends: [], received: [], sent: [], chats: [] }
   expect([(await add(yugi, 'nobody')).status, (await add(yugi, 'yugi')).status]).toEqual([404, 400])
 
   expect(await ok(await add(yugi, 'Kaiba'))).toEqual({ state: 'sent', username: 'kaiba' })
@@ -665,6 +673,80 @@ test('friends who ask each other at the same time are friends', async () => {
   const add = (as: As, name: string) => client.v1.me.friends[':name'].$put({ param: { name } }, as)
   await Promise.all([add(yugi, 'kaiba'), add(kaiba, 'yugi')])
   expect((await ok(await client.v1.me.friends.$get({}, yugi))).friends).toEqual(['kaiba'])
+})
+
+test('friends write to each other, and only friends', async () => {
+  const [yugi, kaiba, joey] = [await signIn(), await signIn('kaiba'), await signIn('joey')]
+  const { friends } = client.v1.me
+  const add = (as: As, name: string) => friends[':name'].$put({ param: { name } }, as)
+  const write = (as: As, name: string, text: string) => friends[':name'].messages.$post({ param: { name }, json: { text } }, as)
+  const read = (as: As, name: string, before?: string) => friends[':name'].messages.$get({ param: { name }, query: { before } }, as)
+  const chats = async (as: As) => (await ok(await friends.$get({}, as))).chats
+  const news = async (as: As, cursor?: string) => ok(await client.v1.me.news.$get({ query: { cursor } }, as))
+  const start = await news(kaiba)
+  expect(start).toEqual({ cursor: '0.0.0', notifications: [] })
+
+  await add(yugi, 'kaiba')
+  const asked = await news(kaiba, start.cursor)
+  expect(asked.notifications).toMatchObject([{ title: 'yugi wants to be your friend' }])
+  expect((await write(yugi, 'kaiba', 'Hi')).status).toBe(404)
+  await add(kaiba, 'yugi')
+  expect((await news(yugi, '0.0.0')).notifications).toMatchObject([{ title: 'kaiba is your friend now' }])
+
+  push.sent = []
+  await ok(await client.v1.me.push.$post({ json: { endpoint: 'https://fcm.googleapis.com/fcm/send/k', keys: { p256dh: 'p', auth: 'a' } } }, kaiba))
+  expect((await write(yugi, 'kaiba', '  ')).status).toBe(400)
+  const first = await ok(await write(yugi, 'kaiba', ' Hello! '))
+  expect(first).toMatchObject({ mine: true, text: 'Hello!' })
+  await vi.waitFor(() => expect(push.sent).toHaveLength(1))
+  const about = { title: 'yugi', body: 'Hello!', url: '/app/yugioh/friends/yugi/chat', tag: 'chat:yugi' }
+  expect(JSON.parse(push.sent[0]![1] as string)).toEqual(about)
+  expect((await news(kaiba, asked.cursor)).notifications).toEqual([about])
+
+  await ok(await write(kaiba, 'yugi', 'What do you want?'))
+  const last = await ok(await write(yugi, 'kaiba', 'Your dragons'))
+  expect(await ok(await read(kaiba, 'yugi'))).toMatchObject({
+    messages: [{ mine: false, text: 'Hello!' }, { mine: true, text: 'What do you want?' }, { mine: false, text: 'Your dragons' }],
+    more: false,
+  })
+  expect(await chats(kaiba)).toMatchObject([{ name: 'yugi', text: 'Your dragons', mine: false, unread: 2 }])
+  expect((await news(kaiba, asked.cursor)).notifications).toMatchObject([{ title: 'yugi (2 messages)', body: 'Your dragons' }])
+  await ok(await friends[':name'].read.$put({ param: { name: 'yugi' }, json: { last: last.id } }, kaiba))
+  await ok(await friends[':name'].read.$put({ param: { name: 'yugi' }, json: { last: first.id } }, kaiba)) // an older device
+  expect(await chats(kaiba)).toMatchObject([{ unread: 0 }])
+  expect((await news(kaiba, asked.cursor)).notifications).toEqual([])
+  expect(await chats(joey)).toEqual([])
+  expect((await read(joey, 'yugi')).status).toBe(404)
+
+  // Only the writer can delete a message.
+  const remove = async (as: As, id: number) => ok(await client.v1.me.messages[':id'].$delete({ param: { id: String(id) } }, as))
+  await remove(kaiba, first.id)
+  expect((await ok(await read(yugi, 'kaiba'))).messages).toHaveLength(3)
+  await remove(yugi, first.id)
+  expect((await ok(await read(kaiba, 'yugi'))).messages).toHaveLength(2)
+
+  await ok(await friends[':name'].$delete({ param: { name: 'yugi' } }, kaiba))
+  expect([(await read(kaiba, 'yugi')).status, (await write(yugi, 'kaiba', 'Hey')).status]).toEqual([404, 404])
+  expect(await chats(yugi)).toEqual([])
+})
+
+test('long chats come in pages, and nobody can flood one', async () => {
+  const [yugi, kaiba] = [await signIn(), await signIn('kaiba')]
+  const { friends } = client.v1.me
+  await friends[':name'].$put({ param: { name: 'kaiba' } }, yugi)
+  await friends[':name'].$put({ param: { name: 'yugi' } }, kaiba)
+  await db.execute(sql`insert into messages (from_id, to_id, text, sent_at)
+    select a.id, b.id, i::text as text, 0 from users a, users b, generate_series(1, 60) i where a.username = 'yugi' and b.username = 'kaiba' order by i`)
+  const read = async (before?: string) => ok(await friends[':name'].messages.$get({ param: { name: 'yugi' }, query: { before } }, kaiba))
+  const page = await read()
+  expect([page.messages[0]!.text, page.messages.at(-1)!.text, page.more]).toEqual(['11', '60', true])
+  const older = await read(String(page.messages[0]!.id))
+  expect([older.messages.map((m) => m.text).join(), older.more]).toEqual(['1,2,3,4,5,6,7,8,9,10', false])
+
+  const statuses = []
+  for (let i = 0; i < 31; i++) statuses.push((await friends[':name'].messages.$post({ param: { name: 'yugi' }, json: { text: 'Hi' } }, kaiba)).status)
+  expect(new Set(statuses.slice(0, 30))).toEqual(new Set([201]))
+  expect(statuses[30]).toBe(429)
 })
 
 test('friends see which cards they could trade, from lists they may see and their own collection', async () => {
@@ -991,7 +1073,7 @@ test('people are told when a card they have or want changed by their percentage'
   const { alerts, pushKey } = await get()
   expect(alerts).toMatchObject([{ source: 'COLLECTION', cardName: 'Cat Collector', from: 10, to: 12, card: { id: CAT, quantity: 1 } }])
   expect(push.sent).toHaveLength(1)
-  const message = { title: 'Cat Collector is up 20%', body: '€10.00 → €12.00, in your collection', url: '/app/mtg/value' }
+  const message = { title: 'Cat Collector is up 20%', body: '€10.00 → €12.00, in your collection', url: '/app/mtg/value', tag: 'prices' }
   expect(JSON.parse(push.sent[0]![1] as string)).toEqual(message)
   expect(push.sent[0]![2]).toMatchObject({ vapidDetails: { publicKey: pushKey } })
   expect(await news(0)).toEqual({ last: alerts[0]!.id, notification: message })

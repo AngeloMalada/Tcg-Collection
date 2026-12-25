@@ -29,11 +29,19 @@ export default function PrivacyPage() {
           lists you follow.
         </li>
         <li>
-          <strong>Its value:</strong> what your cards were worth on each day, for the chart.
+          <strong>Your messages:</strong> what you and your friends write to each other, until the writer deletes a message or
+          one of you deletes their account. They are encrypted on the way, but not end-to-end: we could technically read
+          them, and only would if the law or an abuse report made it necessary.
         </li>
         <li>
-          <strong>Price alerts, if you turn them on:</strong> your percentages, the alerts of the last 90 days, and for
-          each browser that shows you notifications the address its maker gave it.
+          <strong>Your collection’s value:</strong> what your cards were worth on each day, for the chart.
+        </li>
+        <li>
+          <strong>Price alerts, if you turn them on:</strong> your percentages, and the alerts of the last 90 days.
+        </li>
+        <li>
+          <strong>Notifications, if you turn them on:</strong> for each browser that shows them, the address its maker
+          gave it.
         </li>
         <li>
           <strong>Technical records:</strong> like any website, our hosting providers log requests, including IP
@@ -62,6 +70,7 @@ export default function PrivacyPage() {
           Friends see which cards of your public lists, and of those you shared with them, they could trade with you. They do not
           see your collection.
         </li>
+        <li>Only you and the friend you write to can see your messages.</li>
         <li>A private list can be seen only by you and the people you choose.</li>
       </ul>
 

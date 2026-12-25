@@ -9,7 +9,7 @@ import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.ApiClient
 import com.tcgvault.app.data.remote.ClerkSession
 import com.tcgvault.app.data.repository.TcgRepository
-import com.tcgvault.app.data.sync.AlertNotifier
+import com.tcgvault.app.data.sync.NewsNotifier
 import com.tcgvault.app.data.sync.SyncManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,11 +31,12 @@ class TcgVaultApp : Application(), ImageLoaderFactory {
         )
     }
 
-    val alertNotifier: AlertNotifier by lazy { AlertNotifier(this, getSharedPreferences("alerts", Context.MODE_PRIVATE)) }
+    val newsNotifier: NewsNotifier by lazy { NewsNotifier(this, getSharedPreferences("alerts", Context.MODE_PRIVATE)) }
 
     override fun onCreate() {
         super.onCreate()
         ClerkSession.initialize(this)
+        newsNotifier.resume()
     }
 
     private val prefs by lazy { getSharedPreferences("tcg_vault_prefs", Context.MODE_PRIVATE) }

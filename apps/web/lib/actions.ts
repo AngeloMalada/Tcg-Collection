@@ -1,12 +1,14 @@
 'use server'
 
+import { auth } from '@clerk/nextjs/server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { publicApi, read, userApi } from './api'
 import type { Game, GameSlug } from './games'
 import type { TextLine } from './ocr'
 import type { SharedLine } from './shared-list'
-import type { ListType } from './types'
+import { newsOf } from './chat'
+import type { ListType, Message } from './types'
 
 /*
  * Everything the browser can ask this server to do. The API validates all input and checks the
@@ -48,6 +50,9 @@ export async function saveAlerts(percentages: { collection: number | null; wants
 /** Lets a browser get the user's notifications, or no longer. See lib/push.ts. */
 export async function addPushTarget(target: { endpoint: string; keys: { p256dh: string; auth: string } }) {
   return send((await userApi()).me.push.$post({ json: target }))
+}
+export async function readPushKey() {
+  return (await read((await userApi()).me.push.$get())).key
 }
 export async function removePushTarget(endpoint: string) {
   return send((await userApi()).me.push.remove.$post({ json: { endpoint } }))
@@ -179,6 +184,31 @@ export async function removeFriend(name: string, leaveTo?: GameSlug) {
   const result = await send((await userApi()).me.friends[':name'].$delete({ param: { name } }))
   if (!result && leaveTo) redirect(`/app/${leaveTo}/friends`)
   return result
+}
+
+/** The latest messages with a friend, or those before the one with id [before]. */
+export async function readMessages(name: string, before?: number) {
+  return read((await userApi()).me.friends[':name'].messages.$get({ param: { name }, query: { before: before?.toString() } }))
+}
+
+/** How many requests and messages the user has not seen to. None for somebody without an account. */
+export async function readNews() {
+  const { userId } = await auth()
+  return userId ? newsOf(await read((await userApi()).me.friends.$get())) : 0
+}
+
+/** The message as it was sent, or what went wrong. */
+export async function sendMessage(name: string, text: string) {
+  const res = await (await userApi()).me.friends[':name'].messages.$post({ param: { name }, json: { text } })
+  return (await res.json()) as Message | { error: string }
+}
+
+export async function deleteMessage(id: number) {
+  return send((await userApi()).me.messages[':id'].$delete({ param: { id: String(id) } }))
+}
+
+export async function markRead(name: string, last: number) {
+  return send((await userApi()).me.friends[':name'].read.$put({ param: { name }, json: { last } }))
 }
 
 export async function sharedWith(id: string) {

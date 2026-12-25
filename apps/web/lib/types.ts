@@ -28,6 +28,8 @@ export type OpenedList = InferResponseType<V1['lists'][':id']['$get'], 200>
 export type ListEntry = OpenedList['entries'][number]
 /** Usernames of friends, and of people with an unanswered request. */
 export type Friends = InferResponseType<Me['friends']['$get'], 200>
+export type Messages = InferResponseType<Me['friends'][':name']['messages']['$get'], 200>
+export type Message = Messages['messages'][number]
 export type Friend = InferResponseType<Me['friends'][':name']['$get'], 200>
 /** What the user could give a friend, and get from them. */
 export type Trade = InferResponseType<Me['friends'][':name']['trade']['$get'], 200>

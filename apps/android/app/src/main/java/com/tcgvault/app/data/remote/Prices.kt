@@ -39,10 +39,3 @@ data class PriceAlert(
     /** Null when it is about any version of the card. */
     val card: ApiCard? = null
 )
-
-/** A notification to show about the latest alerts, if there are any, and the id of the last one. */
-@Serializable
-data class AlertNews(val last: Int, val notification: AlertNotification? = null)
-
-@Serializable
-data class AlertNotification(val title: String, val body: String, /** Where it leads in the web app. */ val url: String)
