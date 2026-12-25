@@ -5,10 +5,19 @@ import { latestApk } from '@/lib/release'
 
 export const metadata: Metadata = {
   description:
-    'Track your Yu-Gi-Oh! and Magic: The Gathering cards, see what they cost and trade with friends. On the web and on Android.',
+    'Track your Yu-Gi-Oh! and Magic: The Gathering cards, follow what they are worth, build tournament decks and trade with friends. On the web and on Android.',
 }
 
 const button = 'flex h-12 items-center justify-center gap-2 rounded-lg px-5 font-medium whitespace-nowrap press'
+
+const MORE = [
+  ['catalog', 'Every set', 'Browse the sets of both games and see how much of each one you have.'],
+  ['search', 'Find any card', 'Search for a single card by name, and pick the version you own.'],
+  ['collection', 'Whole decks at once', 'Add a structure deck or Commander precon with all its cards in one go.'],
+  ['value', 'Prices everywhere', 'Cardmarket prices, renewed daily, next to the cards in your collection and lists.'],
+  ['sort', 'Your order', 'Sort by price, rarity, set or name, and keep favourites on top.'],
+  ['share', 'Lists as text', 'Copy a list as plain text to paste it into a chat or a shop’s order form.'],
+] as const
 
 export default async function LandingPage() {
   const apk = await latestApk()
@@ -39,8 +48,8 @@ export default async function LandingPage() {
               Every card you own, and what it’s worth
             </h1>
             <p className="mt-5 max-w-md text-lg text-pretty text-dim">
-              Keep track of your Yu-Gi-Oh! and Magic: The Gathering cards, check prices with your camera, and find
-              trades with friends.
+              Keep track of your Yu-Gi-Oh! and Magic: The Gathering cards, follow their value, check prices with your
+              camera, and find trades with friends.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <a href="/app" className={`${button} bg-ink text-bg`}>
@@ -82,14 +91,48 @@ export default async function LandingPage() {
           </div>
         </section>
 
-        <section className="page grid items-center gap-12 py-16 md:grid-cols-2 md:py-24">
-          <div className="reveal flex justify-center max-md:order-2 md:justify-start">
-            <Phone src="/landing/list.webp" alt="Someone’s trade list, with the cards you want at the top" />
+        <Showcase
+          image={<Phone src="/landing/value.webp" alt="The value of a collection over a month, as a chart" />}
+          title="Watch your collection’s value"
+        >
+          See what all your cards are worth and how that changes over a week, a month or longer. Find out which cards
+          rose and fell the most, and which ones are worth the most.
+        </Showcase>
+
+        <div className="border-y border-border bg-surface">
+          <Showcase
+            flipped
+            image={<Phone src="/landing/meta.webp" alt="A tournament deck, with how many of its cards you own" />}
+            title="Build the decks that win"
+          >
+            Browse the Yu-Gi-Oh! decks that do best in tournaments, with full decklists. Turn one into a list of the
+            whole deck, or of only the cards you’re missing. That list gets shorter as you collect them.
+          </Showcase>
+        </div>
+
+        <Showcase
+          image={<Phone src="/landing/list.webp" alt="Someone’s trade list with its total price, and the cards you want at the top" />}
+          title="See what you can trade"
+        >
+          Make lists of cards you want or want to trade, and share them with a link. When you open someone else’s list,
+          the cards that match yours come first. The total price tells you what to ask, or what to expect to pay.
+        </Showcase>
+
+        <section className="border-t border-border">
+          <div className="reveal page py-16 md:py-20">
+            <h2 className="text-3xl font-semibold tracking-tight">And everything else a collector needs</h2>
+            <dl className="mt-8 grid gap-x-12 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+              {MORE.map(([icon, name, text]) => (
+                <div key={name}>
+                  <dt className="flex items-center gap-2.5 text-lg font-semibold">
+                    <Icon name={icon} className="size-5 shrink-0 text-accent" />
+                    {name}
+                  </dt>
+                  <dd className="mt-1.5 text-dim">{text}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
-          <Text title="See what you can trade">
-            Make lists of cards you want or want to trade, and share them with a link. When you open someone else’s
-            list, the cards that match yours come first.
-          </Text>
         </section>
 
         <section className="border-t border-border bg-surface">
@@ -99,8 +142,8 @@ export default async function LandingPage() {
               <div className="flex flex-col items-start">
                 <h3 className="text-lg font-semibold">On the web</h3>
                 <p className="mt-2 mb-5 text-dim">
-                  Works in any browser, on a computer, iPhone or Android phone. Create an account and start adding
-                  cards.
+                  Works in any browser, on a computer, iPhone or Android phone. Sign in with Google, Discord or Microsoft
+                  and start adding cards.
                 </p>
                 <a href="/app" className={`${button} mt-auto bg-ink text-bg max-sm:w-full`}>
                   Open web app
@@ -109,7 +152,7 @@ export default async function LandingPage() {
               <div className="flex flex-col items-start">
                 <h3 className="text-lg font-semibold">On Android</h3>
                 <p className="mt-2 mb-5 text-dim">
-                  Your collection also works offline, with or without an account. The app is not on Google Play, so
+                  Your collection also works offline, with or without an account. Sign in to have it on the web too. The app is not on Google Play, so
                   Android asks you to allow installing it from your browser. It tells you when there is an update.
                 </p>
                 <div className="mt-auto max-sm:w-full">{download}</div>
@@ -120,9 +163,25 @@ export default async function LandingPage() {
       </main>
 
       <footer className="page py-10 text-sm text-muted">
-        TCG Collection is not affiliated with Konami, Wizards of the Coast or Cardmarket.
+        TCG Collection is not affiliated with Konami, Wizards of the Coast or Cardmarket. The
+        screenshots show an example collection.
       </footer>
     </div>
+  )
+}
+
+/** A screenshot beside what it shows; on a phone, below it. */
+function Showcase(props: { image: ReactNode; title: string; children: ReactNode; flipped?: boolean }) {
+  const { flipped } = props
+  return (
+    <section className="page grid items-center gap-12 py-16 md:grid-cols-2 md:py-24">
+      <div
+        className={`reveal flex justify-center max-md:order-2 ${flipped ? 'md:order-2 md:justify-end' : 'md:justify-start'}`}
+      >
+        {props.image}
+      </div>
+      <Text title={props.title}>{props.children}</Text>
+    </section>
   )
 }
 

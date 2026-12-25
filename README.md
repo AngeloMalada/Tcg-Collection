@@ -40,7 +40,7 @@ Both apps have the same screens, and open each other's card lists.
 - **Prices.** Collections and lists show Cardmarket's trend prices, which it publishes daily (`apps/api/src/prices.ts`).
   An entry for any version costs what the cheapest does, leaving out Magic cards that may not be played and Yu-Gi-Oh!
   cards without an English print. "from" also marks a Yu-Gi-Oh! printing sold in several rarities, as its id does not say
-  which one it is. The Android app asks `POST /v1/catalog/prices` and shows no prices without a connection.
+  which one it is. A list adds up the price of all its copies. The Android app asks `POST /v1/catalog/prices` and shows no prices without a connection.
 - **Value.** The Value tab shows what a collection is worth, how that changed, and its biggest risers and droppers
   (`apps/api/src/portfolio.ts`). Cardmarket publishes no older prices, so the API keeps the copies and prices of every
   collection once a day in `portfolio_days`, after the daily price refresh, and again whenever someone looks. History
