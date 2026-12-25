@@ -55,14 +55,17 @@ class ScanViewModelTest {
         Dispatchers.setMain(main)
         server.start()
         repository = TcgRepository(db.tcgDao(), ApiClient(server.url("/").toString()))
-        viewModel = ScanViewModel(
-            repository,
-            reader = object : CardTextReader {
-                override suspend fun read(picture: Bitmap) = listOf(ApiTextLine(text, 1f, 2f, 3f))
-                override suspend fun read(photo: Uri) = listOf(ApiTextLine(text, 1f, 2f, 3f))
-            }
-        )
+        viewModel = scanner(adds = false)
     }
+
+    private fun scanner(adds: Boolean) = ScanViewModel(
+        repository,
+        reader = object : CardTextReader {
+            override suspend fun read(picture: Bitmap) = listOf(ApiTextLine(text, 1f, 2f, 3f))
+            override suspend fun read(photo: Uri) = listOf(ApiTextLine(text, 1f, 2f, 3f))
+        },
+        adds
+    )
 
     @After
     fun stop() {
@@ -128,6 +131,35 @@ class ScanViewModelTest {
         server.enqueue(MockResponse().setResponseCode(500))
         viewModel.read(TcgGame.YUGIOH, Uri.parse("content://photos/3"))
         viewModel.state.await { it.message?.startsWith("Could not reach") == true }
+    }
+
+    @Test
+    fun scanningToAddPutsEachCardInTheCollectionOnce() {
+        viewModel = scanner(adds = true)
+        fun scan(vararg ids: String) = ids.forEach {
+            answer(it)
+            look()
+        }
+        fun added(vararg counts: Pair<String, Int>) = assertEquals(
+            counts.toList(),
+            viewModel.addedCards.await { all -> all.map { it.card.id to it.ownedQuantity } == counts.toList() }
+                .map { it.card.id to it.ownedQuantity }
+        )
+        viewModel.start()
+        scan("ygo:NEW:1", "ygo:NEW:1", "ygo:NEW:1", "ygo:NEW:1") // stays in view
+        added("ygo:NEW:1" to 1)
+        assertTrue(viewModel.state.value.isLooking)
+        assertTrue(viewModel.state.value.message!!.startsWith("Added Dark Magician."))
+        scan("ygo:NEW:2", "ygo:NEW:2")
+        added("ygo:NEW:2" to 1, "ygo:NEW:1" to 1)
+        scan("ygo:NEW:1", "ygo:NEW:1") // another copy
+        added("ygo:NEW:1" to 2, "ygo:NEW:2" to 1)
+        viewModel.adjust("ygo:NEW:2", -1)
+        added("ygo:NEW:1" to 2, "ygo:NEW:2" to 0)
+        assertEquals(null, viewModel.cardToOpen.value)
+        main.scheduler.advanceTimeBy(25_001)
+        assertFalse(viewModel.state.value.isLooking)
+        assertEquals(null, viewModel.state.value.message)
     }
 
     @Test

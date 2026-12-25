@@ -126,6 +126,7 @@ import com.tcgvault.app.ui.screens.AddCardSheet
 import com.tcgvault.app.ui.screens.ListDetailScreen
 import com.tcgvault.app.ui.screens.ListFormSheet
 import com.tcgvault.app.ui.screens.ScanScreen
+import com.tcgvault.app.ui.screens.ScanToAddScreen
 import com.tcgvault.app.ui.screens.SetDetailScreen
 import com.tcgvault.app.ui.screens.SetsScreen
 import com.tcgvault.app.ui.screens.SettingsScreen
@@ -556,6 +557,7 @@ private fun TcgVaultRoot(
                         cardSearch = cardSearch,
                         ownedByName = ownedByName,
                         onOpenCard = { listsViewModel.showVersions(selectedGame, it) },
+                        onScanToAdd = { navController.navigate("scan-to-add") { launchSingleTop = true } },
                         query = setsQuery,
                         isSyncing = isSyncing,
                         onSelectCategory = viewModel::selectCategory,
@@ -577,6 +579,27 @@ private fun TcgVaultRoot(
                             metaViewModel.openArchetype(it) // before the screen could show the previous one's decks
                             navController.navigate("archetype/${Uri.encode(it)}") { launchSingleTop = true }
                         },
+                        bottomContentPadding = floatingBarClearance
+                    )
+                }
+
+                composable("scan-to-add") {
+                    val app = context.applicationContext as TcgVaultApp
+                    val scanner: ScanViewModel = viewModel(factory = ScanViewModel.Factory(app, adds = true)) // as long as this screen
+                    val state by scanner.state.collectAsState()
+                    val added by scanner.addedCards.collectAsState(emptyList())
+                    ScanToAddScreen(
+                        game = selectedGame,
+                        state = state,
+                        added = added,
+                        onBack = { navController.popBackStack() },
+                        onStart = scanner::start,
+                        onStop = { scanner.stop() },
+                        wantsPicture = { scanner.wantsPicture },
+                        onPicture = { scanner.look(selectedGame, it) },
+                        onPhoto = { scanner.read(selectedGame, it) },
+                        onAdjust = scanner::adjust,
+                        onOpenCard = listsViewModel::showDetails,
                         bottomContentPadding = floatingBarClearance
                     )
                 }

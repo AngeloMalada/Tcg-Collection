@@ -22,6 +22,7 @@ const FRAME_LOOK_SIZE = 736
 
 type CameraState = 'starting' | 'on' | 'denied' | 'missing'
 type Status = 'idle' | 'looking' | 'opening'
+export type FoundPrinting = NonNullable<Awaited<ReturnType<typeof findCardByCode>>>
 
 /** After coming back from Cardmarket, the card may still be in front of the camera: wait for a tap. */
 let startsByItself: boolean | undefined
@@ -42,13 +43,22 @@ async function findCard(game: Game, picture: ImageBitmap, lookSize?: number) {
 }
 
 /** Reads the printed code of a card and opens that card on Cardmarket, to see its price. */
-export function Scanner({ slug }: { slug: GameSlug }) {
+export function Scanner({
+  slug,
+  onAdd,
+}: {
+  slug: GameSlug
+  /** Gets one card after the other instead, and tells whether it could be added. */
+  onAdd?: (found: FoundPrinting) => Promise<boolean>
+}) {
   const { game } = GAMES[slug]
+  const adds = onAdd !== undefined
   const video = useRef<HTMLVideoElement>(null)
   const files = useRef<HTMLInputElement>(null)
   const [camera, setCamera] = useState<CameraState>('starting')
   const [status, setStatus] = useState<Status>('idle')
   const [problem, setProblem] = useState<string>()
+  const [added, setAdded] = useState<string>()
   /** Whether the flashlight is on; undefined when there is none, or the browser cannot switch it. */
   const [torch, setTorch] = useState<boolean>()
 
@@ -81,7 +91,7 @@ export function Scanner({ slug }: { slug: GameSlug }) {
         await video.current!.play()
         setCamera('on')
         if ('torch' in (track.getCapabilities?.() ?? {})) setTorch(false)
-        if (shouldStart()) setStatus('looking')
+        if (shouldStart() || adds) setStatus('looking')
       } catch (err) {
         if (!left) setCamera(err instanceof DOMException && err.name === 'NotAllowedError' ? 'denied' : 'missing')
       }
@@ -91,7 +101,7 @@ export function Scanner({ slug }: { slug: GameSlug }) {
       left = true
       stream?.getTracks().forEach((track) => track.stop())
     }
-  }, [])
+  }, [adds])
 
   // Reads the frame over and over until there is a code in it.
   useEffect(() => {
@@ -99,6 +109,8 @@ export function Scanner({ slug }: { slug: GameSlug }) {
     let stopped = false
     const look = async () => {
       let before: string | undefined
+      /** Stays in front of the camera for a while after it was added. */
+      let addedId: string | undefined
       let since: number | undefined
       while (!stopped) {
         // A hidden page has no picture, and it should not cost battery.
@@ -107,14 +119,21 @@ export function Scanner({ slug }: { slug: GameSlug }) {
           since = undefined
           continue
         }
-        const cardId = await findCard(game, await pictureInFrame(video.current!), FRAME_LOOK_SIZE)
+        const found = await findCard(game, await pictureInFrame(video.current!), FRAME_LOOK_SIZE)
         if (stopped) return
+        const cardId = found?.card.id
         // Twice the same, because one misread digit is another card.
-        if (cardId && cardId === before) return open(cardId)
+        if (found && cardId === before && cardId !== addedId) {
+          if (!onAdd) return open(found.card.id)
+          if (!(await onAdd(found))) return setStatus('idle')
+          addedId = cardId
+          setAdded(found.card.name)
+          since = undefined
+        }
         before = cardId ?? before
         since ??= Date.now() // from the first answer: the text reader may have to be downloaded first
         if (Date.now() - since > GIVE_UP_AFTER) {
-          setProblem('No code found. Move closer until the code is sharp, and tilt the card if it shines.')
+          setProblem(addedId ? undefined : 'No code found. Move closer until the code is sharp, and tilt the card if it shines.')
           return setStatus('idle')
         }
       }
@@ -128,7 +147,7 @@ export function Scanner({ slug }: { slug: GameSlug }) {
     return () => {
       stopped = true
     }
-  }, [status, game, open])
+  }, [status, game, open, onAdd])
 
   const readFile = async (file: File) => {
     setProblem(undefined)
@@ -137,10 +156,11 @@ export function Scanner({ slug }: { slug: GameSlug }) {
     if (!picture) return setProblem('This file is not a photo the browser can open.')
     setProblem('Reading the photo…')
     try {
-      const cardId = await findCard(game, picture)
-      if (!cardId) return setProblem('No card code found on this photo.')
+      const found = await findCard(game, picture)
+      if (!found) return setProblem('No card code found on this photo.')
       setProblem(undefined)
-      open(cardId)
+      if (!onAdd) open(found.card.id)
+      else if (await onAdd(found)) setAdded(found.card.name)
     } catch (err) {
       console.error(err)
       setProblem('The photo could not be read. Check your connection and try again.')
@@ -164,8 +184,13 @@ export function Scanner({ slug }: { slug: GameSlug }) {
     status === 'opening'
       ? 'Opening Cardmarket…'
       : status === 'looking'
-        ? 'Looking for the code…'
-        : (problem ?? (camera === 'on' ? 'Tap the button to scan a card.' : 'Choose a photo that shows the code.'))
+        ? added
+          ? `Added ${added}. Show the next card, or use + below for more copies.`
+          : 'Looking for the code…'
+        : (problem ??
+          (camera !== 'on'
+            ? 'Choose a photo that shows the code.'
+            : `${added ? `Added ${added}. ` : ''}Tap the button to scan ${added ? 'more cards' : 'a card'}.`))
 
   return (
     <section
@@ -178,10 +203,10 @@ export function Scanner({ slug }: { slug: GameSlug }) {
         if (file) void readFile(file)
       }}
     >
-      <h1 className="sr-only">Scan a card</h1>
+      {!adds && <h1 className="sr-only">Scan a card</h1>}
       <div
         className={`relative overflow-hidden bg-black text-white ${
-          camera === 'denied' || camera === 'missing' ? 'h-32' : 'aspect-square max-h-[52dvh] w-full'
+          camera === 'denied' || camera === 'missing' ? 'h-32' : `aspect-square w-full ${adds ? 'max-h-[36dvh]' : 'max-h-[52dvh]'}`
         }`}
       >
         <video ref={video} muted playsInline className={`size-full object-cover transition-opacity duration-300 ${camera === 'on' ? '' : 'opacity-0'}`} />

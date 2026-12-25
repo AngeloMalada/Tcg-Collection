@@ -36,6 +36,14 @@ export async function changeQuantity(cardId: string, delta: number) {
   return send((await userApi()).me.collection.$post({ json: { cardId, delta } }))
 }
 
+/** Puts one more copy of a card in the collection, and tells how many there are now. */
+export async function addCopy(game: Game, name: string, cardId: string) {
+  const failed = await changeQuantity(cardId, 1)
+  if (failed) return failed
+  const printing = await findPrintings(game, name).then((all) => all.find((p) => p.card.id === cardId), () => undefined)
+  return { quantity: printing?.owned ?? 1, favorite: printing?.favorite ?? false }
+}
+
 /** What a card costs and cost before; null if that could not be found out. */
 export async function readCardPrices(cardId: string) {
   const res = await (await userApi()).me.cards[':id'].prices.$get({ param: { id: cardId } })
@@ -135,9 +143,9 @@ export async function createPrecon(precon: {
 
 // --- Lookups for things that open on top of a page ---
 
-/** The id of the card whose printed code is in this text. */
+/** The card whose printed code is in this text. */
 export async function findCardByCode(game: Game, lines: TextLine[]) {
-  return (await read(publicApi.catalog.scan.$post({ json: { game, lines } }))).printing?.card.id
+  return (await read(publicApi.catalog.scan.$post({ json: { game, lines } }))).printing
 }
 
 export async function searchNames(game: Game, q: string) {
