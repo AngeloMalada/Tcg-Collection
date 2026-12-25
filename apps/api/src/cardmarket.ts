@@ -48,7 +48,21 @@ export function productsByName(singles: Product[], prices: Price[]): Map<string,
   return found
 }
 
-export const marketKey = (cardName: string) => words(cardName).join(' ')
+/** Names that Cardmarket spells another way than our catalog, as it spells them. */
+const SPELT: Record<string, string> = {
+  'crimson dragon quetzalcoatl': 'crimson dragon quetzacoatl',
+  'machine lord ur': 'machine lord ür',
+  'marina princess of sunflowers': 'mariña princess of sunflowers',
+  'reeshaddoll wendikurhu': 'reeshaddoll wendikuruhu',
+  'sorciere de fleur': 'sorcière de fleur',
+  'zenet mose nekhbet': 'zenet mose nehkbet',
+}
+
+/** What a card is looked up with. Cardmarket writes "Live☆Twin" as one word. */
+export function marketKey(cardName: string) {
+  const key = words(cardName.replace(/[★☆]/g, '')).join(' ')
+  return SPELT[key] ?? key
+}
 
 const words = (text: string) =>
   nameKey(text)
@@ -136,6 +150,7 @@ const RARITY_ORDER = [
   'rare',
   'super rare',
   'ultra rare',
+  'extended art ultra rare',
   'secret rare',
   'starfoil rare',
   'mosaic rare',

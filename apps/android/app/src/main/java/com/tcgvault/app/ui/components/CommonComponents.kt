@@ -115,6 +115,7 @@ fun rarityColor(game: TcgGame, rarity: String): Color {
         }
 
         TcgGame.YUGIOH -> when {
+            r.contains("grand master") -> pick(0xFFF06428, 0xFFDC4A12)
             r.contains("quarter century") || r.contains("starlight") || r.contains("ghost") -> pick(0xFF7CE8FF, 0xFF0891B2)
             r.contains("secret") || r.contains("collector") || r.contains("ultimate") -> pick(0xFFC084FC, 0xFF9333EA)
             r.contains("ultra") -> pick(0xFFE5B94C, 0xFFB7791F)

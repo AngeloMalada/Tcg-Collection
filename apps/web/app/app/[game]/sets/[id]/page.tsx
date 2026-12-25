@@ -6,7 +6,8 @@ export default async function SetPage({ params }: PageProps<'/app/[game]/sets/[i
   const id = decodeURIComponent((await params).id)
   const { set, cards } = await read((await userApi()).me.sets[':id'].$get({ param: { id } }))
   // Not waited for: the cards show up first, and their prices follow.
-  const prices = read(publicApi.catalog.sets[':id'].prices.$get({ param: { id } }, { init: { next: { revalidate: 600 } } })).then(
+  // Not cached here: the API's own cache does that, and is emptied when prices are worked out differently.
+  const prices = read(publicApi.catalog.sets[':id'].prices.$get({ param: { id } })).then(
     (r) => r.prices,
     () => ({}),
   )

@@ -38,6 +38,7 @@ export function idToRemove(card: ShownCard): string {
 
 function rarityRank(rarity: string): number {
   const has = (...words: string[]) => words.some((w) => rarity.toLowerCase().includes(w))
+  if (has('grand master')) return 8
   if (has('quarter century', 'starlight', 'ghost')) return 7
   if (has('mythic', 'secret', 'collector', 'ultimate')) return 6
   if (has('special', 'bonus', 'timeshifted', 'ultra')) return 5
@@ -136,7 +137,8 @@ export function rarityColor(game: Game, rarity: string): string {
         : has('rare') ? ['#b7791f', '#e5b94c']
         : has('special', 'bonus', 'timeshifted') ? ['#8b5cf6', '#b884ff']
         : ['#71717a', '#d4d4d8']
-      : has('quarter century', 'starlight', 'ghost') ? ['#0891b2', '#7ce8ff']
+      : has('grand master') ? ['#dc4a12', '#f06428']
+        : has('quarter century', 'starlight', 'ghost') ? ['#0891b2', '#7ce8ff']
         : has('secret', 'collector', 'ultimate') ? ['#9333ea', '#c084fc']
         : has('ultra') ? ['#b7791f', '#e5b94c']
         : has('super') ? ['#2563eb', '#93c5fd']
