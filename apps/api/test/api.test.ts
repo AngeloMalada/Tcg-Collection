@@ -11,7 +11,7 @@ import app, { type AppType } from '../src/index.js'
 import { refreshMagicPrices } from '../src/prices.js'
 import { recordPrices } from '../src/history.js'
 import { sendAlerts } from '../src/alerts.js'
-import { cardNames, cardPrices, magicProducts, portfolioDays, pushSubscriptions } from '../src/schema.js'
+import { cardNames, cardPrices, magicProducts, portfolioDays, pushSubscriptions, users } from '../src/schema.js'
 
 const push = vi.hoisted(() => ({ sent: [] as unknown[][], fail: undefined as number | undefined }))
 vi.mock('web-push', async (original) => ({
@@ -235,12 +235,24 @@ test('an account is made on the first visit and follows its Clerk user through a
   const me = async (as: As) => ok(await client.v1.me.$get({}, as))
   const first = await me(await signIn('Yugi', 'user_1'))
   expect(first.username).toBe('yugi')
-  expect(await me(await signIn('atem', 'user_1'))).toEqual({ id: first.id, username: 'atem' })
+  expect(await me(await signIn('atem', 'user_1'))).toEqual({ ...first, username: 'atem' })
 
   // Someone else takes a name whose former owner has not been back since giving it up.
   const kaiba = await me(await signIn('atem', 'user_2'))
   expect(kaiba.id).not.toBe(first.id)
-  expect(await me(await signIn('pharaoh', 'user_1'))).toEqual({ id: first.id, username: 'pharaoh' })
+  expect(await me(await signIn('pharaoh', 'user_1'))).toEqual({ ...first, username: 'pharaoh' })
+})
+
+test('whoever registers before the premium model has its features for good', async () => {
+  const me = async (as: As) => ok(await client.v1.me.$get({}, as))
+  const yugi = await signIn()
+  expect(await me(yugi)).toMatchObject({ tier: 'LEGACY', premium: true })
+  await db.update(users).set({ tier: 'FREE' })
+  expect(await me(yugi)).toMatchObject({ tier: 'FREE', premium: false })
+  // A visit or a new name does not make anyone a legacy user again.
+  expect(await me(await signIn('atem', 'user_yugi'))).toMatchObject({ username: 'atem', tier: 'FREE' })
+  await db.update(users).set({ tier: 'PREMIUM' })
+  expect(await me(await signIn('atem', 'user_yugi'))).toMatchObject({ tier: 'PREMIUM', premium: true })
 })
 
 test('first requests at the same time make one account', async () => {

@@ -110,6 +110,10 @@ Two Vercel projects are connected to this repository, one per root directory. A 
 Production builds of the API apply pending migrations first. After changing `apps/api/src/schema.ts`, run
 `npm run db:generate -w apps/api` and commit the result. Preview deployments of the API have no database.
 
+Every account has a tier (`users.tier`): `LEGACY` for all who register before there are premium tiers, and `FREE` or
+`PREMIUM` after that. To start the premium model, set `NEW_ACCOUNT_TIER` in `apps/api/src/tiers.ts` to `FREE`: only new
+accounts change, and legacy ones keep every premium feature. Check for those with `hasPremium()`.
+
 ## License
 
 All rights reserved. The code is public to look at, but may not be copied, changed or used without written permission;
