@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { TextPage } from '@/components/site'
+import { EmailLink, TextPage } from '@/components/site'
 
 export const metadata: Metadata = { title: 'Privacy policy', description: 'What TCG Collection stores about you, why, and what you can do about it.' }
 
@@ -14,7 +14,7 @@ export default function PrivacyPage() {
       </p>
       <p>
         Angelo Malada runs TCG Collection and is responsible for your data. “We” on this page means the same.{' '}
-        <Link href="/contact">Contact</Link> says how to reach us.
+        You can reach us at <EmailLink />.
       </p>
 
       <h2>What is stored</h2>
@@ -126,7 +126,7 @@ export default function PrivacyPage() {
         You can change your username, email address, picture and connected accounts in the app, under Settings. There you
         can also export your cards and delete your account. You can ask us for a copy of all your data, to correct it, or
         to stop or limit using it.{' '}
-        <Link href="/contact">Contact</Link> says how. If you think we handle your data wrongly, you can complain to the
+        Write to <EmailLink />. If you think we handle your data wrongly, you can complain to the
         data protection authority where you live.
       </p>
 
