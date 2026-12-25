@@ -12,7 +12,7 @@ import { Icon } from './icons'
 import { type FoundPrinting, Scanner } from './scanner'
 import { BackBar } from './set-cards'
 import { toast } from './toast'
-import { Reload, useQuantity } from './use-change'
+import { Copies, noteChange, Reload, useQuantity } from './use-change'
 
 type Printing = FoundPrinting['rarities'][number]
 
@@ -38,6 +38,7 @@ export function ScanToAdd({ slug }: { slug: GameSlug }) {
       toast(result.error)
       return false
     }
+    noteChange()
     navigator.vibrate?.(60)
     setCards((before) => [{ ...card, setName, setCode, ...result }, ...before.filter((c) => c.id !== card.id)])
     return true
@@ -48,9 +49,12 @@ export function ScanToAdd({ slug }: { slug: GameSlug }) {
     if (now) setCards((all) => all.map((c) => (c.id === card.id ? { ...c, quantity: now.owned, favorite: now.favorite } : c)))
   }
 
+  const count = (id: string, delta: number) =>
+    setCards((all) => all.map((c) => (c.id === id ? { ...c, quantity: Math.max(0, c.quantity + delta) } : c)))
+
   const open = cards.find((c) => c.id === openId)
   return (
-    <>
+    <Copies value={count}>
       <header className="sticky top-0 z-10 border-b border-border bg-bg">
         <div className="page">
           <BackBar href={`/app/${slug}/sets`} title="Scan to add" subtitle={<p className="mono">Into your collection</p>} />
@@ -63,9 +67,7 @@ export function ScanToAdd({ slug }: { slug: GameSlug }) {
             <h2 className="font-semibold">Added just now</h2>
             <ul className={rowGrid}>
               {cards.map((card) => (
-                <Reload key={card.id} value={() => reload(card)}>
-                  <AddedCard card={card} onOpen={() => setOpenId(card.id)} />
-                </Reload>
+                <AddedCard key={card.id} card={card} onOpen={() => setOpenId(card.id)} />
               ))}
             </ul>
           </section>
@@ -98,7 +100,7 @@ export function ScanToAdd({ slug }: { slug: GameSlug }) {
           <CardSheet card={open} onClose={() => setOpenId(undefined)} />
         </Reload>
       )}
-    </>
+    </Copies>
   )
 }
 

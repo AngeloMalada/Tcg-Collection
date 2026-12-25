@@ -118,7 +118,8 @@ val TOUR = listOf(
     ),
     TourStep(
         "What it’s all worth",
-        "Follow the value of your collection over time, and see which cards rose and fell the most.",
+        "Follow the value of your collection over time, and see which cards rose and fell the most. " +
+            "Enter what you paid for a card to see your profit.",
         "nav-value", "value"
     ),
     TourStep(

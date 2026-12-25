@@ -66,7 +66,7 @@ export const TOUR: TourStep[] = [
   },
   {
     title: 'What it’s all worth',
-    text: 'Follow the value of your collection over time, and see which cards rose and fell the most.',
+    text: 'Follow the value of your collection over time, and see which cards rose and fell the most. Enter what you paid for a card to see your profit.',
     target: 'nav-value',
     tab: 'value',
   },

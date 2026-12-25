@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  customType,
   date,
   doublePrecision,
   index,
@@ -20,6 +21,8 @@ import type { MarketProduct } from './cardmarket.js'
 import { TIERS } from './tiers.js'
 
 export type Game = 'YUGIOH' | 'MTG'
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' })
 
 // --- Accounts ---
 
@@ -359,6 +362,28 @@ export const metaPages = pgTable('meta_pages', {
   data: jsonb().notNull(),
   fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull(),
 })
+
+/** The Yu-Gi-Oh! card pictures we have, by the number YGOPRODeck gives them (see pictures.ts). */
+export const pictures = pgTable('pictures', {
+  id: integer().primaryKey(),
+  data: bytea().notNull(),
+})
+
+/** What people paid for their cards (see purchases.ts). */
+export const purchases = pgTable(
+  'purchases',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    cardId: text('card_id').notNull(),
+    copies: integer().notNull(),
+    /** In euros, of one copy. */
+    price: doublePrecision().notNull(),
+  },
+  (t) => [index().on(t.userId, t.cardId)],
+)
 
 export type SetRow = typeof sets.$inferSelect
 export type CardRow = typeof cards.$inferSelect

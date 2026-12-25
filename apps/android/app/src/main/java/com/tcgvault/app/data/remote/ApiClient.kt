@@ -148,6 +148,9 @@ private data class PricesRequest(val game: TcgGame, val cards: List<PriceRequest
 @Serializable
 private data class PricesResponse(val prices: List<CardPrice?>)
 
+@Serializable
+private data class NewPurchase(val copies: Int, val price: Double)
+
 /** A page on Cardmarket for a card; see findOnCardmarket in apps/api/src/catalog.ts. */
 @Serializable
 data class MarketVersion(
@@ -398,6 +401,17 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
 
     /** What a card costs and cost before. */
     suspend fun fetchCardPrices(token: String, cardId: String): CardPriceHistory = get("me", "cards", cardId, "prices", token = token)
+
+    suspend fun fetchPurchases(token: String, cardId: String): CardPurchases = get("me", "cards", cardId, "purchases", token = token)
+
+    /** [price] is that of one copy. */
+    suspend fun addPurchase(token: String, cardId: String, copies: Int, price: Double) {
+        send<JsonElement>("POST", "me/cards/$cardId/purchases", json.encodeToString(NewPurchase(copies, price)), token)
+    }
+
+    suspend fun removePurchase(token: String, id: Int) {
+        send<JsonElement>("DELETE", "me/purchases/$id", null, token)
+    }
 
     suspend fun fetchAlerts(token: String): PriceAlerts = get("me", "alerts", token = token)
 

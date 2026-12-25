@@ -1,8 +1,9 @@
 import { readItems } from './items.js'
-import { cardsById, listedCards, setNames, visibleLists } from './lists.js'
+import { briefCardsById, cardsById, listedCards, setNames, visibleLists } from './lists.js'
 import { nameKey } from './names.js'
 import { findPrices } from './prices.js'
-import type { CardRow, Game } from './schema.js'
+import type { BriefCard } from './catalog.js'
+import type { Game } from './schema.js'
 
 /*
  * What two friends could trade. Of the friend it uses nothing but the lists they let the user see;
@@ -26,7 +27,7 @@ function merge<T extends Wanted>(cards: T[]): T[] {
 }
 
 /** What someone could give away: the cards of their trade lists, and those of their collection. */
-function offers(tradeLists: Wanted[], collection: { card: CardRow; quantity: number }[]): Offered[] {
+function offers(tradeLists: Wanted[], collection: { card: BriefCard; quantity: number }[]): Offered[] {
   const listed = merge(tradeLists)
   const anyVersion = new Set(listed.filter((c) => c.cardId === null && !c.foil).map((c) => nameKey(c.cardName)))
   const byKey = new Map(listed.map((card) => [keyOf(card), { ...card, listed: true }]))
@@ -70,11 +71,11 @@ export function matches(offered: Offered[], wanted: Wanted[]): Match[] {
 
 /** The cards with what they cost and look like. [ownerId] is whose custom decks they may come from. */
 async function describe(ownerId: string, game: Game, cards: Match[]) {
-  const [rows, setName, prices] = await Promise.all([
+  const [rows, prices] = await Promise.all([
     cardsById(ownerId, cards.flatMap((c) => c.cardId ?? [])),
-    setNames(ownerId),
     findPrices(game, cards.map(({ cardId, cardName: name, foil }) => ({ cardId, name, foil }))),
   ])
+  const setName = await setNames(ownerId, rows.values())
   return cards
     .map((card, i) => {
       const row = card.cardId ? rows.get(card.cardId) : undefined
@@ -91,7 +92,7 @@ export async function trade(userId: string, friendId: string, game: Game) {
     listedCards(friendId, await visibleLists(friendId, userId), game),
     readItems(userId, 'collection'),
   ])
-  const cards = await cardsById(userId, [...owned.keys()])
+  const cards = await briefCardsById(userId, [...owned.keys()])
   const collection = [...cards.values()].filter((c) => c.game === game).map((card) => ({ card, quantity: owned.get(card.id)!.quantity }))
   const [give, get] = await Promise.all([
     describe(userId, game, matches(offers(mine.trade, collection), theirs.want)),

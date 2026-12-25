@@ -1,5 +1,5 @@
 import { asc, eq, sql } from 'drizzle-orm'
-import { getCards } from './catalog.js'
+import { getBriefCards, getCards } from './catalog.js'
 import { db } from './db.js'
 import { DAY_MS, dayOf } from './portfolio.js'
 import { findPriceAndAverages, findSettledPrices } from './prices.js'
@@ -27,7 +27,7 @@ export async function recordPrices() {
     select card_id as id from card_prices
     union select key from user_items where kind = 'collection' and data is not null
     union select data->>'cardId' from user_items where kind = 'list_card' and data->>'cardId' is not null`)
-  const cards = [...(await getCards(rows.map((r) => r.id))).values()]
+  const cards = [...(await getBriefCards(rows.map((r) => r.id))).values()]
   for (const game of ['YUGIOH', 'MTG'] as const) {
     const ofGame = cards.filter((card) => card.game === game)
     for (let i = 0; i < ofGame.length; i += 1000) {

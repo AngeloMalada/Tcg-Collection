@@ -605,7 +605,7 @@ fun CardDetailBottomSheet(
                 )
             }
 
-            LocalCardPrices.current(card)
+            LocalCardPrices.current(card, item.ownedQuantity)
 
             Surface(
                 color = VaultSurfaceElevated,
@@ -669,8 +669,8 @@ fun CardDetailBottomSheet(
     }
 }
 
-/** Shows what a card costs and cost before, for a user the server knows. */
-val LocalCardPrices = staticCompositionLocalOf<@Composable (TcgCardEntity) -> Unit> { {} }
+/** Shows what a card costs, cost before and cost the user, who owns some copies, if the server knows them. */
+val LocalCardPrices = staticCompositionLocalOf<@Composable (TcgCardEntity, owned: Int) -> Unit> { { _, _ -> } }
 
 /** How the card detail sheet shows and changes what is on the user's lists. */
 class CardListActions(

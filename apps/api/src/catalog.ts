@@ -184,6 +184,11 @@ export async function listSets(game?: Game): Promise<CatalogSet[]> {
   return rows.map(toCatalogSet)
 }
 
+export async function setsById(ids: string[]) {
+  if (ids.length === 0) return []
+  return db.select({ id: sets.id, name: sets.name, code: sets.code }).from(sets).where(inArray(sets.id, ids))
+}
+
 export async function listPrecons(game?: Game): Promise<CatalogPrecon[]> {
   const rows = await db
     .select()
@@ -546,13 +551,24 @@ export async function getCards(ids: string[]): Promise<Map<string, CardRow>> {
   return new Map(rows.map((c) => [c.id, c]))
 }
 
+/** A card without its text, which is most of it and only shown once a card is opened. */
+export type BriefCard = Omit<CardRow, 'description'> & { description?: string }
+
+const { description: _, ...BRIEF } = getTableColumns(cards)
+
+export async function getBriefCards(ids: string[]): Promise<Map<string, BriefCard>> {
+  if (ids.length === 0) return new Map()
+  const rows = await db.select(BRIEF).from(cards).where(sql`${cards.id} = any(${sql.param(ids)}::text[])`)
+  return new Map(rows.map((c) => [c.id, c]))
+}
+
 /**
  * Downloads the sets behind cards a device uploaded that we have never served, so the web app can
  * show them. One at a time, to stay within the card databases' rate limits.
  */
 export async function loadMissingCards(cardIds: string[]) {
   const official = cardIds.filter((id) => !id.startsWith('custom:'))
-  const known = await getCards(official)
+  const known = await getBriefCards(official)
   const setIds = new Set(official.filter((id) => !known.has(id)).map(setIdOfCard))
   for (const setId of setIds) {
     try {

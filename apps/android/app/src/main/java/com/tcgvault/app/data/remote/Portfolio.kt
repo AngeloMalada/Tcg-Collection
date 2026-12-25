@@ -16,7 +16,9 @@ data class Portfolio(
     val change: PortfolioChange? = null,
     val gained: List<PortfolioMove>,
     val lost: List<PortfolioMove>,
-    val top: List<PortfolioTop>
+    val top: List<PortfolioTop>,
+    /** Null when the user did not say what they paid for any card. */
+    val profit: PortfolioProfit? = null
 )
 
 /** [day] as in 2026-12-25. */
@@ -41,6 +43,20 @@ data class PortfolioCard(
 /** A card whose price went [from] one amount [to] another; [change] is for all copies. */
 @Serializable
 data class PortfolioMove(val card: PortfolioCard, val from: Double, val to: Double, val change: Double)
+
+/** What the [copies] with a purchase cost, and are worth now. */
+@Serializable
+data class PortfolioProfit(
+    val copies: Int,
+    val paid: Double,
+    val worth: Double,
+    val change: Double,
+    /** The greatest gain first. */
+    val cards: List<CardOfProfit>
+)
+
+@Serializable
+data class CardOfProfit(val card: PortfolioCard, val copies: Int, val paid: Double, val worth: Double, val change: Double)
 
 @Serializable
 data class PortfolioTop(val card: PortfolioCard, val worth: Double)

@@ -113,6 +113,7 @@ import com.tcgvault.app.ui.screens.AccountPicture
 import com.tcgvault.app.ui.screens.AccountSettings
 import com.tcgvault.app.ui.screens.AlertSettings
 import com.tcgvault.app.ui.screens.CardPriceSection
+import com.tcgvault.app.ui.screens.CardPurchasesSection
 import com.tcgvault.app.ui.screens.DeleteAccountDialog
 import com.tcgvault.app.ui.screens.ImportDialog
 import com.tcgvault.app.ui.screens.TransferSettings
@@ -223,7 +224,7 @@ class MainActivity : ComponentActivity() {
                     LocalOpenOnCardmarket provides { cardmarket.find(it) },
                     LocalPriceSource provides app.repository.prices,
                     LocalTourTargets provides remember { mutableStateMapOf() },
-                    LocalCardPrices provides { card -> CardPrices(card, app.syncManager, prices) }
+                    LocalCardPrices provides { card, owned -> CardPrices(card, owned, app.syncManager, prices, vm::showBanner) }
                 ) {
                     TcgVaultRoot(
                         viewModel = vm,
@@ -279,13 +280,30 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun CardPrices(card: TcgCardEntity, syncManager: SyncManager, viewModel: PricesViewModel) {
+private fun CardPrices(
+    card: TcgCardEntity,
+    owned: Int,
+    syncManager: SyncManager,
+    viewModel: PricesViewModel,
+    onProblem: (String) -> Unit
+) {
     val account by syncManager.account.collectAsState()
     // The server knows nothing of the cards of decks that were typed in.
     if (account !is AccountState.SignedIn || card.id.startsWith("custom:")) return
     val history by viewModel.history.collectAsState()
     LaunchedEffect(card.id) { viewModel.loadHistory(card.id) }
     CardPriceSection(card.game, history?.takeIf { it.first == card.id }?.second ?: Load.Loading)
+
+    val purchases by viewModel.purchases.collectAsState()
+    val sync by syncManager.status.collectAsState()
+    // The profit depends on how many copies the server knows of.
+    LaunchedEffect(card.id, sync.lastSyncedAt) { viewModel.loadPurchases(card.id) }
+    CardPurchasesSection(
+        state = purchases?.takeIf { it.first == card.id }?.second ?: Load.Loading,
+        owned = owned,
+        onAdd = { copies, price -> viewModel.addPurchase(card.id, copies, price, onProblem) },
+        onRemove = { viewModel.removePurchase(card.id, it, onProblem) }
+    )
 }
 
 private enum class TopLevelTab(val route: String, val label: String, val icon: ImageVector) {

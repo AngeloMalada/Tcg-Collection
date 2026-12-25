@@ -11,7 +11,8 @@ import app, { type AppType } from '../src/index.js'
 import { refreshMagicPrices } from '../src/prices.js'
 import { recordPrices } from '../src/history.js'
 import { sendAlerts } from '../src/alerts.js'
-import { cardNames, cardPrices, magicProducts, portfolioDays, pushSubscriptions, users } from '../src/schema.js'
+import { ownPicture } from '../src/pictures.js'
+import { cardNames, cardPrices, magicProducts, pictures, portfolioDays, pushSubscriptions, users } from '../src/schema.js'
 
 const push = vi.hoisted(() => ({ sent: [] as unknown[][], fail: undefined as number | undefined }))
 vi.mock('web-push', async (original) => ({
@@ -185,7 +186,7 @@ const client = testClient(app as AppType)
 
 beforeAll(() => migrate(db, { migrationsFolder: './migrations' }))
 beforeEach(async () => {
-  await db.execute(sql`truncate users, deleted_accounts, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages, portfolio_days, card_prices, price_watches, price_alerts, push_subscriptions, server_keys, friendships, messages, chat_reads`)
+  await db.execute(sql`truncate users, deleted_accounts, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages, portfolio_days, card_prices, price_watches, price_alerts, push_subscriptions, server_keys, friendships, messages, chat_reads, purchases, pictures`)
   fetchMock.mockClear()
 })
 afterAll(() => db.$client.end())
@@ -350,6 +351,19 @@ test('a set renamed by the daily refresh is downloaded again', async () => {
   await refresh() // nothing changed, so nothing to download
   await get()
   expect(downloads()).toBe(2)
+})
+
+test('a collection comes without the text of its cards, which is read when one is opened', async () => {
+  const yugi = await signIn()
+  await client.v1.catalog.sets.$get({ query: {} })
+  await ok(await client.v1.catalog.sets[':id'].cards.$get({ param: { id: 'ygo:SDBE' } }))
+  await ok(await client.v1.me.collection.$post({ json: { cardId: BLUE_EYES, delta: 2 } }, yugi))
+  const { cards } = await ok(await client.v1.me.collection.$get({ query: { game: 'YUGIOH' } }, yugi))
+  expect(cards).toMatchObject([{ id: BLUE_EYES, quantity: 2, setName: 'Structure Deck: Blue-Eyes' }])
+  expect(cards[0]).not.toHaveProperty('description')
+  const text = (id: string) => client.v1.catalog.cards[':id'].text.$get({ param: { id } })
+  expect(await ok(await text(BLUE_EYES))).toEqual({ text: 'Legendary dragon.' })
+  expect((await text('ygo:NO:1')).status).toBe(404)
 })
 
 test('a card that gets another number upstream keeps the one it had', async () => {
@@ -1282,7 +1296,7 @@ test('the top archetypes and their decks are read once a day, and kept when that
     since: '2026-12-04',
     total: 100,
     archetypes: [
-      { name: 'Blue-Eyes', decks: 40, imageUrl: 'https://images.ygoprodeck.com/images/cards_small/89631139.jpg' },
+      { name: 'Blue-Eyes', decks: 40, imageUrl: 'https://tcg-collection-api.vercel.app/v1/pictures/89631139.jpg' },
       { name: "Duelist's HERO", decks: 10, imageUrl: null },
     ],
   })
@@ -1450,4 +1464,75 @@ test('a list can be made from a tournament deck: from all of it, or from what is
 
   const json = { id: randomUUID(), name: 'X', game: 'YUGIOH' as const, type: 'WANT' as const, public: false, people: [], deck: { id: 'unknown-1', missingOnly: false } }
   expect((await client.v1.me.lists.$post({ json }, as)).status).toBe(404)
+})
+
+test('what someone paid for their cards gives their profit', async () => {
+  const [yugi, joey] = [await signIn(), await signIn('joey')]
+  await ok(await client.v1.catalog.sets.$get({ query: {} }))
+  await refreshMagicPrices()
+  const [cat, dog] = ['mtg:fdn:11111111-1111-1111-1111-111111111111', 'mtg:fdn:dog']
+  await db.execute(sql`insert into cards values
+    (${cat}, 'mtg:fdn', 'MTG', 'Cat Collector', '004', 'Uncommon', '', '', '', null),
+    (${dog}, 'mtg:fdn', 'MTG', 'Dog', '008', 'Rare', '', '', '', null)`)
+  const own = async (cardId: string, delta: number) => ok(await client.v1.me.collection.$post({ json: { cardId, delta } }, yugi))
+  const buy = (id: string, copies: number, price: number) =>
+    client.v1.me.cards[':id'].purchases.$post({ param: { id }, json: { copies, price } }, yugi)
+  const bought = async (as = yugi) => ok(await client.v1.me.cards[':id'].purchases.$get({ param: { id: cat } }, as))
+  const profit = async () => (await ok(await client.v1.me.portfolio.$get({ query: { game: 'MTG' } }, yugi))).profit
+
+  await own(cat, 4)
+  await own(dog, 1)
+  expect(await bought()).toEqual({ purchases: [], profit: null })
+  expect(await profit()).toBeNull()
+
+  await ok(await buy(cat, 2, 0.1))
+  await ok(await buy(cat, 1, 0.4))
+  await ok(await buy(dog, 1, 5)) // without a price today, so it is left out
+  expect(await bought()).toMatchObject({
+    purchases: [{ copies: 2, price: 0.1 }, { copies: 1, price: 0.4 }],
+    profit: { copies: 3, paid: 0.6, worth: 0.75, change: 0.15 },
+  })
+  expect(await profit()).toMatchObject({ copies: 3, paid: 0.6, worth: 0.75, change: 0.15, cards: [{ card: { id: cat, quantity: 4 }, change: 0.15 }] })
+
+  // Sold two: the one that is left counts at the average.
+  await own(cat, -3)
+  const { purchases, profit: left } = await bought()
+  expect(left).toEqual({ copies: 1, paid: 0.2, worth: 0.25, change: 0.05 })
+
+  // Nobody else sees or removes it.
+  expect((await bought(joey)).purchases).toEqual([])
+  const remove = (as: As) => client.v1.me.purchases[':id'].$delete({ param: { id: String(purchases[0]!.id) } }, as)
+  await ok(await remove(joey))
+  expect((await bought()).purchases).toHaveLength(2)
+  await ok(await remove(yugi))
+  expect((await bought()).purchases).toMatchObject([{ copies: 1, price: 0.4 }])
+
+  expect((await buy(cat, 0, 1)).status).toBe(400)
+  expect((await buy(cat, 1, -1)).status).toBe(400)
+  expect((await buy('mtg:none:1', 1, 1)).status).toBe(404)
+})
+
+test('card pictures are fetched once and then come from our own copy', async () => {
+  expect(ownPicture('https://images.ygoprodeck.com/images/cards_small/7.jpg')).toBe('https://tcg-collection-api.vercel.app/v1/pictures/7.jpg')
+  expect(ownPicture('https://images.ygoprodeck.com/images/cards/7.jpg')).toBe('https://tcg-collection-api.vercel.app/v1/pictures/large/7.jpg')
+  expect(ownPicture('https://img/be.jpg')).toBe('https://img/be.jpg')
+
+  const jpeg = () => new Response('a picture', { headers: { 'Content-Type': 'image/jpeg' } })
+  fetchMock.mockImplementationOnce(async () => jpeg())
+  for (let i = 0; i < 2; i++) {
+    const res = await app.request('/v1/pictures/7.jpg')
+    expect([res.status, res.headers.get('content-type'), await res.text()]).toEqual([200, 'image/jpeg', 'a picture'])
+    expect(res.headers.get('cache-control')).toContain('immutable')
+  }
+  expect(fetchMock.mock.calls.map(String)).toEqual([expect.stringContaining('images/cards_small/7.jpg')])
+
+  fetchMock.mockImplementationOnce(async () => jpeg())
+  expect((await app.request('/v1/pictures/large/7.jpg')).status).toBe(200)
+  expect((await app.request('/v1/pictures/8.jpg')).status).toBe(404)
+  expect((await app.request('/v1/pictures/99999999999.jpg')).status).toBe(404)
+  // Something else than a picture is a failure for now, and must not be kept.
+  fetchMock.mockImplementationOnce(async () => new Response('<html>'))
+  const failed = await app.request('/v1/pictures/9.jpg')
+  expect([failed.status, failed.headers.get('cache-control')]).toEqual([500, null])
+  expect((await db.select({ id: pictures.id }).from(pictures))).toEqual([{ id: 7 }])
 })

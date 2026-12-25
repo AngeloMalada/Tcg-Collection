@@ -200,9 +200,41 @@ fun PortfolioScreen(
                         }
                     }
                 }
+                item(key = "profit") {
+                    Panel {
+                        val profit = portfolio.profit
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Profit and loss", style = MaterialTheme.typography.bodyMedium, color = TextPrimary, modifier = Modifier.weight(1f))
+                                if (profit != null) {
+                                    Text(
+                                        text = signedEuros(profit.change),
+                                        fontFamily = MonoFont,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = tone(profit.change)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = if (profit == null) "Open a card you own and add what you paid for it."
+                                else "You paid ${euros(profit.paid)} for ${copiesText(profit.copies)}, now worth ${euros(profit.worth)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextMuted
+                            )
+                        }
+                    }
+                }
                 priceAlerts(alerts, allAlerts, onShowAll = { allAlerts = true }, onOpen = onOpenAlert)
                 moves("Biggest risers", portfolio.gained, onOpenCard)
                 moves("Biggest droppers", portfolio.lost, onOpenCard)
+                portfolio.profit?.let { profit ->
+                    item(key = "profits") { SectionTitle("Profit and loss · ${profit.cards.size}") }
+                    items(profit.cards, key = { "profit:${it.card.id}" }) { (card, copies, paid, worth, change) ->
+                        val some = if (copies < card.quantity) " for $copies" else ""
+                        ValuedCard(card, "${euros(paid)} → ${euros(worth)}$some", signedEuros(change), tone(change), percentOf(paid, worth)) { onOpenCard(card.id) }
+                    }
+                }
                 if (portfolio.top.isNotEmpty()) {
                     item(key = "top") { SectionTitle("Worth the most · ${portfolio.top.size}") }
                     items(portfolio.top, key = { "top:${it.card.id}" }) { (card, worth) ->
@@ -264,7 +296,7 @@ private fun ValuedCard(card: PortfolioCard, each: String, amount: String, color:
             Art(card.imageUrl, card.game)
             Column(modifier = Modifier.weight(1f)) {
                 Title(card.name)
-                Mono("${card.setCode} · ${card.quantity} ${if (card.quantity == 1) "copy" else "copies"}", TextMuted)
+                Mono("${card.setCode} · ${copiesText(card.quantity)}", TextMuted)
                 if (each.isNotEmpty()) Mono(each, TextMuted)
             }
             Column(horizontalAlignment = Alignment.End) {

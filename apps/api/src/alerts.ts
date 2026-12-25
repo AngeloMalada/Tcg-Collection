@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, isNotNull, lt, or } from 'drizzle-orm'
 import { db } from './db.js'
 import { readItems } from './items.js'
-import { cardsById, cardStates, setNames, wantedCards } from './lists.js'
+import { briefCardsById, cardsById, cardStates, setNames, wantedCards } from './lists.js'
 import { DAY_MS, dayOf } from './portfolio.js'
 import { findSettledPrices } from './prices.js'
 import { type Notification, notify } from './push.js'
@@ -30,7 +30,7 @@ async function watchedCards(userId: string, source: AlertSource): Promise<Watche
     )
     return [...new Map(cards.map((card) => [card.key, card])).values()] // some are on several lists
   }
-  const cards = await cardsById(userId, [...(await readItems(userId, 'collection')).keys()])
+  const cards = await briefCardsById(userId, [...(await readItems(userId, 'collection')).keys()])
   return [...cards.values()].map(({ id, game, name }) => ({ key: id, game, cardId: id, name, foil: false }))
 }
 
@@ -118,7 +118,8 @@ export async function alertsOf(userId: string) {
     db.select().from(priceAlerts).where(eq(priceAlerts.userId, userId)).orderBy(desc(priceAlerts.id)).limit(SHOWN),
   ])
   const ids = [...new Set(alerts.flatMap((a) => a.cardId ?? []))]
-  const [cards, stateOf, setName] = await Promise.all([cardsById(userId, ids), cardStates(userId, ids), setNames(userId)])
+  const [cards, stateOf] = await Promise.all([cardsById(userId, ids), cardStates(userId, ids)])
+  const setName = await setNames(userId, cards.values())
   return {
     ...user!,
     /** The newest first. */

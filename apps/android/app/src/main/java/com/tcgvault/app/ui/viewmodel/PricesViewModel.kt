@@ -7,6 +7,7 @@ import com.tcgvault.app.TcgVaultApp
 import com.tcgvault.app.data.remote.AlertPercentages
 import com.tcgvault.app.data.remote.ApiClient
 import com.tcgvault.app.data.remote.CardPriceHistory
+import com.tcgvault.app.data.remote.CardPurchases
 import com.tcgvault.app.data.remote.PriceAlerts
 import com.tcgvault.app.data.sync.AccountState
 import com.tcgvault.app.data.sync.NewsNotifier
@@ -29,6 +30,12 @@ class PricesViewModel(
     val history: StateFlow<Pair<String, Load<CardPriceHistory>>?> = _history.asStateFlow()
     private var historyJob: Job? = null
 
+    private val _purchases = MutableStateFlow<Pair<String, Load<CardPurchases>>?>(null)
+
+    /** What the user paid for the card that was opened last, with its id. */
+    val purchases: StateFlow<Pair<String, Load<CardPurchases>>?> = _purchases.asStateFlow()
+    private var purchasesJob: Job? = null
+
     private val _alerts = MutableStateFlow<Load<PriceAlerts>>(Load.Loading)
     val alerts: StateFlow<Load<PriceAlerts>> = _alerts.asStateFlow()
 
@@ -42,6 +49,7 @@ class PricesViewModel(
             syncManager.account.collect {
                 if (it is AccountState.SignedOut) {
                     _history.value = null
+                    _purchases.value = null
                     _alerts.value = Load.Loading
                 }
             }
@@ -53,6 +61,29 @@ class PricesViewModel(
         _history.value = cardId to Load.Loading
         historyJob = viewModelScope.launch {
             _history.value = cardId to syncManager.asUser { api.fetchCardPrices(it, cardId) }.toLoad()
+        }
+    }
+
+    /** What was known of the same card stays until there is something newer. */
+    fun loadPurchases(cardId: String) {
+        purchasesJob?.cancel()
+        if (_purchases.value?.first != cardId) _purchases.value = cardId to Load.Loading
+        purchasesJob = viewModelScope.launch {
+            _purchases.value = cardId to syncManager.asUser { api.fetchPurchases(it, cardId) }.toLoad()
+        }
+    }
+
+    fun addPurchase(cardId: String, copies: Int, price: Double, onProblem: (String) -> Unit) =
+        changePurchases(cardId, onProblem) { api.addPurchase(it, cardId, copies, price) }
+
+    fun removePurchase(cardId: String, id: Int, onProblem: (String) -> Unit) =
+        changePurchases(cardId, onProblem) { api.removePurchase(it, id) }
+
+    private fun changePurchases(cardId: String, onProblem: (String) -> Unit, change: suspend (token: String) -> Unit) {
+        viewModelScope.launch {
+            syncManager.asUser(change)
+                .onSuccess { if (_purchases.value?.first == cardId) loadPurchases(cardId) }
+                .onFailure { onProblem(it.message ?: "Check your connection and try again.") }
         }
     }
 

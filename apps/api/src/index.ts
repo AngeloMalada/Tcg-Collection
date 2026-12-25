@@ -12,6 +12,7 @@ import { refreshMagicPrices } from './prices.js'
 import { catalogRoutes } from './routes/catalog.js'
 import { listRoutes } from './routes/lists.js'
 import { meRoutes } from './routes/me.js'
+import { pictureRoutes } from './routes/pictures.js'
 
 const app = new Hono()
 
@@ -65,6 +66,7 @@ const routes = app
   .route('/v1/catalog', catalogRoutes)
   .route('/v1/lists', listRoutes)
   .route('/v1/me', meRoutes)
+  .route('/v1/pictures', pictureRoutes)
 
 export type AppType = typeof routes
 export default app

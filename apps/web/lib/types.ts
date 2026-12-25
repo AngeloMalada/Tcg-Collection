@@ -5,8 +5,8 @@ type V1 = ReturnType<typeof hc<AppType>>['v1']
 type Me = V1['me']
 
 export type OwnedSet = InferResponseType<Me['sets']['$get'], 200>['sets'][number]
-/** A card with what the user has of it: copies, and whether it is a favourite. */
-export type OwnedCard = InferResponseType<Me['sets'][':id']['$get'], 200>['cards'][number]
+/** A card with what the user has of it: copies, and whether it is a favourite. Without a description, it is yet to be loaded. */
+export type OwnedCard = Omit<InferResponseType<Me['sets'][':id']['$get'], 200>['cards'][number], 'description'> & { description?: string }
 export type Collection = InferResponseType<Me['collection']['$get'], 200>
 /** A card in the collection, with its price on Cardmarket. */
 export type CollectedCard = Collection['cards'][number]
@@ -15,6 +15,8 @@ export type CardPrice = NonNullable<CollectedCard['price']>
 export type Portfolio = InferResponseType<Me['portfolio']['$get'], 200>
 /** What a card costs, and cost before. */
 export type CardPrices = InferResponseType<Me['cards'][':id']['prices']['$get'], 200>
+/** What someone paid for a card, and gained or lost with it. */
+export type CardPurchases = InferResponseType<Me['cards'][':id']['purchases']['$get'], 200>
 export type AlertSettings = InferResponseType<Me['alerts']['$get'], 200>
 export type PriceAlert = AlertSettings['alerts'][number]
 /** Without the description, which only the open deck shows. */

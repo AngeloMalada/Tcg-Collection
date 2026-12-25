@@ -1,4 +1,5 @@
 import { yugiohBox, yugiohPreconType } from './categories.js'
+import { ownPicture } from './pictures.js'
 import type { MagicPrice, Product } from './cardmarket.js'
 import type { CardRow, Game } from './schema.js'
 
@@ -328,7 +329,7 @@ function parseYugiohCard(c: Json) {
     cardType: (c.type ?? 'Card') as string,
     manaOrStats: [line, c.level != null && `LV ${c.level}`].filter(Boolean).join(' • '),
     description: (c.desc ?? '') as string,
-    imageUrl: (image?.image_url_small ?? image?.image_url ?? null) as string | null,
+    imageUrl: ownPicture(image?.image_url_small ?? image?.image_url ?? null),
   }
 }
 
@@ -485,7 +486,7 @@ export async function fetchEnglishCard(passcode: number): Promise<EnglishCard | 
   const [card] = (await findJson(`${YGO}/cardinfo.php?id=${passcode}`))?.data ?? []
   const images: Json[] = card?.card_images ?? []
   const image = images.find((i) => i.id === passcode) ?? images[0]
-  return image?.image_url ? { name: card.name, imageUrl: image.image_url } : null
+  return image?.image_url ? { name: card.name, imageUrl: ownPicture(image.image_url)! } : null
 }
 
 export async function searchYugiohNames(query: string): Promise<string[]> {
@@ -511,7 +512,7 @@ export async function fetchTopArchetypes() {
     .map((a: Json) => ({
       name: decodeHtmlEntities(a.arch_1),
       decks: Number(a.quantity),
-      imageUrl: a.arch_1_img ? `https://images.ygoprodeck.com/images/cards_small/${a.arch_1_img}.jpg` : null,
+      imageUrl: a.arch_1_img ? ownPicture(`https://images.ygoprodeck.com/images/cards_small/${a.arch_1_img}.jpg`) : null,
     })) as { name: string; decks: number; imageUrl: string | null }[]
   if (archetypes.length === 0 || !(root.total > 0)) throw new Error('YGOPRODeck sent no top archetypes')
   return { since: String(root.dateCutoffStart), total: Number(root.total), archetypes }

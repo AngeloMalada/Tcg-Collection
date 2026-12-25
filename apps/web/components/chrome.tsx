@@ -10,6 +10,7 @@ import { AccountPicture } from './account-picture'
 import { Menu } from './controls'
 import { GameLogo, Icon } from './icons'
 import { crossfade } from './motion'
+import { useFreshScreens } from './use-change'
 
 /** An odd number, so that scanning is in the middle. The settings are at the top instead. */
 const TABS = [
@@ -145,6 +146,7 @@ function useHasNews() {
 export function NavBar({ slug }: { slug: GameSlug }) {
   const tab = useTab()
   const hasNews = useHasNews()
+  useFreshScreens()
   return (
     <nav
       aria-label="Main"

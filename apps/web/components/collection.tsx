@@ -11,29 +11,44 @@ import { EmptyMessage, FavoriteButton, SearchBar, Stepper } from './controls'
 import { Rolling, useGlide } from './motion'
 import { Price } from './price'
 import { besideSearch, SortMenu } from './sort-menu'
-import { useQuantity } from './use-change'
+import { Copies, useCopies, useQuantity } from './use-change'
 import { useGrowing, useRemembered } from './use-remembered'
 
 const SORTS = { recent: { label: 'Recently added', short: 'Recent' }, ...ENTRY_SORTS }
 
+/** The totals, which are over both games, now that the user has these [cards] of this one. */
+function recount({ stats, cards: loaded }: CollectionData, cards: CollectionData['cards']): CollectionData['stats'] {
+  const copies = (of: typeof cards) => of.reduce((sum, c) => sum + c.quantity, 0)
+  const names = (of: typeof cards) => new Set(of.map((c) => `${c.setId}|${c.name}`)).size
+  return {
+    ...stats,
+    copies: stats.copies + copies(cards) - copies(loaded),
+    unique: stats.unique + cards.length - loaded.length,
+    uniqueNames: stats.uniqueNames + names(cards) - names(loaded),
+  }
+}
+
 export function Collection({ slug, collection, unique }: { slug: GameSlug; collection: CollectionData; unique: boolean }) {
-  const { stats, pending } = collection
+  const { pending } = collection
+  const [counted, count] = useCopies(collection.cards)
+  const cards = counted.filter((c) => c.quantity > 0)
+  const stats = recount(collection, cards)
   const [query, setQuery] = useRemembered(`collection:${slug}:query`, '')
   const [sort, setSort] = useRemembered<EntrySort | 'recent'>('collection:sort', 'recent')
   const [openId, setOpenId] = useState<string>()
   const glide = useGlide()
   const wanted = useDeferredValue(query)
   const condensed = (cards: CollectionData['cards']): ShownCard[] => (unique ? condense(cards) : cards)
-  const found = condensed(search(collection.cards, wanted, (c) => [c.name, c.setName, c.setCode]))
+  const found = condensed(search(cards, wanted, (c) => [c.name, c.setName, c.setCode]))
   const prices = new Map(collection.cards.map((c) => [c.id, c.price]))
   const priceOf = (card: ShownCard) => cheapest((card.versions ?? [card]).map((v) => prices.get(v.id) ?? null))
   // As found: the latest first, or while searching the best matches.
   const sorted =
     sort === 'recent' ? found : sortEntries(found, sort, (card) => ({ ...card, card, price: priceOf(card) }))
   const [visible, end] = useGrowing(sorted, `collection:${slug}`, `${wanted}|${sort}`)
-  const open = condensed(collection.cards).find((c) => c.id === openId)
+  const open = condensed(cards).find((c) => c.id === openId)
   return (
-    <>
+    <Copies value={count}>
       <dl className="panel mb-2.5 grid grid-cols-3 divide-x divide-border py-3 text-center font-mono">
         {([
           ['Total cards', stats.copies],
@@ -56,7 +71,7 @@ export function Collection({ slug, collection, unique }: { slug: GameSlug; colle
         </p>
       )}
       {found.length === 0 ? (
-        collection.cards.length === 0 ? (
+        cards.length === 0 ? (
           <EmptyMessage title="No cards collected yet">
             Open any set and tap a card to add it, or add a precon from the Precons category.
           </EmptyMessage>
@@ -72,7 +87,7 @@ export function Collection({ slug, collection, unique }: { slug: GameSlug; colle
       )}
       <div ref={end} />
       {open && <CardSheet card={open} onClose={() => setOpenId(undefined)} />}
-    </>
+    </Copies>
   )
 }
 

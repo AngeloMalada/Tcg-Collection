@@ -19,6 +19,7 @@ const MORE = [
   ['sell', 'Prices everywhere', 'Cardmarket prices, renewed daily, next to the cards in your collection and lists.'],
   ['bell', 'Price alerts', 'Get a notification when a card you have or want becomes cheaper or dearer by the percentage you choose.'],
   ['value', 'Price history', 'See for every card how its price moved since you started following it.'],
+  ['sell', 'Profit and loss', 'Enter what you paid for a card, and see what you gained or lost with it since.'],
   ['person', 'Trade with friends', 'Add friends, see their public lists and the cards you could trade, with what both sides are worth.'],
   ['chat', 'Talk it over', 'Write to your friends in the app, and send them a trade you put together.'],
   ['lists', 'Public or private', 'Show a list to everyone, share it with the people you choose, or keep it to yourself.'],
