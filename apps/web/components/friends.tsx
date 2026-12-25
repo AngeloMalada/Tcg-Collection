@@ -14,7 +14,7 @@ import { usePeople } from './use-search'
 /** Switches between the two halves of the Lists tab. [news] is how many requests and messages the user has not seen to. */
 export function ListsOrFriends({ slug, open, news }: { slug: GameSlug; open: 'lists' | 'friends'; news: number }) {
   return (
-    <nav aria-label="Lists or friends" className="mb-4 flex gap-1 rounded-lg border border-border bg-surface p-1">
+    <nav aria-label="Lists or friends" data-tour="friends" className="mb-4 flex gap-1 rounded-lg border border-border bg-surface p-1">
       {(['lists', 'friends'] as const).map((key) => (
         <Link
           key={key}

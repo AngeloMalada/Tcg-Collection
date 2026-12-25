@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.CollectionsBookmark
@@ -74,6 +75,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -82,6 +84,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -135,7 +140,11 @@ import com.tcgvault.app.ui.screens.SetDetailScreen
 import com.tcgvault.app.ui.screens.SetsScreen
 import com.tcgvault.app.ui.screens.SettingsScreen
 import com.tcgvault.app.ui.screens.VersionsSheet
+import com.tcgvault.app.ui.LocalTourTargets
+import com.tcgvault.app.ui.TOUR
+import com.tcgvault.app.ui.TourOverlay
 import com.tcgvault.app.ui.openTab
+import com.tcgvault.app.ui.tourTarget
 import com.tcgvault.app.ui.theme.MonoFont
 import com.tcgvault.app.ui.theme.SubtleBorder
 import com.tcgvault.app.ui.theme.TcgVaultTheme
@@ -170,6 +179,7 @@ import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.model.gameOfMeta
 import com.tcgvault.app.data.model.cardCount
 import java.net.URLDecoder
+import kotlinx.coroutines.delay
 import java.net.URLEncoder
 
 class MainActivity : ComponentActivity() {
@@ -212,6 +222,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalOpenOnCardmarket provides { cardmarket.find(it) },
                     LocalPriceSource provides app.repository.prices,
+                    LocalTourTargets provides remember { mutableStateMapOf() },
                     LocalCardPrices provides { card -> CardPrices(card, app.syncManager, prices) }
                 ) {
                     TcgVaultRoot(
@@ -236,7 +247,9 @@ class MainActivity : ComponentActivity() {
                             lightMode = !lightMode
                             app.saveLightMode(lightMode)
                         },
-                        takeAccountInvitation = app::takeAccountInvitation
+                        takeAccountInvitation = app::takeAccountInvitation,
+                        isTourSeen = app::isTourSeen,
+                        onTourSeen = app::saveTourSeen
                     )
                 }
             }
@@ -309,7 +322,9 @@ private fun TcgVaultRoot(
     onNewsOpened: () -> Unit,
     lightMode: Boolean,
     onToggleLightMode: () -> Unit,
-    takeAccountInvitation: () -> Boolean
+    takeAccountInvitation: () -> Boolean,
+    isTourSeen: () -> Boolean,
+    onTourSeen: () -> Unit
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -475,7 +490,16 @@ private fun TcgVaultRoot(
         }
     }
 
+    /** The step of the guided tour that is shown. */
+    var tourStep by rememberSaveable { mutableStateOf<Int?>(null) }
+    fun showTourStep(index: Int) {
+        tourStep = index
+        TOUR[index].tab?.let { navController.openTab(it, TopLevelTab.SETS.route, atTab = isTopLevel) }
+    }
+
     Scaffold(
+        // Screen readers do not get to what the tour covers.
+        modifier = if (tourStep == null) Modifier else Modifier.clearAndSetSemantics {},
         containerColor = VaultBackground,
         topBar = {
             if (isTopLevel) {
@@ -491,7 +515,8 @@ private fun TcgVaultRoot(
                         ) {
                             TopLeftGameSelector(
                                 selected = selectedGame,
-                                onSelect = viewModel::selectGame
+                                onSelect = viewModel::selectGame,
+                                modifier = Modifier.tourTarget("game")
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 AnimatedVisibility(
@@ -499,36 +524,39 @@ private fun TcgVaultRoot(
                                     enter = fadeIn(tween(200)),
                                     exit = fadeOut(tween(250))
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(12.dp),
-                                            strokeWidth = 1.6.dp,
-                                            color = TextMuted
-                                        )
-                                        Text(
-                                            text = "SYNC",
-                                            fontFamily = MonoFont,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = TextMuted
-                                        )
-                                    }
+                                    CircularProgressIndicator(
+                                        modifier = Modifier
+                                            .padding(end = 4.dp)
+                                            .size(12.dp)
+                                            .semantics { contentDescription = "Updating the catalog" },
+                                        strokeWidth = 1.6.dp,
+                                        color = TextMuted
+                                    )
                                 }
-                                IconButton(onClick = { navController.navigate("duel") { launchSingleTop = true } }) {
+                                // A little closer together than usual, to fit beside the game on small phones.
+                                IconButton(
+                                    onClick = { showTourStep(0) },
+                                    modifier = Modifier.size(40.dp).tourTarget("help")
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Guided tour", tint = TextSecondary)
+                                }
+                                IconButton(
+                                    onClick = { navController.navigate("duel") { launchSingleTop = true } },
+                                    modifier = Modifier.size(40.dp).tourTarget("duel")
+                                ) {
                                     Icon(Icons.Default.Casino, contentDescription = "Duel mode", tint = TextSecondary)
                                 }
-                                IconButton(onClick = onToggleLightMode) {
+                                IconButton(onClick = onToggleLightMode, modifier = Modifier.size(40.dp)) {
                                     Icon(
                                         imageVector = if (lightMode) Icons.Default.DarkMode else Icons.Default.LightMode,
                                         contentDescription = if (lightMode) "Switch to dark mode" else "Switch to light mode",
                                         tint = TextSecondary
                                     )
                                 }
-                                IconButton(onClick = {
-                                    navController.openTab(TopLevelTab.SETTINGS.route, TopLevelTab.SETS.route, atTab = isTopLevel)
-                                }) {
+                                IconButton(
+                                    onClick = { navController.openTab(TopLevelTab.SETTINGS.route, TopLevelTab.SETS.route, atTab = isTopLevel) },
+                                    modifier = Modifier.size(40.dp).tourTarget("settings")
+                                ) {
                                     AccountPicture(
                                         size = 32.dp,
                                         contentDescription = "Account and settings",
@@ -1047,8 +1075,29 @@ private fun TcgVaultRoot(
         )
     }
 
-    LaunchedEffect(account) {
-        if (account == AccountState.SignedOut && takeAccountInvitation()) viewModel.showAccountSheet()
+    tourStep?.let { index ->
+        TourOverlay(
+            index = index,
+            accent = gameAccentColor(selectedGame),
+            onGoTo = ::showTourStep,
+            onEnd = {
+                tourStep = null
+                onTourSeen()
+            }
+        )
+    }
+
+    // The first time the app is opened: an invitation to sign in, and after that the tour.
+    var isTourDue by rememberSaveable { mutableStateOf(!isTourSeen()) }
+    val isCovered = isAccountSheetVisible || isProfileVisible || availableUpdate != null
+    LaunchedEffect(account, isCovered, isTopLevel, isTourDue) {
+        if (account == AccountState.SignedOut && takeAccountInvitation()) {
+            viewModel.showAccountSheet()
+        } else if (isTourDue && isTopLevel && !isCovered && account != AccountState.Loading) {
+            delay(500) // so that the first screen is seen first
+            isTourDue = false
+            showTourStep(0)
+        }
     }
 
     if (isAccountSheetVisible) {

@@ -238,7 +238,9 @@ fun ListActionButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-    primary: Boolean = false
+    primary: Boolean = false,
+    /** Space at the sides, for a button that is as wide as its label. */
+    sidePadding: Dp = 0.dp
 ) {
     Surface(
         modifier = modifier
@@ -249,7 +251,7 @@ fun ListActionButton(
         border = if (primary) null else BorderStroke(1.dp, SubtleBorder)
     ) {
         Row(
-            modifier = Modifier.padding(vertical = 9.dp),
+            modifier = Modifier.padding(horizontal = sidePadding, vertical = 9.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -68,6 +69,7 @@ import com.tcgvault.app.ui.theme.VaultEmerald
 import com.tcgvault.app.ui.theme.VaultGold
 import com.tcgvault.app.ui.theme.VaultSurface
 import com.tcgvault.app.ui.theme.VaultSurfaceElevated
+import com.tcgvault.app.ui.tourTarget
 import com.tcgvault.app.ui.viewmodel.Load
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -174,21 +176,29 @@ fun SetsScreen(
             .padding(horizontal = 16.dp)
     ) {
         Spacer(modifier = Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.tourTarget("search"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             VaultSearchBar(
                 query = query,
                 onQueryChange = onQueryChange,
                 placeholder = "Search cards, sets, or precons...",
                 modifier = Modifier.weight(1f)
             )
-            ListActionButton("Scan to add", onScanToAdd, icon = Icons.Default.PhotoCamera)
+            Box(Modifier.tourTarget("scan-to-add")) {
+                ListActionButton("Scan to add", onScanToAdd, icon = Icons.Default.PhotoCamera, sidePadding = 10.dp)
+            }
         }
 
         if (groupedSets.isNotEmpty() || precons.isNotEmpty() || isMeta || isCards || query.isNotBlank()) {
             Spacer(modifier = Modifier.height(10.dp))
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tourTarget("categories")
             ) {
                 item(key = SetCategoryClassifier.CARDS_CATEGORY) {
                     CategoryPill(

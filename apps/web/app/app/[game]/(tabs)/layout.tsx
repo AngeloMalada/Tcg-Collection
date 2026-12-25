@@ -1,5 +1,6 @@
 import { DuelLink, GameSelector, SettingsLink, ThemeToggle } from '@/components/chrome'
-import { gameFrom } from '@/lib/api'
+import { TourButton } from '@/components/tour'
+import { gameFrom, setting } from '@/lib/api'
 
 /** The screens opened by the bar at the bottom. */
 export default async function TabsLayout({ children, params }: LayoutProps<'/app/[game]'>) {
@@ -8,8 +9,11 @@ export default async function TabsLayout({ children, params }: LayoutProps<'/app
     <>
       <header className="sticky top-0 z-20 bg-bg">
         <div className="page flex items-center justify-between py-2.5">
-          <GameSelector slug={slug} />
-          <div className="flex gap-2">
+          <div data-tour="game">
+            <GameSelector slug={slug} />
+          </div>
+          <div className="flex gap-1.5 sm:gap-2">
+            <TourButton isNew={(await setting('tour')) !== 'seen'} />
             <DuelLink slug={slug} />
             <ThemeToggle />
             <SettingsLink slug={slug} />
