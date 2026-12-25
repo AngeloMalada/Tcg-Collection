@@ -43,3 +43,12 @@ test('Magic collector lines', () => {
   expect(scan.printedNumbers(lines('Flying', '12'))).toEqual(['12'])
   expect(scan.plainNumber('007')).toBe('7')
 })
+
+test('the number that is the same in every language', () => {
+  const read = (...texts: string[]) => scan.passcodes(texts.map((text) => ({ text })))
+  expect(read('89631139', 'ATK/3000 DEF/2500', '©1996 KAZUKI TAKAHASHI')).toEqual([89631139])
+  expect(read('8963 1139 1. Auflage', 'O4007O83')).toEqual([89631139, 4007083])
+  expect(read('BLESSING', '123456789', 'RA02-DE023')).toEqual([])
+  const isAsian = (text: string) => scan.printedCodes([{ text }]).map(scan.isAsian)[0]
+  expect(['DUNE-JP001', 'DUNE-KR001', 'DUNE-DE001', 'LOB-G001', 'LOB-001'].map(isAsian)).toEqual([true, true, false, false, false])
+})

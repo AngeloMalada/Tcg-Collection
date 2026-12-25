@@ -402,35 +402,17 @@ private fun SetCardTile(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = if (item.variantCount > 1) {
-                                "${card.collectorNumber} +${item.variantCount - 1}"
-                            } else {
-                                card.collectorNumber
-                            },
-                            fontFamily = MonoFont,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextMuted,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "·",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextMuted
-                        )
-                        Text(
-                            text = card.rarity,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = rarityColor(card.game, card.rarity),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        text = if (item.variantCount > 1) {
+                            "${card.collectorNumber} +${item.variantCount - 1}"
+                        } else {
+                            card.collectorNumber
+                        },
+                        fontFamily = MonoFont,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextMuted,
+                        maxLines = 1
+                    )
                 }
                 FavoriteStarButton(
                     isFavorite = card.isFavorite,
@@ -452,6 +434,15 @@ private fun SetCardTile(
                     )
                 }
             }
+            // Its own line, as it can be all that tells two versions apart.
+            Text(
+                text = card.rarity,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = rarityColor(card.game, card.rarity),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
 
             Spacer(modifier = Modifier.height(7.dp))
             Row(

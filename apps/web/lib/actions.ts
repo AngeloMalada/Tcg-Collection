@@ -145,7 +145,13 @@ export async function createPrecon(precon: {
 
 /** The card whose printed code is in this text. */
 export async function findCardByCode(game: Game, lines: TextLine[]) {
-  return (await read(publicApi.catalog.scan.$post({ json: { game, lines } }))).printing
+  const { printing, rarities } = await read(publicApi.catalog.scan.$post({ json: { game, lines } }))
+  return printing && { ...printing, rarities }
+}
+
+/** The English version of a Yu-Gi-Oh! card in any language, by the numbers printed on it. */
+export async function findEnglishCard(lines: TextLine[]) {
+  return (await read(publicApi.catalog.scan.english.$post({ json: { lines } }))).card
 }
 
 export async function searchNames(game: Game, q: string) {

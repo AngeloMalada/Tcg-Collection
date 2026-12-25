@@ -127,6 +127,7 @@ import com.tcgvault.app.ui.screens.AddCardSheet
 import com.tcgvault.app.ui.screens.ListDetailScreen
 import com.tcgvault.app.ui.screens.ListFormSheet
 import com.tcgvault.app.ui.screens.DuelScreen
+import com.tcgvault.app.ui.screens.EnglishCardScanner
 import com.tcgvault.app.ui.screens.ScanScreen
 import com.tcgvault.app.ui.screens.ScanToAddScreen
 import com.tcgvault.app.ui.screens.SetDetailScreen
@@ -158,6 +159,7 @@ import com.tcgvault.app.ui.viewmodel.OpenChat
 import com.tcgvault.app.ui.viewmodel.OpenFriend
 import com.tcgvault.app.ui.viewmodel.CardmarketViewModel
 import com.tcgvault.app.ui.viewmodel.DuelViewModel
+import com.tcgvault.app.ui.viewmodel.ScanPurpose
 import com.tcgvault.app.ui.viewmodel.ScanViewModel
 import com.tcgvault.app.ui.viewmodel.TcgViewModel
 import com.tcgvault.app.ui.viewmodel.TransferViewModel
@@ -207,7 +209,7 @@ class MainActivity : ComponentActivity() {
                 val cardmarket: CardmarketViewModel = viewModel(factory = CardmarketViewModel.Factory(app))
                 val prices: PricesViewModel = viewModel(factory = PricesViewModel.Factory(app))
                 CompositionLocalProvider(
-                    LocalOpenOnCardmarket provides cardmarket::find,
+                    LocalOpenOnCardmarket provides { cardmarket.find(it) },
                     LocalCardPrices provides { card -> CardPrices(card, app.syncManager, prices) }
                 ) {
                     TcgVaultRoot(
@@ -407,7 +409,7 @@ private fun TcgVaultRoot(
 
     LaunchedEffect(cardToOpen) {
         cardToOpen?.let { id ->
-            cardmarketViewModel.find(id)
+            cardmarketViewModel.find(id, exact = false)
             scanViewModel.cardOpened()
         }
     }
@@ -601,12 +603,31 @@ private fun TcgVaultRoot(
                     val app = context.applicationContext as TcgVaultApp
                     val counter: DuelViewModel = viewModel(factory = DuelViewModel.Factory(app, selectedGame))
                     val duel by counter.duel.collectAsState()
-                    DuelScreen(selectedGame, duel, update = counter::update, onBack = { navController.popBackStack() })
+                    val scanner: ScanViewModel = viewModel(factory = ScanViewModel.Factory(app, ScanPurpose.ENGLISH))
+                    val scan by scanner.state.collectAsState()
+                    val englishScanner = @Composable {
+                        EnglishCardScanner(
+                            state = scan,
+                            onStart = scanner::start,
+                            onStop = { scanner.stop() },
+                            wantsPicture = { scanner.wantsPicture },
+                            onPicture = { scanner.look(TcgGame.YUGIOH, it) },
+                            onPhoto = { scanner.read(TcgGame.YUGIOH, it) },
+                            onClear = { scanner.clearEnglish() }
+                        )
+                    }
+                    DuelScreen(
+                        game = selectedGame,
+                        duel = duel,
+                        update = counter::update,
+                        onBack = { navController.popBackStack() },
+                        englishScanner = englishScanner.takeIf { selectedGame == TcgGame.YUGIOH }
+                    )
                 }
 
                 composable("scan-to-add") {
                     val app = context.applicationContext as TcgVaultApp
-                    val scanner: ScanViewModel = viewModel(factory = ScanViewModel.Factory(app, adds = true)) // as long as this screen
+                    val scanner: ScanViewModel = viewModel(factory = ScanViewModel.Factory(app, ScanPurpose.ADD)) // as long as this screen
                     val state by scanner.state.collectAsState()
                     val added by scanner.addedCards.collectAsState(emptyList())
                     ScanToAddScreen(
@@ -619,6 +640,7 @@ private fun TcgVaultRoot(
                         wantsPicture = { scanner.wantsPicture },
                         onPicture = { scanner.look(selectedGame, it) },
                         onPhoto = { scanner.read(selectedGame, it) },
+                        onRarity = scanner::choose,
                         onAdjust = scanner::adjust,
                         onOpenCard = listsViewModel::showDetails,
                         bottomContentPadding = floatingBarClearance

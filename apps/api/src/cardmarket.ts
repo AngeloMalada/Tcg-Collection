@@ -149,6 +149,12 @@ const RARITY_ORDER = [
   'ghost rare',
 ]
 
+/** The most common rarity first; those we do not know last. */
+export function byRarity(a: { rarity: string }, b: { rarity: string }) {
+  const [x, y] = [a, b].map(({ rarity }) => RARITY_ORDER.indexOf(rarity.toLowerCase())) as [number, number]
+  return (x < 0 ? RARITY_ORDER.length : x) - (y < 0 ? RARITY_ORDER.length : y)
+}
+
 /** Which rarity each of a card's [count] products in one set is, or nulls when that is unclear. */
 export function raritiesInOrder(rarities: string[], count: number): (string | null)[] {
   const unique = [...new Map(rarities.map((r) => [r.toLowerCase(), r])).entries()]

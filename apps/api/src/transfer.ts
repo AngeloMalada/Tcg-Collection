@@ -30,6 +30,7 @@ export type Row = {
   name: string
   setCode: string
   number: string
+  rarity: string
   /** Of our own, or of Scryfall. */
   id: string
 }
@@ -40,6 +41,7 @@ const NAMES: Record<Exclude<keyof Row, 'text'>, string[]> = {
   name: ['name', 'cardname', 'card'],
   setCode: ['setcode', 'editioncode', 'edition', 'set', 'cardset'],
   number: ['collectornumber', 'cardnumber', 'cardcode', 'number'],
+  rarity: ['rarity', 'cardrarity'],
   id: ['cardid', 'scryfallid', 'id'],
 }
 
@@ -52,12 +54,12 @@ export function parseFile(text: string): Row[] {
     const keys = names!.map((name) => name.toLowerCase().replace(/[^a-z]/g, ''))
     const columnOf = (key: keyof typeof NAMES) =>
       NAMES[key].map((name) => keys.indexOf(name)).find((i) => i >= 0) ?? -1
-    const [quantity, name, setCode, number, id] = (['quantity', 'name', 'setCode', 'number', 'id'] as const).map(columnOf)
+    const [quantity, name, setCode, number, rarity, id] = (['quantity', 'name', 'setCode', 'number', 'rarity', 'id'] as const).map(columnOf)
     if (name! >= 0 || id! >= 0 || number! >= 0) {
       return rows.flatMap((row) => {
         const cell = (column: number) => row[column]?.trim() ?? ''
         const amount = cell(quantity!) ? Number.parseInt(cell(quantity!), 10) : 1
-        const found = { name: cell(name!), setCode: cell(setCode!), number: cell(number!), id: cell(id!) }
+        const found = { name: cell(name!), setCode: cell(setCode!), number: cell(number!), rarity: cell(rarity!), id: cell(id!) }
         if (!(amount > 0) || !(found.name || found.id || found.number)) return []
         const where = found.number || found.setCode
         return [{ ...found, quantity: amount, text: `${amount}x ${found.name || found.id || where}${found.name && where ? ` (${where})` : ''}` }]
@@ -69,7 +71,7 @@ export function parseFile(text: string): Row[] {
     // "3x Sol Ring (C21) 263", "2 Dark Hole (SDK-022)"
     const [, quantity, name, setCode, number] = /^(?:(\d+)\s*[xX]?\s+)?(.+?)(?:\s+[([]([A-Za-z0-9-]+)[)\]](?:\s+(\S+))?.*)?$/.exec(text) ?? []
     return name && quantity !== '0'
-      ? [{ text, quantity: Number(quantity ?? 1), name, setCode: setCode ?? '', number: number ?? '', id: '' }]
+      ? [{ text, quantity: Number(quantity ?? 1), name, setCode: setCode ?? '', number: number ?? '', rarity: '', id: '' }]
       : []
   })
 }
@@ -158,7 +160,9 @@ async function matchYugioh(rows: Row[]): Promise<Matches> {
     const numbered = [row.number, inEnglish(row.number)].map((n) => named.filter((c) => n && c.collectorNumber.toUpperCase() === n))
     const inSet = row.name && row.setCode ? named.filter((c) => c.setId === `ygo:${row.setCode}`) : []
     const choice = [...numbered, inSet].find((cards) => cards.length > 0) ?? []
-    return new Set(choice.map((c) => c.id)).size === 1 ? choice[0] : undefined
+    if (new Set(choice.map((c) => `${c.setId}|${nameKey(c.name)}`)).size !== 1) return undefined
+    // Without a rarity that we know, the one whose id does not name one.
+    return choice.find((c) => c.rarity.toLowerCase() === row.rarity.toLowerCase()) ?? choice.toSorted((a, b) => a.id.length - b.id.length)[0]
   }
 
   const numbers = [...new Set(wanted.flatMap((r) => (r.number ? [r.number, inEnglish(r.number)] : [])))]

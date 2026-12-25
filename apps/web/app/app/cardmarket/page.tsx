@@ -9,8 +9,8 @@ export const metadata: Metadata = { title: 'Cardmarket · TCG Collection', robot
 
 /** Leads to a card's page on Cardmarket, by way of a question when its set has several versions of it. */
 export default async function CardmarketPage({ searchParams }: PageProps<'/app/cardmarket'>) {
-  const { card } = await searchParams
-  const res = await publicApi.catalog.cardmarket.$get({ query: { cardId: String(card ?? '') } })
+  const { card, exact } = await searchParams
+  const res = await publicApi.catalog.cardmarket.$get({ query: { cardId: String(card ?? ''), exact: exact === '1' ? '1' : undefined } })
   if (res.status !== 200) {
     return <ListMessage title="This card could not be found">Please try again from the card itself.</ListMessage>
   }

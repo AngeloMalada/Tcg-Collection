@@ -127,8 +127,9 @@ export const catalogRoutes = new Hono()
     c.header('Cache-Control', cacheFor(24))
     return c.json(deck, 200)
   })
-  .get('/cardmarket', validate('query', z.object({ cardId: z.string().min(1).max(200) })), async (c) => {
-    const found = await catalog.findOnCardmarket(c.req.valid('query').cardId)
+  .get('/cardmarket', validate('query', z.object({ cardId: z.string().min(1).max(200), exact: z.literal('1').optional() })), async (c) => {
+    const { cardId, exact } = c.req.valid('query')
+    const found = await catalog.findOnCardmarket(cardId, exact === '1')
     if (!found) return c.json({ error: 'No such card.' }, 404)
     c.header('Cache-Control', cacheFor(6))
     return c.json(found, 200)
@@ -145,6 +146,10 @@ export const catalogRoutes = new Hono()
     if (rows.length > 10_000) return c.json({ error: 'That is more than 10,000 lines. Please split the file.' }, 400)
     return c.json(await matchRows(game, rows), 200)
   })
+  /** For someone facing a Yu-Gi-Oh! card in a language they do not read. */
+  .post('/scan/english', validate('json', scanSchema.pick({ lines: true })), async (c) =>
+    c.json({ card: await catalog.findEnglish(c.req.valid('json').lines) }, 200),
+  )
   .post('/scan', validate('json', scanSchema), async (c) => {
     const { game, lines } = c.req.valid('json')
     return c.json(await catalog.identify(game, lines), 200)

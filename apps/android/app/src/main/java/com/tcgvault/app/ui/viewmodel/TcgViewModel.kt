@@ -538,8 +538,10 @@ class TcgViewModel(
 
     fun removePreconFromCollection(preconId: String) {
         viewModelScope.launch {
-            repository.removePreconFromCollection(preconId)
-            _statusBanner.value = "Removed 1 copy of precon from your collection."
+            _statusBanner.value = repository.removePreconFromCollection(preconId).fold(
+                { "Removed 1 copy of precon from your collection." },
+                { "Could not remove precon: ${it.localizedMessage ?: "Error"}" }
+            )
         }
     }
 
@@ -588,6 +590,7 @@ class TcgViewModel(
                 .thenBy { naturalNum(it.card.collectorNumber) }
                 .thenBy { it.card.collectorNumber }
                 .thenBy { it.card.name }
+                .thenBy { it.card.id }
 
             CardSortOrder.NAME_ASC -> compareByDescending<CardWithCollection> { it.card.isFavorite }
                 .thenBy { it.card.name.lowercase() }

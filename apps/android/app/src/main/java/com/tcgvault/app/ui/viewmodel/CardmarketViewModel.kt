@@ -28,12 +28,13 @@ class CardmarketViewModel(private val repository: TcgRepository) : ViewModel() {
     val state: StateFlow<MarketState?> = _state.asStateFlow()
     private var job: Job? = null
 
-    fun find(cardId: String) {
+    /** Asks for the rarity unless it is [exact]ly this one. */
+    fun find(cardId: String, exact: Boolean = true) {
         job?.cancel()
         _state.value = MarketState.Finding
         job = viewModelScope.launch {
             _state.value = try {
-                val card = repository.findOnCardmarket(cardId)
+                val card = repository.findOnCardmarket(cardId, exact)
                 if (card.versions.size > 1) MarketState.Choose(card)
                 else MarketState.Open(card.versions.firstOrNull()?.url ?: card.searchUrl)
             } catch (e: CancellationException) {

@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
@@ -89,11 +90,14 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Observer
+import coil.compose.AsyncImage
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.local.model.CardWithCollection
+import com.tcgvault.app.data.remote.ApiPrinting
 import com.tcgvault.app.ui.components.AnimatedCounterText
 import com.tcgvault.app.ui.components.QuantityStepButton
 import com.tcgvault.app.ui.components.gameAccentColor
+import com.tcgvault.app.ui.components.rarityColor
 import com.tcgvault.app.ui.theme.SubtleBorder
 import com.tcgvault.app.ui.theme.TextMuted
 import com.tcgvault.app.ui.theme.TextPrimary
@@ -102,6 +106,7 @@ import com.tcgvault.app.ui.theme.VaultAccentWhite
 import com.tcgvault.app.ui.theme.VaultBackground
 import com.tcgvault.app.ui.theme.VaultEmerald
 import com.tcgvault.app.ui.theme.VaultSurface
+import com.tcgvault.app.ui.theme.VaultSurfaceElevated
 import com.tcgvault.app.ui.viewmodel.ScanState
 import java.util.concurrent.Executors
 
@@ -148,12 +153,15 @@ fun ScanToAddScreen(
     wantsPicture: () -> Boolean,
     onPicture: (Bitmap) -> Unit,
     onPhoto: (Uri) -> Unit,
+    /** The chosen one of [ScanState.rarities], or null. */
+    onRarity: (ApiPrinting?) -> Unit,
     onAdjust: (cardId: String, delta: Int) -> Unit,
     onOpenCard: (cardId: String) -> Unit,
     bottomContentPadding: Dp = 24.dp
 ) {
     val haptics = LocalHapticFeedback.current
-    LaunchedEffect(state.added) { if (state.added.isNotEmpty()) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    LaunchedEffect(state.added, state.rarities) { if (state.added.isNotEmpty() || state.rarities.isNotEmpty()) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    if (state.rarities.isNotEmpty()) RaritySheet(state.rarities, onRarity)
     Column(Modifier.fillMaxSize()) {
         Header("Scan to add", "Into your collection", TextMuted, onBack)
         // Not a lazy list: the camera would stop when scrolled out of sight.
@@ -167,6 +175,73 @@ fun ScanToAddScreen(
             CameraPanel(game, state, onStart, onStop, wantsPicture, onPicture, onPhoto, cameraHeight = 0.34f)
             if (added.isNotEmpty()) SectionTitle("Added just now")
             for (entry in added) key(entry.card.id) { AddedCard(entry, onAdjust, onOpenCard) }
+        }
+    }
+}
+
+/** Scans a Yu-Gi-Oh! card in any language and shows it in English. */
+@Composable
+fun EnglishCardScanner(
+    state: ScanState,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    /** Both are called on the thread of the camera. */
+    wantsPicture: () -> Boolean,
+    onPicture: (Bitmap) -> Unit,
+    onPhoto: (Uri) -> Unit,
+    onClear: () -> Unit
+) {
+    DisposableEffect(Unit) { onDispose(onClear) }
+    val card = state.english ?: return CameraPanel(
+        TcgGame.YUGIOH, state, onStart, onStop, wantsPicture, onPicture, onPhoto,
+        cameraHeight = 0.36f,
+        hint = "Hold the number at the bottom left, or the code under the picture, in the frame, like 89631139."
+    )
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(card.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, textAlign = TextAlign.Center)
+        AsyncImage(
+            model = card.imageUrl,
+            contentDescription = "${card.name} in English",
+            modifier = Modifier
+                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.62f).dp)
+                .aspectRatio(59f / 86f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(VaultSurfaceElevated)
+        )
+        Button(
+            onClick = onClear,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 46.dp),
+            shape = RoundedCornerShape(8.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = VaultAccentWhite, contentColor = VaultBackground)
+        ) { Text("Scan another card") }
+    }
+}
+
+@Composable
+private fun RaritySheet(rarities: List<ApiPrinting>, onChoose: (ApiPrinting?) -> Unit) =
+    Sheet("Which rarity is it?", onClose = { onChoose(null) }) { RarityChoice(rarities, onChoose) }
+
+@Composable
+internal fun RarityChoice(rarities: List<ApiPrinting>, onChoose: (ApiPrinting) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(
+        "${rarities.first().card.name} has ${rarities.size} rarities with this code.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = TextSecondary
+    )
+    for (printing in rarities) {
+        Panel(onClick = { onChoose(printing) }) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                val rarity = printing.card.rarity
+                Box(Modifier.size(10.dp).background(rarityColor(TcgGame.YUGIOH, rarity), CircleShape))
+                Text(rarity, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                Icon(Icons.Default.Add, contentDescription = null, tint = TextSecondary)
+            }
         }
     }
 }
@@ -209,7 +284,8 @@ private fun CameraPanel(
     onPicture: (Bitmap) -> Unit,
     onPhoto: (Uri) -> Unit,
     /** At most, as a share of the screen. */
-    cameraHeight: Float = 0.5f
+    cameraHeight: Float = 0.5f,
+    hint: String = codeHint(game)
 ) {
     val context = LocalContext.current
     fun isAllowed() =
@@ -344,7 +420,7 @@ private fun CameraPanel(
                 }
             }
             Text(
-                text = codeHint(game),
+                text = hint,
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextPrimary,
                 textAlign = TextAlign.Center,

@@ -27,7 +27,9 @@ import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.ApiClient
 import com.tcgvault.app.data.remote.ApiPrinting
 import com.tcgvault.app.data.remote.ApiTextLine
+import com.tcgvault.app.data.remote.EnglishCard
 import com.tcgvault.app.data.remote.MarketCard
+import com.tcgvault.app.data.remote.ScannedCard
 import com.tcgvault.app.data.remote.FoundCard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -258,14 +260,22 @@ class TcgRepository(
     }
 
     /** The card whose printed code is in this text, or null. Needs a connection. */
-    suspend fun findCardByCode(game: TcgGame, lines: List<ApiTextLine>): ApiPrinting? {
+    suspend fun findCardByCode(game: TcgGame, lines: List<ApiTextLine>): ScannedCard? {
+        return api.findCardByCode(game, readable(lines) ?: return null)
+    }
+
+    /** The English version of the Yu-Gi-Oh! card, in any language, with this text, or null. Needs a connection. */
+    suspend fun findEnglishCard(lines: List<ApiTextLine>): EnglishCard? = api.findEnglishCard(readable(lines) ?: return null)
+
+    /** What to send of the text on a card, or null when there can be no code in it. */
+    private fun readable(lines: List<ApiTextLine>): List<ApiTextLine>? {
         if (lines.none { it.text.contains(NUMBER) }) return null // every code has one
         // The limits of the server; no card has more text than that.
-        return api.findCardByCode(game, lines.take(100).map { it.copy(text = it.text.take(300)) })
+        return lines.take(100).map { it.copy(text = it.text.take(300)) }
     }
 
     /** Where Cardmarket sells this card. Needs a connection. */
-    suspend fun findOnCardmarket(cardId: String): MarketCard = api.findOnCardmarket(cardId)
+    suspend fun findOnCardmarket(cardId: String, exact: Boolean): MarketCard = api.findOnCardmarket(cardId, exact)
 
     private fun ApiPrinting.toOption() =
         CardPrintingOption(card.toEntity(), setName, setCode, ownedQuantity = 0, releaseDate)
@@ -305,10 +315,10 @@ class TcgRepository(
     }
 
     /** Downloads a set's cards into Room unless they are already there. */
-    suspend fun ensureSetCardsLoaded(setId: String): Result<Int> = runCatching {
+    suspend fun ensureSetCardsLoaded(setId: String, again: Boolean = false): Result<Int> = runCatching {
         val set = dao.getSetById(setId) ?: return@runCatching 0
         val existingCount = dao.getCardCountForSet(setId)
-        if (set.cardsLoaded && existingCount > 0) {
+        if (!again && set.cardsLoaded && existingCount > 0) {
             return@runCatching existingCount
         }
         val fetched = api.fetchSetCards(setId)
@@ -328,7 +338,7 @@ class TcgRepository(
         val missing = cardIds.toSet()
         dao.insertCardsIgnore(OfflineSeedCatalog.initialCards.filter { it.id in missing })
         missing.map { it.substringBeforeLast(':') }.distinct().chunked(4).forEach { setIds ->
-            setIds.map { async { ensureSetCardsLoaded(it) } }.awaitAll()
+            setIds.map { async { ensureSetCardsLoaded(it, again = true) } }.awaitAll()
         }
     }
 
@@ -372,7 +382,8 @@ class TcgRepository(
         dao.addPreconToCollection(preconId)
     }
 
-    suspend fun removePreconFromCollection(preconId: String) {
+    suspend fun removePreconFromCollection(preconId: String): Result<Unit> = runCatching {
+        ensurePreconCardsLoaded(preconId).getOrThrow()
         dao.removePreconFromCollection(preconId)
     }
 

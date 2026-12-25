@@ -154,13 +154,9 @@ function CardTile({ card, onOpen }: { card: ShownCard; onOpen: () => void }) {
           <p className="truncate text-sm font-medium" title={card.name}>
             {card.name}
           </p>
-          <p className="flex gap-1 text-xs text-muted">
-            <span className="shrink-0 font-mono">
-              {card.collectorNumber}
-              {card.versions && ` +${card.versions.length - 1}`}
-            </span>
-            ·
-            <Rarity card={card} />
+          <p className="truncate font-mono text-xs text-muted">
+            {card.collectorNumber}
+            {card.versions && ` +${card.versions.length - 1}`}
           </p>
         </div>
         <FavoriteButton type="card" id={card.id} name={card.name} favorite={card.favorite} />
@@ -173,6 +169,9 @@ function CardTile({ card, onOpen }: { card: ShownCard; onOpen: () => void }) {
           <Icon name="info" className="size-4" />
         </button>
       </div>
+      <p className="mt-0.5 flex">
+        <Rarity card={card} />
+      </p>
       <div className="mt-2 rounded-md bg-bg p-1 *:justify-between">
         <Stepper
           value={quantity}

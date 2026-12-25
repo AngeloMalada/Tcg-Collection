@@ -9,6 +9,9 @@ import com.tcgvault.app.TcgVaultApp
 import com.tcgvault.app.data.local.model.CardWithCollection
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.ApiPrinting
+import com.tcgvault.app.data.remote.ApiTextLine
+import com.tcgvault.app.data.remote.EnglishCard
+import com.tcgvault.app.data.remote.ScannedCard
 import com.tcgvault.app.data.repository.TcgRepository
 import com.tcgvault.app.data.scan.CardTextReader
 import com.tcgvault.app.data.scan.MlKitCardTextReader
@@ -33,14 +36,21 @@ data class ScanState(
     val isLooking: Boolean = false,
     val message: String? = null,
     /** Ids of the cards added since the screen was opened, the latest first. */
-    val added: List<String> = emptyList()
+    val added: List<String> = emptyList(),
+    /** The last card, if it was to be shown in English. */
+    val english: EnglishCard? = null,
+    /** What the last card can be, when its code does not tell the rarity. */
+    val rarities: List<ApiPrinting> = emptyList()
 )
 
-/** Reads the printed code of a card, to open that card on Cardmarket or, if it [adds], to put it in the collection. No picture is kept. */
+/** What to do with a card: open it on Cardmarket, put it in the collection, or show it in English. */
+enum class ScanPurpose { PRICE, ADD, ENGLISH }
+
+/** Reads the printed code of a card for a [purpose]. No picture is kept. */
 class ScanViewModel(
     private val repository: TcgRepository,
     private val reader: CardTextReader,
-    private val adds: Boolean = false
+    private val purpose: ScanPurpose = ScanPurpose.PRICE
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ScanState())
@@ -78,8 +88,11 @@ class ScanViewModel(
 
     fun stop(message: String? = null) {
         job?.cancel()
-        _state.value = ScanState(message = message, added = _state.value.added)
+        _state.value = _state.value.copy(isLooking = false, message = message)
     }
+
+    /** Forgets the card that was shown in English. */
+    fun clearEnglish() = _state.update { it.copy(english = null) }
 
     fun cardOpened() {
         _cardToOpen.value = null
@@ -91,12 +104,12 @@ class ScanViewModel(
         isReading = true
         viewModelScope.launch {
             try {
-                val found = repository.findCardByCode(game, reader.read(picture))
+                val found = find(game, reader.read(picture))
                 if (found == null || !_state.value.isLooking) return@launch
-                val card = found.card.id
+                val card = found.id
                 // Twice the same, because one misread digit is another card.
                 if (card != cardBefore) cardBefore = card
-                else if (card != cardAdded) take(found)
+                else if (card != cardAdded) found.use()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -119,8 +132,8 @@ class ScanViewModel(
                 return@launch stop("The photo could not be read.")
             }
             try {
-                val card = repository.findCardByCode(game, lines)
-                if (card != null) take(card) else stop("No card code found on this photo.")
+                val card = find(game, lines)
+                if (card != null) card.use() else stop("No card code found on this photo.")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -129,19 +142,49 @@ class ScanViewModel(
         }
     }
 
-    private suspend fun take(found: ApiPrinting) {
-        val id = found.card.id
-        if (!adds) {
-            stop()
-            _cardToOpen.value = id
-            return
+    private class Found(val id: String, val use: suspend () -> Unit)
+
+    private suspend fun find(game: TcgGame, lines: List<ApiTextLine>): Found? {
+        if (purpose != ScanPurpose.ENGLISH) return repository.findCardByCode(game, lines)?.let { Found(it.printing.card.id) { take(it) } }
+        return repository.findEnglishCard(lines)?.let { card ->
+            Found(card.imageUrl) {
+                stop()
+                _state.update { it.copy(english = card) }
+            }
         }
+    }
+
+    private suspend fun take(found: ScannedCard) {
+        when {
+            purpose == ScanPurpose.PRICE -> {
+                stop()
+                _cardToOpen.value = found.printing.card.id
+            }
+            found.rarities.isEmpty() -> add(found.printing, thenLook = _state.value.isLooking)
+            else -> {
+                lookAfterChoice = _state.value.isLooking
+                stop()
+                _state.update { it.copy(rarities = found.rarities) }
+            }
+        }
+    }
+
+    private var lookAfterChoice = false
+
+    /** Adds the card in the rarity that was asked for, or not at all. */
+    fun choose(rarity: ApiPrinting?) {
+        _state.update { it.copy(rarities = emptyList()) }
+        if (rarity != null) viewModelScope.launch { add(rarity, lookAfterChoice) }
+    }
+
+    private suspend fun add(found: ApiPrinting, thenLook: Boolean) {
+        val id = found.card.id
         repository.importCards(listOf(found.card.toEntity() to 1), replace = false)
-        cardAdded = id
+        cardAdded = cardBefore ?: id // what the code stands for, whichever rarity it was
         val added = listOf(id) + (_state.value.added - id)
         _state.update { it.copy(added = added) }
         val message = "Added ${found.card.name}."
-        if (_state.value.isLooking) keepLooking("$message Show the next card, or use + below for more copies.") else stop(message)
+        if (thenLook) keepLooking("$message Show the next card, or use + below for more copies.") else stop(message)
     }
 
     /** Changes the copies of exactly this printing. */
@@ -155,10 +198,10 @@ class ScanViewModel(
         if (ids.isEmpty()) flowOf(emptyList()) else combine(ids.map(repository::observeCard)) { it.filterNotNull() }
     }
 
-    class Factory(private val app: TcgVaultApp, private val adds: Boolean = false) : ViewModelProvider.Factory {
+    class Factory(private val app: TcgVaultApp, private val purpose: ScanPurpose = ScanPurpose.PRICE) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            ScanViewModel(app.repository, MlKitCardTextReader(app), adds) as T
+            ScanViewModel(app.repository, MlKitCardTextReader(app), purpose) as T
     }
 
     private companion object {

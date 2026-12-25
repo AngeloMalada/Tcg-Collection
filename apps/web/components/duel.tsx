@@ -20,6 +20,7 @@ import type { GameSlug } from '@/lib/games'
 import { actionButton } from './controls'
 import { Dialog } from './dialog'
 import { Icon, type IconName } from './icons'
+import { type EnglishCard, Scanner } from './scanner'
 
 const MODES: Record<GameSlug, DuelMode[]> = { yugioh: ['YUGIOH'], mtg: ['COMMANDER', 'MAGIC'] }
 /** Dark enough for white text, in both themes. */
@@ -33,7 +34,7 @@ export function DuelBoard({ slug }: { slug: GameSlug }) {
   const [duel, setDuel] = useState<Duel>()
   /** Another number for every game, so that nothing is left open from the one before. */
   const [round, setRound] = useState(0)
-  const [sheet, setSheet] = useState<'chance' | 'new'>()
+  const [sheet, setSheet] = useState<'chance' | 'new' | 'english'>()
   useEffect(() => {
     let saved: string | null = null
     try {
@@ -71,10 +72,12 @@ export function DuelBoard({ slug }: { slug: GameSlug }) {
         </Link>
         <BarButton icon="undo" label="Undo" disabled={!duel?.past.length} onClick={() => update(undo)} />
         <BarButton icon="dice" label="Dice and coin" onClick={() => setSheet('chance')} />
+        {slug === 'yugioh' && <BarButton icon="scan" label="Scan a foreign card" onClick={() => setSheet('english')} />}
         <BarButton icon="restart" label="New game" onClick={() => setSheet('new')} />
       </div>
       {row(near, false)}
       {sheet === 'chance' && <Chance players={duel!.players.length} onClose={() => setSheet(undefined)} />}
+      {sheet === 'english' && <InEnglish onClose={() => setSheet(undefined)} />}
       {sheet === 'new' && (
         <NewGame
           slug={slug}
@@ -97,6 +100,31 @@ function BarButton(props: { icon: IconName; label: string; disabled?: boolean; o
     <button type="button" aria-label={props.label} disabled={props.disabled} className={barButton} onClick={props.onClick}>
       <Icon name={props.icon} className="size-6" />
     </button>
+  )
+}
+
+/** Shows what a card in another language is in English. */
+function InEnglish({ onClose }: { onClose: () => void }) {
+  const [card, setCard] = useState<EnglishCard>()
+  return (
+    <Dialog title={card?.name ?? 'Scan a foreign card'} onClose={onClose}>
+      {card ? (
+        <>
+          {/* As tall as it fits, because it is there to be read. */}
+          <img
+            src={card.imageUrl}
+            alt={`${card.name} in English`}
+            className="enter mx-auto aspect-[59/86] max-h-[calc(90dvh-11rem)] rounded-lg bg-raised"
+          />
+          <button type="button" className={`mt-4 ${actionButton(true)}`} onClick={() => setCard(undefined)}>
+            <Icon name="scan" className="size-[18px]" />
+            Scan another card
+          </button>
+        </>
+      ) : (
+        <Scanner slug="yugioh" onEnglish={setCard} />
+      )}
+    </Dialog>
   )
 }
 

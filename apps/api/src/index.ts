@@ -4,7 +4,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
 import { sendAlerts } from './alerts.js'
 import { auth } from './auth.js'
-import { refreshCatalog } from './catalog.js'
+import { refreshCatalog, reloadOwnedSets } from './catalog.js'
 import { recordPrices } from './history.js'
 import { refreshRanking } from './meta.js'
 import { recordPortfolios } from './portfolio.js'
@@ -32,6 +32,10 @@ app.get('/cron/refresh-catalog', async (c) => {
     return c.json({ error: 'Unauthorized.' }, 401)
   }
   const { errors } = await refreshCatalog()
+  await reloadOwnedSets().catch((err) => {
+    console.error('Outdated sets:', err)
+    errors.push(String(err))
+  })
   await refreshMagicPrices().catch((err) => {
     console.error('Price refresh:', err)
     errors.push(String(err))

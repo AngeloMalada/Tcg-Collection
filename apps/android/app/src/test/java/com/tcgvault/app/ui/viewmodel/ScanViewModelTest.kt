@@ -55,16 +55,16 @@ class ScanViewModelTest {
         Dispatchers.setMain(main)
         server.start()
         repository = TcgRepository(db.tcgDao(), ApiClient(server.url("/").toString()))
-        viewModel = scanner(adds = false)
+        viewModel = scanner(ScanPurpose.PRICE)
     }
 
-    private fun scanner(adds: Boolean) = ScanViewModel(
+    private fun scanner(purpose: ScanPurpose) = ScanViewModel(
         repository,
         reader = object : CardTextReader {
             override suspend fun read(picture: Bitmap) = listOf(ApiTextLine(text, 1f, 2f, 3f))
             override suspend fun read(photo: Uri) = listOf(ApiTextLine(text, 1f, 2f, 3f))
         },
-        adds
+        purpose
     )
 
     @After
@@ -135,7 +135,7 @@ class ScanViewModelTest {
 
     @Test
     fun scanningToAddPutsEachCardInTheCollectionOnce() {
-        viewModel = scanner(adds = true)
+        viewModel = scanner(ScanPurpose.ADD)
         fun scan(vararg ids: String) = ids.forEach {
             answer(it)
             look()
@@ -163,6 +163,51 @@ class ScanViewModelTest {
     }
 
     @Test
+    fun aCodeOfSeveralRaritiesAsksWhichOneToAdd() {
+        fun printing(id: String, rarity: String) =
+            """{"card":{"id":"$id","setId":"ygo:NEW","game":"YUGIOH","name":"Fallen","collectorNumber":"NEW-EN001",
+                "rarity":"$rarity","cardType":"","manaOrStats":"","description":"","imageUrl":null},
+                "setName":"Brand New","setCode":"NEW","releaseDate":""}"""
+        fun scan() = repeat(2) {
+            val both = listOf(printing("ygo:NEW:1", "Starlight Rare"), printing("ygo:NEW:1-secret-rare", "Secret Rare"))
+            server.enqueue(MockResponse().setBody("""{"printing":${both[0]},"rarities":$both}"""))
+            look()
+        }
+        viewModel = scanner(ScanPurpose.ADD)
+        viewModel.start()
+        scan()
+        val rarities = viewModel.state.value.rarities
+        assertEquals(listOf("Starlight Rare", "Secret Rare"), rarities.map { it.card.rarity })
+        assertFalse(viewModel.wantsPicture) // until there is an answer
+        viewModel.choose(rarities[1])
+        assertEquals(listOf("ygo:NEW:1-secret-rare" to 1), viewModel.addedCards.await { it.isNotEmpty() }.map { it.card.id to it.ownedQuantity })
+        viewModel.state.await { it.isLooking }
+        scan() // still in view
+        assertTrue(viewModel.state.value.rarities.isEmpty())
+        viewModel.choose(null)
+        assertEquals(listOf("ygo:NEW:1-secret-rare"), viewModel.state.value.added)
+    }
+
+    @Test
+    fun aForeignCardIsShownInEnglishOnceItWasReadTwice() {
+        text = "89631139"
+        viewModel = scanner(ScanPurpose.ENGLISH)
+        viewModel.start()
+        repeat(2) {
+            assertEquals(null, viewModel.state.value.english)
+            server.enqueue(MockResponse().setBody("""{"card":{"name":"Blue-Eyes White Dragon","imageUrl":"https://img/1.jpg"}}"""))
+            look()
+        }
+        assertEquals("Blue-Eyes White Dragon", viewModel.state.value.english?.name)
+        viewModel.stop() // the camera leaves the screen
+        assertEquals("https://img/1.jpg", viewModel.state.value.english?.imageUrl)
+        assertEquals("/v1/catalog/scan/english", server.takeRequest().path)
+        viewModel.start()
+        assertEquals(null, viewModel.state.value.english)
+        assertEquals(null, viewModel.cardToOpen.value)
+    }
+
+    @Test
     fun onlyWhatIsInsideTheFrameIsRead() {
         // Taken sideways, as phone cameras do; the screen shows the middle square.
         val frame = pictureInFrame(Bitmap.createBitmap(1920, 1440, Bitmap.Config.ARGB_8888), Rect(240, 0, 1680, 1440), 90)
@@ -186,6 +231,6 @@ class ScanViewModelTest {
         val choose = find(found(rare, unknown)) as MarketState.Choose
         assertEquals(listOf("Rare", null), choose.card.versions.map { it.rarity })
         assertEquals(MarketState.Failed, find(MockResponse().setResponseCode(500)))
-        assertTrue(server.takeRequest().path!!.endsWith("/v1/catalog/cardmarket?cardId=ygo%3ASET%3A1"))
+        assertTrue(server.takeRequest().path!!.endsWith("/v1/catalog/cardmarket?cardId=ygo%3ASET%3A1&exact=1"))
     }
 }
