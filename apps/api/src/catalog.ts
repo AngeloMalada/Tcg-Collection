@@ -1,5 +1,5 @@
 import { and, asc, countDistinct, desc, eq, getTableColumns, inArray, isNotNull, sql, sum } from 'drizzle-orm'
-import { categoryFor, isUniversesBeyond, yugiohPreconType } from './categories.js'
+import { categoryFor, isUniversesBeyond, yugiohBox, yugiohPreconType } from './categories.js'
 import { byRarity, expansionNames, marketKey, productsByName, productsInSet, raritiesOf } from './cardmarket.js'
 import { db } from './db.js'
 import { cardNames, type CardRow, cards, type Game, marketExpansions, marketProducts, preconCards, type PreconRow, precons, type SetRow, sets, userItems } from './schema.js'
@@ -280,6 +280,12 @@ function withoutBonus(versions: CardRow[]): CardRow[] {
   return inDeck.length > 0 ? inDeck : versions.slice(0, 1)
 }
 
+/** Speed Duel boxes have a few Secret Rares at random. Those of cards that are not in the box otherwise are always there. */
+function withoutRandom(versions: CardRow[]): CardRow[] {
+  const commons = versions.filter((c) => c.rarity === 'Common')
+  return commons.length > 0 ? commons : versions
+}
+
 /** Stores what is in a deck. Whoever added it when we knew less about its contents gets the difference. */
 async function saveDeck(preconId: string, contents: Map<string, number>) {
   await db.transaction(async (tx) => {
@@ -306,7 +312,8 @@ async function fetchDeck(precon: PreconRow): Promise<upstream.DeckCard[]> {
   const [row] = await db.select().from(sets).where(eq(sets.id, `ygo:${precon.setCode}`))
   if (!row || row.loadedOfficialCount === null) return []
   const inDeck = (set?.cards ?? []).filter((card) => card.product === null)
-  return [...Map.groupBy(inDeck, (card) => card.name).values()].flatMap(withoutBonus).map((card) => ({ card, quantity: card.copies }))
+  const pick = !yugiohBox(row.name) ? withoutBonus : upstream.isSpeedDuelBox(row.name) ? withoutRandom : (versions: CardRow[]) => versions
+  return [...Map.groupBy(inDeck, (card) => card.name).values()].flatMap(pick).map((card) => ({ card, quantity: card.copies }))
 }
 
 async function refreshNames(game: Game): Promise<string[]> {
