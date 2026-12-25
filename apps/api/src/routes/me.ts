@@ -3,6 +3,7 @@ import { waitUntil } from '@vercel/functions'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
+import { alertNews, alertsOf, setAlerts } from '../alerts.js'
 import { type AuthEnv, deleteUser, requireUser } from '../auth.js'
 import * as catalog from '../catalog.js'
 import { isUniversesBeyond } from '../categories.js'
@@ -19,6 +20,7 @@ import {
   syncItems,
 } from '../items.js'
 import { db, type Tx } from '../db.js'
+import { priceHistory } from '../history.js'
 import * as lists from '../lists.js'
 import { cardsById, cardStates, customCards, setNames } from '../lists.js'
 import { findMetaDeck, listFromDeck, withOwned } from '../meta.js'
@@ -26,6 +28,7 @@ import type { CardRow, Game } from '../schema.js'
 import { nameKey, parseDecklist } from '../names.js'
 import { portfolio } from '../portfolio.js'
 import { findPrices } from '../prices.js'
+import { publicPushKey, pushTarget, subscribe, unsubscribe } from '../push.js'
 import { toCsv } from '../transfer.js'
 import { validate } from '../validate.js'
 import { gameSchema, searchSchema } from './catalog.js'
@@ -61,6 +64,8 @@ async function ownList(tx: Tx | typeof db, userId: string, id: string) {
   return list
 }
 
+/** Null turns the alerts off. */
+const percent = z.number().int().min(1, 'Choose at least 1%.').max(1000, 'Choose at most 1000%.').nullable()
 const delta = z.number().int().min(-1000).max(1000)
 /** Usernames. */
 const people = z.array(z.string().max(100)).max(500)
@@ -177,6 +182,32 @@ export const meRoutes = new Hono<AuthEnv>()
       return c.json(await portfolio(c.get('user').id, game, days), 200)
     },
   )
+  /** What a card costs, and cost since someone first had, wanted or opened it. */
+  .get('/cards/:id/prices', async (c) => {
+    const prices = await priceHistory(c.req.param('id'))
+    return prices ? c.json(prices, 200) : c.json({ error: 'No such card.' }, 404)
+  })
+
+  /** From how many percent on the user is told about a price change, and about which they were lately. */
+  .get('/alerts', async (c) => c.json({ ...(await alertsOf(c.get('user').id)), pushKey: await publicPushKey() }, 200))
+  .put('/alerts', validate('json', z.object({ collection: percent, wants: percent })), async (c) => {
+    await setAlerts(c.get('user').id, c.req.valid('json'))
+    return c.json({ ok: true }, 200)
+  })
+  /** What to notify someone of who has seen the alerts up to [after], for apps that cannot be sent a push message. */
+  .get('/alerts/news', validate('query', z.object({ after: z.coerce.number().int().min(0) })), async (c) =>
+    c.json(await alertNews(c.get('user').id, c.req.valid('query').after), 200),
+  )
+  /** A browser that wants to show the notifications, as it describes itself. */
+  .post('/push', validate('json', pushTarget), async (c) => {
+    await subscribe(c.get('user').id, c.req.valid('json'))
+    return c.json({ ok: true }, 200)
+  })
+  .post('/push/remove', validate('json', z.object({ endpoint: z.string().max(2000) })), async (c) => {
+    await unsubscribe(c.get('user').id, c.req.valid('json').endpoint)
+    return c.json({ ok: true }, 200)
+  })
+
   /** The cards of a game as a CSV file. */
   .get('/export', byGame, async (c) => {
     const userId = c.get('user').id

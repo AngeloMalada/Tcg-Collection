@@ -1,5 +1,8 @@
 import type { Portfolio } from './types'
 
+/** One value a day, oldest first. */
+export type History = Portfolio['history']
+
 export const RANGES = {
   '7d': { label: '7D', days: 7, name: 'in the last 7 days' },
   '1m': { label: '1M', days: 30, name: 'in the last 30 days' },
@@ -20,7 +23,7 @@ export const shortDate = (day: string) => dates.format(timeOf(day))
 export const longDate = (day: string) => longDates.format(timeOf(day))
 
 /** Which time a change is about: all of the range, or as far back as values were recorded. */
-export function periodOf(range: Range, history: Portfolio['history']): string {
+export function periodOf(range: Range, history: History): string {
   const [first, last] = [history[0]!, history.at(-1)!]
   const { days, name } = RANGES[range]
   return days && timeOf(last.day) - timeOf(first.day) >= days * DAY_MS ? name : `since ${longDate(first.day)}`

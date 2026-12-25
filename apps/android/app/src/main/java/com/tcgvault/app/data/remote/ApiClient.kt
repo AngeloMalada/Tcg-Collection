@@ -364,6 +364,19 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
             addQueryParameter("game", game.name).apply { if (days != null) addQueryParameter("days", "$days") }
         }
 
+    /** What a card costs and cost before. */
+    suspend fun fetchCardPrices(token: String, cardId: String): CardPriceHistory = get("me", "cards", cardId, "prices", token = token)
+
+    suspend fun fetchAlerts(token: String): PriceAlerts = get("me", "alerts", token = token)
+
+    suspend fun setAlerts(token: String, percentages: AlertPercentages) {
+        send<JsonElement>("PUT", "me/alerts", json.encodeToString(percentages), token)
+    }
+
+    /** What to notify of when the alert with the id [after] was the last one seen. */
+    suspend fun fetchAlertNews(token: String, after: Int): AlertNews =
+        get("me", "alerts", "news", token = token) { addQueryParameter("after", "$after") }
+
     // --- Lists ---
 
     /** Any list by id. Fails with 403 if it is private and 404 if it does not exist. */

@@ -2,8 +2,10 @@ import { timingSafeEqual } from 'node:crypto'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
+import { sendAlerts } from './alerts.js'
 import { auth } from './auth.js'
 import { refreshCatalog } from './catalog.js'
+import { recordPrices } from './history.js'
 import { refreshRanking } from './meta.js'
 import { recordPortfolios } from './portfolio.js'
 import { refreshMagicPrices } from './prices.js'
@@ -36,6 +38,14 @@ app.get('/cron/refresh-catalog', async (c) => {
   })
   await recordPortfolios().catch((err) => {
     console.error('Collection values:', err)
+    errors.push(String(err))
+  })
+  await recordPrices().catch((err) => {
+    console.error('Price history:', err)
+    errors.push(String(err))
+  })
+  await sendAlerts().catch((err) => {
+    console.error('Price alerts:', err)
     errors.push(String(err))
   })
   await refreshRanking().catch((err) => {

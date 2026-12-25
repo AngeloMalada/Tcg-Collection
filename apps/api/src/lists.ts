@@ -42,6 +42,12 @@ async function cardsOnLists(userId: string, lists: Map<string, Pick<List, 'game'
   })
 }
 
+/** The cards that are on the user's want lists, each with its game. */
+export async function wantedCards(userId: string) {
+  const lists = new Map([...(await readItems(userId, 'card_list'))].filter(([, list]) => list.type === 'WANT'))
+  return (await cardsOnLists(userId, lists)).map((card) => ({ ...card, game: lists.get(card.listId)!.game }))
+}
+
 /** Whether the copies the user has count towards this card on the list. */
 export const followsCollection = (
   list: Pick<List, 'missingOnly'>,

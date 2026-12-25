@@ -32,6 +32,10 @@ export default function PrivacyPage() {
           <strong>Its value:</strong> what your cards were worth on each day, for the chart.
         </li>
         <li>
+          <strong>Price alerts, if you turn them on:</strong> your percentages, the alerts of the last 90 days, and for
+          each browser that shows you notifications the address its maker gave it.
+        </li>
+        <li>
           <strong>Technical records:</strong> like any website, our hosting providers log requests, including IP
           addresses, for a limited time, to keep the service running and safe.
         </li>
@@ -73,6 +77,10 @@ export default function PrivacyPage() {
         <li>
           <strong>Vercel</strong> runs the website and server, and <strong>Neon</strong> the database. Both do so in
           Frankfurt, Germany; the companies are in the United States.
+        </li>
+        <li>
+          <strong>Google, Apple, Mozilla or Microsoft</strong>, whichever makes your browser, delivers notifications to
+          it if you turn them on. They are encrypted, so the maker cannot read them.
         </li>
         <li>
           <strong>YGOPRODeck</strong> and <strong>Scryfall</strong> provide the card pictures. Your device loads them from

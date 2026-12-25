@@ -29,6 +29,9 @@ export const users = pgTable('users', {
   /** Bumped once per write to this user's items; clients sync by asking for everything after a rev. */
   rev: integer().notNull().default(0),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** From how many percent on a price change of a card is worth an alert (see alerts.ts); null for none. */
+  alertCollection: integer('alert_collection'),
+  alertWants: integer('alert_wants'),
 })
 
 /** Accounts that were just deleted: a session token of theirs stays valid for a minute, and must not make a new one. */
@@ -102,6 +105,62 @@ export const portfolioDays = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.game, t.day] })],
 )
+
+// --- Price alerts (see alerts.ts) ---
+
+export type AlertSource = 'COLLECTION' | 'WANTS'
+
+const ownerId = () =>
+  uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' })
+
+/** The prices that new ones are compared with: those of the last alert, or of when the user began to watch the card. */
+export const priceWatches = pgTable(
+  'price_watches',
+  {
+    userId: ownerId(),
+    source: text().$type<AlertSource>().notNull(),
+    prices: jsonb().$type<Record<string, number>>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.source] })],
+)
+
+export const priceAlerts = pgTable(
+  'price_alerts',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    userId: ownerId(),
+    day: date({ mode: 'string' }).notNull(),
+    source: text().$type<AlertSource>().notNull(),
+    game: text().$type<Game>().notNull(),
+    /** Null for any version of the card. */
+    cardId: text('card_id'),
+    cardName: text('card_name').notNull(),
+    foil: boolean().notNull(),
+    from: real().notNull(),
+    to: real().notNull(),
+  },
+  (t) => [index().on(t.userId, t.id)],
+)
+
+/** The browsers that show a user notifications. */
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    endpoint: text().primaryKey(),
+    userId: ownerId(),
+    p256dh: text().notNull(),
+    auth: text().notNull(),
+  },
+  (t) => [index().on(t.userId)],
+)
+
+/** Keys the server made for itself (see push.ts). */
+export const serverKeys = pgTable('server_keys', {
+  name: text().primaryKey(),
+  data: jsonb().notNull(),
+})
 
 // --- Shared card catalog, filled from Scryfall, MTGJSON and YGOPRODeck ---
 
@@ -197,8 +256,25 @@ export const magicProducts = pgTable(
     nameKey: text('name_key'),
     price: real(),
     foilPrice: real('foil_price'),
+    /** What it sold for on average in the last 7 and 30 days. */
+    week: real(),
+    month: real(),
   },
   (t) => [index().on(t.nameKey)],
+)
+
+/**
+ * What cards cost over time, of all that someone has, wants or looked at. Only the days on which a
+ * price was another than before.
+ */
+export const cardPrices = pgTable(
+  'card_prices',
+  {
+    cardId: text('card_id').notNull(),
+    day: date({ mode: 'string' }).notNull(),
+    price: real().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.cardId, t.day] })],
 )
 
 /** Which Cardmarket product a Magic card is, filled as prices are asked for. Null when it has none. */

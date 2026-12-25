@@ -1,23 +1,27 @@
 'use client'
 
-import { SignOutButton, useClerk, useSession, useUser } from '@clerk/nextjs'
+import { useClerk, useSession, useUser } from '@clerk/nextjs'
 import { useRouter } from 'next/navigation'
 import { type ReactNode, useEffect, useOptimistic, useState, useTransition } from 'react'
 import type { GameSlug } from '@/lib/games'
 import { saveSetting } from '@/lib/settings'
+import { stopNotifications } from '@/lib/push'
+import type { AlertSettings } from '@/lib/types'
 import { AccountPicture } from './account-picture'
+import { AlertSettingsForm } from './alert-settings'
 import { useTheme } from './chrome'
 import { actionButton, Switch } from './controls'
 import { InstallHint } from './install-hint'
 import { crossfade } from './motion'
 import { Transfer } from './transfer'
 
-export function Settings({ slug, username, unique }: { slug: GameSlug; username: string; unique: boolean }) {
+export function Settings(props: { slug: GameSlug; username: string; unique: boolean; alerts: AlertSettings }) {
+  const { slug, username, unique, alerts } = props
   const router = useRouter()
   const [theme, setTheme] = useTheme()
   const [shownUnique, setShownUnique] = useOptimistic(unique)
   const [, startTransition] = useTransition()
-  const { openUserProfile } = useClerk()
+  const { openUserProfile, signOut } = useClerk()
   useRename(username)
   return (
     <div className="mx-auto grid max-w-2xl gap-5">
@@ -31,9 +35,15 @@ export function Settings({ slug, username, unique }: { slug: GameSlug; username:
           <button className="h-10 text-sm font-medium" onClick={() => openUserProfile()}>
             Manage account
           </button>
-          <SignOutButton redirectUrl="/app/login">
-            <button className="h-10 text-sm font-medium">Sign out</button>
-          </SignOutButton>
+          <button
+            className="h-10 text-sm font-medium"
+            onClick={async () => {
+              await stopNotifications().catch(console.error)
+              await signOut({ redirectUrl: '/app/login' })
+            }}
+          >
+            Sign out
+          </button>
         </div>
       </Section>
       <Section title="Cards">
@@ -49,6 +59,9 @@ export function Settings({ slug, username, unique }: { slug: GameSlug; username:
             })
           }
         />
+      </Section>
+      <Section title="Price alerts">
+        <AlertSettingsForm alerts={alerts} />
       </Section>
       <Section title="Export and import">
         <Transfer slug={slug} />
@@ -93,7 +106,7 @@ function DeleteAccount() {
   return (
     <Section title="Delete account">
       <p className="text-sm">
-        This deletes your account with your whole collection, your lists, decks, favourites and value history, on every
+        This deletes your account with your whole collection, your lists, decks, favourites, alerts and value history, on every
         device you are signed in on. It cannot be undone.
       </p>
       {problem && <p className="mt-2 text-sm text-danger" role="alert">{problem}</p>}

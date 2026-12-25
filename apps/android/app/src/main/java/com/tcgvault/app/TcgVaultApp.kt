@@ -9,6 +9,7 @@ import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.remote.ApiClient
 import com.tcgvault.app.data.remote.ClerkSession
 import com.tcgvault.app.data.repository.TcgRepository
+import com.tcgvault.app.data.sync.AlertNotifier
 import com.tcgvault.app.data.sync.SyncManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,8 @@ class TcgVaultApp : Application(), ImageLoaderFactory {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         )
     }
+
+    val alertNotifier: AlertNotifier by lazy { AlertNotifier(this, getSharedPreferences("alerts", Context.MODE_PRIVATE)) }
 
     override fun onCreate() {
         super.onCreate()

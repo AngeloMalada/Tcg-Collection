@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and older. The session must not leave the device. -->
+<!-- Android 11 and older. The session, and what depends on it, must not leave the device. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="account.xml" />
+    <exclude domain="sharedpref" path="alerts.xml" />
     <exclude domain="sharedpref" path="clerk_preferences.xml" />
 </full-backup-content>

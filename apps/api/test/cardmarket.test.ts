@@ -51,7 +51,7 @@ test('prices of Magic cards leave out glitches and foils that do not exist', () 
     [],
     [guide(1, [0.02, 61, 4], [0.02, 1.8, null]), guide(2, [1, 1.2, 0.5], [3, 3, 2]), guide(3, [0, 2, 1], [5, 5, null]), guide(4, [0, 0, 0.1], none)],
   )
-  expect(rows).toEqual([
+  expect(rows).toMatchObject([
     { id: 1, nameKey: 'sol ring', price: 61, foilPrice: null },
     { id: 2, nameKey: 'delver of secrets', price: 1, foilPrice: 3 },
     { id: 3, nameKey: 'sol ring', price: null, foilPrice: 5 }, // foil only

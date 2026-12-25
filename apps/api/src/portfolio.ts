@@ -13,11 +13,11 @@ import { type CardRow, type Game, portfolioDays, userItems } from './schema.js'
  * of the difference comes from prices, and how much from cards that came or went.
  */
 
-const DAY_MS = 24 * 3600_000
+export const DAY_MS = 24 * 3600_000
 /** Of the cards that gained or lost most. */
 const SHOWN = 5
 
-const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10)
+export const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10)
 const cents = (amount: number) => Math.round(amount * 100) / 100
 
 type Held = { card: CardRow; quantity: number; price: CardPrice | null }

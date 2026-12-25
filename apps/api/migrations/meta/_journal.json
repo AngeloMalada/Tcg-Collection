@@ -64,6 +64,13 @@
       "when": 1798206725283,
       "tag": "0008_duplicate_cards",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798208177097,
+      "tag": "0009_price_alerts",
+      "breakpoints": true
     }
   ]
 }

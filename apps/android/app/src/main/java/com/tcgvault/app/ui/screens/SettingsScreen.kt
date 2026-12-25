@@ -41,6 +41,7 @@ fun SettingsScreen(
     lightMode: Boolean,
     onLightModeChange: (Boolean) -> Unit,
     accountSettings: @Composable () -> Unit,
+    alertSettings: @Composable () -> Unit,
     transferSettings: @Composable () -> Unit,
     bottomContentPadding: Dp = 24.dp
 ) {
@@ -66,6 +67,9 @@ fun SettingsScreen(
                     onCheckedChange = onUniqueCardsOnlyChange
                 )
             }
+        }
+        item {
+            SettingsSection(title = "PRICE ALERTS", content = alertSettings)
         }
         item {
             SettingsSection(title = "EXPORT AND IMPORT", content = transferSettings)
@@ -108,9 +112,9 @@ private fun SettingsSection(
 }
 
 @Composable
-private fun SettingsToggleRow(
+internal fun SettingsToggleRow(
     title: String,
-    description: String,
+    description: String?,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
@@ -129,12 +133,14 @@ private fun SettingsToggleRow(
                 fontWeight = FontWeight.Medium,
                 color = TextPrimary
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextMuted
-            )
+            if (description != null) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextMuted
+                )
+            }
         }
         Switch(
             checked = checked,

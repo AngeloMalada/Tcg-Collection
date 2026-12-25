@@ -86,12 +86,18 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.tcgvault.app.ui.components.CardDetailBottomSheet
 import com.tcgvault.app.ui.components.CardListActions
+import com.tcgvault.app.ui.components.LocalCardPrices
 import com.tcgvault.app.ui.components.LocalOpenOnCardmarket
 import com.tcgvault.app.ui.components.TopLeftGameSelector
 import com.tcgvault.app.data.remote.Portfolio
 import com.tcgvault.app.data.sync.AccountState
+import com.tcgvault.app.data.sync.AlertNotifier
+import com.tcgvault.app.data.sync.SyncManager
+import com.tcgvault.app.data.local.entity.TcgCardEntity
 import com.tcgvault.app.ui.screens.AccountPicture
 import com.tcgvault.app.ui.screens.AccountSettings
+import com.tcgvault.app.ui.screens.AlertSettings
+import com.tcgvault.app.ui.screens.CardPriceSection
 import com.tcgvault.app.ui.screens.DeleteAccountDialog
 import com.tcgvault.app.ui.screens.ImportDialog
 import com.tcgvault.app.ui.screens.TransferSettings
@@ -129,6 +135,7 @@ import com.tcgvault.app.ui.viewmodel.MetaViewModel
 import com.tcgvault.app.ui.viewmodel.OpenListState
 import com.tcgvault.app.ui.viewmodel.PortfolioKey
 import com.tcgvault.app.ui.viewmodel.PortfolioViewModel
+import com.tcgvault.app.ui.viewmodel.PricesViewModel
 import com.tcgvault.app.ui.viewmodel.CardmarketViewModel
 import com.tcgvault.app.ui.viewmodel.ScanViewModel
 import com.tcgvault.app.ui.viewmodel.TcgViewModel
@@ -144,6 +151,9 @@ class MainActivity : ComponentActivity() {
     /** The list whose link was tapped, waiting to be opened. */
     private val linkedListId: MutableState<String?> = mutableStateOf(null)
 
+    /** The game whose collection value a tapped notification is about, waiting to be opened. */
+    private val valueOf: MutableState<TcgGame?> = mutableStateOf(null)
+
     override fun onStart() {
         super.onStart()
         // Pick up what changed on other devices whenever the app comes to the front.
@@ -152,7 +162,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) linkedListId.value = intent.linkedListId()
+        if (savedInstanceState == null) {
+            linkedListId.value = intent.linkedListId()
+            valueOf.value = intent.valueOf()
+        }
         val app = application as TcgVaultApp
         applySystemBars(app.isLightMode())
         setContent {
@@ -170,7 +183,11 @@ class MainActivity : ComponentActivity() {
                     )
                 )
                 val cardmarket: CardmarketViewModel = viewModel(factory = CardmarketViewModel.Factory(app))
-                CompositionLocalProvider(LocalOpenOnCardmarket provides cardmarket::find) {
+                val prices: PricesViewModel = viewModel(factory = PricesViewModel.Factory(app))
+                CompositionLocalProvider(
+                    LocalOpenOnCardmarket provides cardmarket::find,
+                    LocalCardPrices provides { card -> CardPrices(card, app.syncManager, prices) }
+                ) {
                     TcgVaultRoot(
                         viewModel = vm,
                         listsViewModel = viewModel(
@@ -181,8 +198,11 @@ class MainActivity : ComponentActivity() {
                         metaViewModel = viewModel(factory = MetaViewModel.Factory(app)),
                         portfolioViewModel = viewModel(factory = PortfolioViewModel.Factory(app)),
                         transferViewModel = viewModel(factory = TransferViewModel.Factory(app)),
+                        pricesViewModel = prices,
                         linkedListId = linkedListId.value,
                         onLinkedListOpened = { linkedListId.value = null },
+                        valueOf = valueOf.value,
+                        onValueOpened = { valueOf.value = null },
                         lightMode = lightMode,
                         onToggleLightMode = {
                             lightMode = !lightMode
@@ -198,7 +218,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.linkedListId()?.let { linkedListId.value = it }
+        intent.valueOf()?.let { valueOf.value = it }
     }
+
+    private fun Intent.valueOf(): TcgGame? =
+        getStringExtra(AlertNotifier.EXTRA_VALUE_OF)?.let { name -> TcgGame.entries.find { it.name == name } }
 
     private fun Intent.linkedListId(): String? =
         if (action == Intent.ACTION_VIEW) dataString?.let(ListLink::listIdIn) else null
@@ -212,6 +236,16 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
     }
+}
+
+@Composable
+private fun CardPrices(card: TcgCardEntity, syncManager: SyncManager, viewModel: PricesViewModel) {
+    val account by syncManager.account.collectAsState()
+    // The server knows nothing of the cards of decks that were typed in.
+    if (account !is AccountState.SignedIn || card.id.startsWith("custom:")) return
+    val history by viewModel.history.collectAsState()
+    LaunchedEffect(card.id) { viewModel.loadHistory(card.id) }
+    CardPriceSection(card.game, history?.takeIf { it.first == card.id }?.second ?: Load.Loading)
 }
 
 private enum class TopLevelTab(val route: String, val label: String, val icon: ImageVector) {
@@ -239,8 +273,11 @@ private fun TcgVaultRoot(
     metaViewModel: MetaViewModel,
     portfolioViewModel: PortfolioViewModel,
     transferViewModel: TransferViewModel,
+    pricesViewModel: PricesViewModel,
     linkedListId: String?,
     onLinkedListOpened: () -> Unit,
+    valueOf: TcgGame?,
+    onValueOpened: () -> Unit,
     lightMode: Boolean,
     onToggleLightMode: () -> Unit,
     takeAccountInvitation: () -> Boolean
@@ -297,6 +334,9 @@ private fun TcgVaultRoot(
     val portfolios by portfolioViewModel.portfolios.collectAsState()
     val portfolioRange by portfolioViewModel.range.collectAsState()
 
+    val priceAlerts by pricesViewModel.alerts.collectAsState()
+    val notifies by pricesViewModel.notifies.collectAsState()
+
     val importPreview by transferViewModel.preview.collectAsState()
 
     val market by cardmarketViewModel.state.collectAsState()
@@ -345,6 +385,13 @@ private fun TcgVaultRoot(
         onLinkedListOpened()
     }
 
+    val isTopLevel = TopLevelTab.entries.any { it.route == currentRoute }
+    LaunchedEffect(valueOf) {
+        viewModel.selectGame(valueOf ?: return@LaunchedEffect)
+        navController.openTab(TopLevelTab.VALUE.route, TopLevelTab.SETS.route, atTab = isTopLevel)
+        onValueOpened()
+    }
+
     /** Null when signed out. */
     fun portfolioStateOf(range: PortfolioRange): Load<Portfolio>? =
         if (account is AccountState.SignedIn) portfolios[PortfolioKey(selectedGame, range)] ?: Load.Loading else null
@@ -361,7 +408,6 @@ private fun TcgVaultRoot(
     fun shareLink(name: String, cards: Int, id: String) =
         shareText(name, "$name (${cardCount(cards)}): ${ListLink.to(id)}")
 
-    val isTopLevel = TopLevelTab.entries.any { it.route == currentRoute }
     val navItems = remember {
         (TopLevelTab.entries - TopLevelTab.SETTINGS).map { FloatingNavItem(it.route, it.label, it.icon, prominent = it == TopLevelTab.SCAN) }
     }
@@ -573,9 +619,16 @@ private fun TcgVaultRoot(
                     LaunchedEffect(selectedGame, portfolioRange, isSignedIn, syncStatus.lastSyncedAt) {
                         if (isSignedIn) portfolioViewModel.load(selectedGame, portfolioRange)
                     }
+                    LaunchedEffect(isSignedIn) { if (isSignedIn) pricesViewModel.loadAlerts() }
                     PortfolioScreen(
                         game = selectedGame,
                         state = portfolioStateOf(portfolioRange),
+                        alerts = (priceAlerts as? Load.Ready)?.value?.alerts.orEmpty().filter { it.game == selectedGame },
+                        onOpenAlert = { alert ->
+                            val card = alert.card
+                            if (card != null) listsViewModel.showDetails(card)
+                            else listsViewModel.showVersions(alert.game, alert.cardName)
+                        },
                         range = portfolioRange,
                         onSelectRange = portfolioViewModel::selectRange,
                         onOpenCard = listsViewModel::showDetails,
@@ -658,6 +711,8 @@ private fun TcgVaultRoot(
                 }
 
                 composable(TopLevelTab.SETTINGS.route) {
+                    val isSignedIn = account is AccountState.SignedIn
+                    LaunchedEffect(isSignedIn) { if (isSignedIn) pricesViewModel.loadAlerts() }
                     SettingsScreen(
                         uniqueCardsOnly = uniqueCardsOnly,
                         onUniqueCardsOnlyChange = viewModel::setUniqueCardsOnly,
@@ -672,6 +727,19 @@ private fun TcgVaultRoot(
                                 onSyncNow = viewModel::syncNow,
                                 onSignOut = { viewModel.signOut() },
                                 onDelete = viewModel::askToDeleteAccount
+                            )
+                        },
+                        alertSettings = {
+                            AlertSettings(
+                                state = priceAlerts.takeIf { isSignedIn },
+                                notifies = notifies,
+                                onChange = { pricesViewModel.setPercentages(it, viewModel::showBanner) },
+                                onNotify = pricesViewModel::setNotifies,
+                                onRefused = {
+                                    viewModel.showBanner("Allow notifications for this app in your phone's settings first.")
+                                },
+                                onRetry = pricesViewModel::loadAlerts,
+                                onSignIn = viewModel::showAccountSheet
                             )
                         },
                         transferSettings = {

@@ -61,6 +61,7 @@ import com.tcgvault.app.data.remote.Portfolio
 import com.tcgvault.app.data.remote.PortfolioCard
 import com.tcgvault.app.data.remote.PortfolioDay
 import com.tcgvault.app.data.remote.PortfolioMove
+import com.tcgvault.app.data.remote.PriceAlert
 import com.tcgvault.app.ui.components.euros
 import com.tcgvault.app.ui.components.gameAccentColor
 import com.tcgvault.app.ui.components.signedEuros
@@ -80,7 +81,7 @@ import kotlin.math.abs
 
 /** Green for a gain and red for a loss. */
 @Composable
-private fun tone(amount: Double): Color = when {
+internal fun tone(amount: Double): Color = when {
     amount > 0 -> VaultEmerald
     amount < 0 -> if (LocalVaultPalette.current.isLight) Color(0xFFDC2626) else Color(0xFFF87171)
     else -> TextMuted
@@ -133,6 +134,9 @@ fun PortfolioScreen(
     game: TcgGame,
     /** Null when signed out. */
     state: Load<Portfolio>?,
+    /** Price changes the user was told about. */
+    alerts: List<PriceAlert>,
+    onOpenAlert: (PriceAlert) -> Unit,
     range: PortfolioRange,
     onSelectRange: (PortfolioRange) -> Unit,
     onOpenCard: (id: String) -> Unit,
@@ -150,6 +154,7 @@ fun PortfolioScreen(
             )
             return@Column
         }
+        var allAlerts by remember(game) { mutableStateOf(false) }
         // While another range loads, the one before stays.
         var last by remember(game) { mutableStateOf<Pair<Portfolio, PortfolioRange>?>(null) }
         val ready = (state as? Load.Ready)?.let { it.value to range }
@@ -171,7 +176,7 @@ fun PortfolioScreen(
                     )
                     ChangeText(portfolio, kept?.second ?: range)
                 }
-                item(key = "range") { RangePills(range, onSelectRange) }
+                item(key = "range") { RangePills(PortfolioRange.entries, range, onSelectRange) }
                 item(key = "chart") {
                     if (portfolio.history.size > 1) {
                         ValueChart(portfolio.history, gameAccentColor(game))
@@ -195,6 +200,7 @@ fun PortfolioScreen(
                         }
                     }
                 }
+                priceAlerts(alerts, allAlerts, onShowAll = { allAlerts = true }, onOpen = onOpenAlert)
                 moves("Biggest risers", portfolio.gained, onOpenCard)
                 moves("Biggest droppers", portfolio.lost, onOpenCard)
                 if (portfolio.top.isNotEmpty()) {
@@ -234,11 +240,11 @@ private fun LazyListScope.moves(title: String, moves: List<PortfolioMove>, onOpe
     }
 }
 
-private fun percentOf(from: Double, to: Double): String? =
+internal fun percentOf(from: Double, to: Double): String? =
     if (from == 0.0) null else String.format(Locale.US, "%s %.1f%%", if (to > from) "▲" else "▼", abs(to - from) / from * 100)
 
 @Composable
-private fun SectionTitle(text: String) = Text(
+internal fun SectionTitle(text: String) = Text(
     text = text.uppercase(),
     fontFamily = MonoFont,
     style = MaterialTheme.typography.labelMedium,
@@ -290,9 +296,9 @@ private fun Part(name: String, note: String, amount: Double) {
 }
 
 @Composable
-private fun RangePills(selected: PortfolioRange, onSelect: (PortfolioRange) -> Unit) {
+internal fun RangePills(ranges: List<PortfolioRange>, selected: PortfolioRange, onSelect: (PortfolioRange) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-        PortfolioRange.entries.forEach { range ->
+        ranges.forEach { range ->
             val isSelected = range == selected
             val shape = RoundedCornerShape(8.dp)
             Surface(
@@ -315,7 +321,7 @@ private fun RangePills(selected: PortfolioRange, onSelect: (PortfolioRange) -> U
 }
 
 @Composable
-private fun ValueChart(history: List<PortfolioDay>, color: Color) {
+internal fun ValueChart(history: List<PortfolioDay>, color: Color) {
     /** The day under the finger. */
     var active by remember(history) { mutableStateOf<Int?>(null) }
     val ticks = remember(history) { ticksFor(history.map { it.value }) }
