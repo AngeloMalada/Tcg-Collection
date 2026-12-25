@@ -166,7 +166,7 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier) = Text(
 )
 
 @Composable
-private fun ListRow(
+internal fun ListRow(
     name: String,
     type: CardListType,
     details: String,

@@ -70,6 +70,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -103,6 +104,9 @@ import com.tcgvault.app.ui.screens.ImportDialog
 import com.tcgvault.app.ui.screens.TransferSettings
 import com.tcgvault.app.ui.screens.ProfileScreen
 import com.tcgvault.app.ui.screens.ArchetypeScreen
+import com.tcgvault.app.ui.screens.FriendScreen
+import com.tcgvault.app.ui.screens.FriendsScreen
+import com.tcgvault.app.ui.screens.ListsOrFriends
 import com.tcgvault.app.ui.screens.CollectionScreen
 import com.tcgvault.app.ui.screens.MetaDeckScreen
 import com.tcgvault.app.ui.screens.PortfolioScreen
@@ -136,6 +140,8 @@ import com.tcgvault.app.ui.viewmodel.OpenListState
 import com.tcgvault.app.ui.viewmodel.PortfolioKey
 import com.tcgvault.app.ui.viewmodel.PortfolioViewModel
 import com.tcgvault.app.ui.viewmodel.PricesViewModel
+import com.tcgvault.app.ui.viewmodel.FriendsViewModel
+import com.tcgvault.app.ui.viewmodel.OpenFriend
 import com.tcgvault.app.ui.viewmodel.CardmarketViewModel
 import com.tcgvault.app.ui.viewmodel.ScanViewModel
 import com.tcgvault.app.ui.viewmodel.TcgViewModel
@@ -199,6 +205,7 @@ class MainActivity : ComponentActivity() {
                         portfolioViewModel = viewModel(factory = PortfolioViewModel.Factory(app)),
                         transferViewModel = viewModel(factory = TransferViewModel.Factory(app)),
                         pricesViewModel = prices,
+                        friendsViewModel = viewModel(factory = FriendsViewModel.Factory(app)),
                         linkedListId = linkedListId.value,
                         onLinkedListOpened = { linkedListId.value = null },
                         valueOf = valueOf.value,
@@ -260,7 +267,7 @@ private enum class TopLevelTab(val route: String, val label: String, val icon: I
     companion object {
         /** The tab with this screen on it. */
         fun of(route: String?): TopLevelTab =
-            entries.find { it.route == route } ?: if (route?.startsWith("list/") == true) LISTS else SETS
+            entries.find { it.route == route } ?: if (route?.startsWith("list/") == true || route?.startsWith("friend/") == true) LISTS else SETS
     }
 }
 
@@ -274,6 +281,7 @@ private fun TcgVaultRoot(
     portfolioViewModel: PortfolioViewModel,
     transferViewModel: TransferViewModel,
     pricesViewModel: PricesViewModel,
+    friendsViewModel: FriendsViewModel,
     linkedListId: String?,
     onLinkedListOpened: () -> Unit,
     valueOf: TcgGame?,
@@ -336,6 +344,12 @@ private fun TcgVaultRoot(
 
     val priceAlerts by pricesViewModel.alerts.collectAsState()
     val notifies by pricesViewModel.notifies.collectAsState()
+
+    val friends by friendsViewModel.friends.collectAsState()
+    val peopleSearch by friendsViewModel.search.collectAsState()
+    val openFriend by friendsViewModel.open.collectAsState()
+    val isChangingFriends by friendsViewModel.isBusy.collectAsState()
+    var showsFriends by rememberSaveable { mutableStateOf(false) }
 
     val importPreview by transferViewModel.preview.collectAsState()
 
@@ -652,16 +666,69 @@ private fun TcgVaultRoot(
                 }
 
                 composable(TopLevelTab.LISTS.route) {
-                    LaunchedEffect(account) { listsViewModel.refreshOthers() }
-                    ListsScreen(
-                        game = selectedGame,
-                        ownLists = ownLists,
-                        others = othersLists,
-                        isSignedIn = account is AccountState.SignedIn,
-                        onNewList = { listsViewModel.openForm(selectedGame) },
+                    val isSignedIn = account is AccountState.SignedIn
+                    LaunchedEffect(account) {
+                        listsViewModel.refreshOthers()
+                        friendsViewModel.refresh()
+                    }
+                    Column {
+                        ListsOrFriends(
+                            showsFriends = showsFriends,
+                            requests = (friends as? Load.Ready)?.value?.received.orEmpty().size,
+                            onSelect = { showsFriends = it }
+                        )
+                        if (showsFriends) {
+                            FriendsScreen(
+                                state = friends.takeIf { isSignedIn },
+                                search = peopleSearch,
+                                isBusy = isChangingFriends,
+                                onSearch = friendsViewModel::search,
+                                onAdd = { friendsViewModel.add(it, viewModel::showBanner) },
+                                onRemove = { friendsViewModel.remove(it, viewModel::showBanner) },
+                                onOpen = { navController.navigate("friend/${Uri.encode(it)}") { launchSingleTop = true } },
+                                onSignIn = viewModel::showAccountSheet,
+                                onRetry = friendsViewModel::refresh,
+                                bottomContentPadding = floatingBarClearance
+                            )
+                        } else {
+                            ListsScreen(
+                                game = selectedGame,
+                                ownLists = ownLists,
+                                others = othersLists,
+                                isSignedIn = isSignedIn,
+                                onNewList = { listsViewModel.openForm(selectedGame) },
+                                onOpenList = ::openList,
+                                onSignIn = viewModel::showAccountSheet,
+                                onRetryOthers = listsViewModel::refreshOthers,
+                                bottomContentPadding = floatingBarClearance
+                            )
+                        }
+                    }
+                }
+
+                composable(
+                    route = "friend/{name}",
+                    arguments = listOf(navArgument("name") { type = NavType.StringType })
+                ) { entry ->
+                    val name = entry.arguments?.getString("name").orEmpty()
+                    var game by rememberSaveable { mutableStateOf(selectedGame) }
+                    LaunchedEffect(name, game) { friendsViewModel.openFriend(name, game) }
+                    FriendScreen(
+                        // Until the friend that was open before has made way for this one.
+                        friend = openFriend?.takeIf { it.name == name && it.game == game } ?: OpenFriend(name, game),
+                        isBusy = isChangingFriends,
+                        onBack = { navController.popBackStack() },
+                        onSelectGame = { game = it },
                         onOpenList = ::openList,
-                        onSignIn = viewModel::showAccountSheet,
-                        onRetryOthers = listsViewModel::refreshOthers,
+                        onOpenCard = { card ->
+                            val printing = card.card
+                            if (printing != null) listsViewModel.showDetails(printing)
+                            else listsViewModel.showVersions(game, card.cardName)
+                        },
+                        onRemove = {
+                            friendsViewModel.remove(name, viewModel::showBanner, onDone = { navController.popBackStack() })
+                        },
+                        onRetry = { friendsViewModel.openFriend(name, game) },
                         bottomContentPadding = floatingBarClearance
                     )
                 }

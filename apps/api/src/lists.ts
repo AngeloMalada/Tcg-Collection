@@ -48,6 +48,23 @@ export async function wantedCards(userId: string) {
   return (await cardsOnLists(userId, lists)).map((card) => ({ ...card, game: lists.get(card.listId)!.game }))
 }
 
+/** Those of the user's lists that [viewerId] may see, by id. */
+export async function visibleLists(ownerId: string, viewerId: string) {
+  const [lists, shares] = await Promise.all([
+    readItems(ownerId, 'card_list'),
+    db.select().from(listShares).where(eq(listShares.userId, viewerId)),
+  ])
+  const shared = new Set(shares.map((s) => s.listId))
+  return new Map([...lists].filter(([id, list]) => list.public || shared.has(id)))
+}
+
+/** What is on the want and on the trade lists for a game among [lists]. */
+export async function listedCards(ownerId: string, lists: Awaited<ReturnType<typeof visibleLists>>, game: Game) {
+  const cards = await cardsOnLists(ownerId, new Map([...lists].filter(([, list]) => list.game === game)))
+  const on = (type: 'WANT' | 'TRADE') => cards.filter((card) => lists.get(card.listId)!.type === type)
+  return { want: on('WANT'), trade: on('TRADE') }
+}
+
 /** Whether the copies the user has count towards this card on the list. */
 export const followsCollection = (
   list: Pick<List, 'missingOnly'>,
@@ -110,6 +127,15 @@ export async function ownLists(user: { id: string; username: string }, game: Gam
     .filter(([, l]) => l.game === game)
     .sort(([, a], [, b]) => a.createdAt - b.createdAt || b.type.localeCompare(a.type))
     .map(([id, l]) => ({ ...l, id, owner: user.username, ownerId: user.id }))
+  const cards = await countCards(lists)
+  return lists.map((l) => summary(l, cards))
+}
+
+/** The lists of a friend that the user may see, for both games. */
+export async function listsOfFriend(friend: { id: string; username: string }, userId: string) {
+  const lists = [...(await visibleLists(friend.id, userId))]
+    .map(([id, l]) => ({ ...l, id, owner: friend.username, ownerId: friend.id }))
+    .sort((a, b) => a.game.localeCompare(b.game) || a.name.localeCompare(b.name))
   const cards = await countCards(lists)
   return lists.map((l) => summary(l, cards))
 }

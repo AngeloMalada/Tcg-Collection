@@ -26,20 +26,20 @@ export function Lists({ slug, own, following, shared }: { slug: GameSlug; own: L
           Make as many as you like: cards you want, cards you trade, or ideas for a deck.
         </EmptyMessage>
       ) : (
-        <Rows lists={own} detail={(list) => (list.public ? 'Public' : 'Private')} />
+        <ListRows lists={own} detail={(list) => (list.public ? 'Public' : 'Private')} />
       )}
 
       <h2 className="mt-8 text-lg font-semibold">Following</h2>
       {following.length === 0 ? (
         <p className="mt-1 text-sm text-muted">Open someone’s list and press Follow to find it here again.</p>
       ) : (
-        <Rows lists={following} detail={(list) => `by ${list.owner}`} badge />
+        <ListRows lists={following} detail={(list) => `by ${list.owner}`} badge />
       )}
 
       {shared.length > 0 && (
         <>
           <h2 className="mt-8 text-lg font-semibold">Shared with you</h2>
-          <Rows lists={shared} detail={(list) => `by ${list.owner}`} badge />
+          <ListRows lists={shared} detail={(list) => `by ${list.owner}`} badge />
         </>
       )}
       {creating && <ListForm slug={slug} onClose={() => setCreating(false)} />}
@@ -47,7 +47,7 @@ export function Lists({ slug, own, following, shared }: { slug: GameSlug; own: L
   )
 }
 
-function Rows(props: { lists: ListSummary[]; detail: (list: ListSummary) => string; badge?: boolean }) {
+export function ListRows(props: { lists: ListSummary[]; detail: (list: ListSummary) => string; badge?: boolean }) {
   return (
     <ul className="mt-2.5 grid grid-cols-1 gap-2 lg:grid-cols-2">
       {props.lists.map((list) => (

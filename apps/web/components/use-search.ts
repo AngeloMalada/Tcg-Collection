@@ -39,3 +39,26 @@ export function useSearch<T>(game: Game, query: string, find: (game: Game, q: st
     refresh,
   }
 }
+
+/** Usernames that contain what was typed, or anyone's before that. Null when they could not be loaded. */
+export function usePeople(query: string, find: (q: string) => Promise<string[]>) {
+  const [found, setFound] = useState<string[] | null>()
+  const wanted = query.trim()
+  useEffect(() => {
+    let current = true
+    const timer = setTimeout(
+      () => {
+        find(wanted).then(
+          (people) => current && setFound(people),
+          () => current && setFound(null),
+        )
+      },
+      wanted ? PAUSE_MS : 0,
+    )
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [wanted, find])
+  return { found, wanted }
+}
