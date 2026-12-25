@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.model.CardListType
 import com.tcgvault.app.data.model.cardCount
 import com.tcgvault.app.ui.components.VaultSearchBar
@@ -110,7 +111,8 @@ fun ListFormSheet(
                     options = listOf(false to "Whole deck", true to "Only missing cards"),
                     selected = missingOnly,
                     explanation = when {
-                        !missingOnly -> "All ${cardCount(deck.total)}, with the extra and side deck"
+                        !missingOnly -> "All ${cardCount(deck.total)}" +
+                            if (deck.game == TcgGame.YUGIOH) ", with the extra and side deck" else ""
                         deck.missing > 0 -> "The ${cardCount(deck.missing)} you do not own yet. " +
                             "Cards you add to your collection leave the list by themselves."
                         else -> "You own every card of this deck"

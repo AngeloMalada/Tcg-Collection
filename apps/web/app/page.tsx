@@ -105,7 +105,7 @@ export default async function LandingPage() {
             image={<Phone src="/landing/meta.webp" alt="A tournament deck, with how many of its cards you own" />}
             title="Build the decks that win"
           >
-            Browse the Yu-Gi-Oh! decks that do best in tournaments, with full decklists. Turn one into a list of the
+            Browse the Yu-Gi-Oh! and Magic decks that do best in tournaments, Commander included, with full decklists. Turn one into a list of the
             whole deck, or of only the cards you’re missing. That list gets shorter as you collect them.
           </Showcase>
         </div>

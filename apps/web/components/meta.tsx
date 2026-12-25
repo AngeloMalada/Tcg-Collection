@@ -2,24 +2,29 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
+import { archetypeOf, type GameSlug, GAMES } from '@/lib/games'
 import { cards, countCards } from '@/lib/lists'
 import type { MetaDeck, MetaDeckSummary, Ranking } from '@/lib/types'
 import { CardRow, rowGrid } from './card-row'
 import { CardVersions } from './card-versions'
 import { CardImage } from './card-sheet'
 import { ProgressBar } from './catalog'
-import { ActionLabel, actionButton, CodeBadge, EmptyMessage } from './controls'
+import { ActionLabel, actionButton, EmptyMessage, GameBadge } from './controls'
 import { Icon } from './icons'
 import { ListForm } from './list-form'
 import { BackBar } from './set-cards'
 
 /*
- * The decks that do well in Yu-Gi-Oh! tournaments: the ranking in the catalog, the decks of an
+ * The decks that do well in tournaments: the ranking in the catalog, the decks of an
  * archetype, and one deck.
  */
 
-const RANKING_URL = 'https://ygoprodeck.com/tournaments/top-archetypes/'
-const archetypeHref = (name: string) => `/app/yugioh/meta/${encodeURIComponent(name)}`
+/** Both want to be named wherever their results are shown. */
+const SOURCES = {
+  yugioh: { name: 'YGOPRODeck', url: 'https://ygoprodeck.com/tournaments/top-archetypes/', what: 'TCG tournaments' },
+  mtg: { name: 'TopDeck.gg', url: 'https://topdeck.gg', what: 'tournaments of 16 players or more' },
+}
+const archetypeHref = (id: string) => `/app/${archetypeOf(id).slug}/meta/${encodeURIComponent(id)}`
 
 function SourceLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
@@ -29,29 +34,31 @@ function SourceLink({ href, children }: { href: string; children: React.ReactNod
   )
 }
 
-export function MetaCredit({ ranking }: { ranking: Ranking }) {
+export function MetaCredit({ slug, ranking }: { slug: GameSlug; ranking: Ranking }) {
+  const { name, url, what } = SOURCES[slug]
   const since = new Date(`${ranking.since}T00:00:00Z`)
   const date = Number.isNaN(since.getTime())
     ? ''
     : ` since ${since.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}`
   return (
     <p className="mt-3 text-sm text-dim">
-      Most top places in TCG tournaments{date}. Results from <SourceLink href={RANKING_URL}>YGOPRODeck</SourceLink>.
+      Most top places in {what}
+      {date}. Results from <SourceLink href={url}>{name}</SourceLink>.
     </p>
   )
 }
 
-export function ArchetypeCard(props: { archetype: Ranking['archetypes'][number]; rank: number; total: number }) {
-  const { archetype, rank, total } = props
+export function ArchetypeCard(props: { id: string; archetype: Ranking['archetypes'][number]; rank: number; total: number }) {
+  const { id, archetype, rank, total } = props
   const share = archetype.decks / total
   return (
     <li className="panel relative flex items-center gap-3 px-2.5 py-2 transition-colors hover:border-muted">
       <span className="w-5 shrink-0 text-center font-mono text-xs text-muted">{rank}</span>
-      <CardImage src={archetype.imageUrl} className="w-[42px] rounded-[5px]" fallback={<CodeBadge>YGO</CodeBadge>} />
+      <CardImage src={archetype.imageUrl} className="w-[42px] rounded-[5px]" fallback={<GameBadge game={GAMES[archetypeOf(id).slug].game} />} />
       <div className="min-w-0 flex-1">
         {/* The link covers the whole card. */}
         <Link
-          href={archetypeHref(archetype.name)}
+          href={archetypeHref(id)}
           prefetch={false}
           className="block truncate text-sm font-semibold after:absolute after:inset-0 after:rounded-lg"
         >
@@ -70,13 +77,15 @@ export function ArchetypeCard(props: { archetype: Ranking['archetypes'][number];
 const place = (deck: MetaDeckSummary) => [deck.placement, deck.players && `${deck.players} players`].filter(Boolean).join(' · ')
 
 export function ArchetypeDecks({ archetype, decks }: { archetype: string; decks: MetaDeckSummary[] }) {
+  const { slug, name } = archetypeOf(archetype)
+  const source = SOURCES[slug]
   return (
     <>
       <header className="sticky top-0 z-10 border-b border-border bg-bg">
         <div className="page">
           <BackBar
-            href="/app/yugioh/sets"
-            title={archetype}
+            href={`/app/${slug}/sets`}
+            title={name}
             subtitle={<p className="mono">{decks.length} tournament decklists</p>}
           />
         </div>
@@ -90,7 +99,7 @@ export function ArchetypeDecks({ archetype, decks }: { archetype: string; decks:
               <li key={deck.id} className="panel relative px-3 py-2.5 transition-colors hover:border-muted">
                 <div className="flex items-center gap-2">
                   <Link
-                    href={`${archetypeHref(archetype)}/${deck.id}`}
+                    href={`${archetypeHref(archetype)}/${encodeURIComponent(deck.id)}`}
                     prefetch={false}
                     className="min-w-0 flex-1 truncate text-sm font-semibold after:absolute after:inset-0 after:rounded-lg"
                   >
@@ -110,16 +119,18 @@ export function ArchetypeDecks({ archetype, decks }: { archetype: string; decks:
           </ul>
         )}
         <p className="mt-5 text-sm text-muted">
-          Decklists from <SourceLink href={RANKING_URL}>YGOPRODeck</SourceLink>.
+          Decklists from <SourceLink href={source.url}>{source.name}</SourceLink>.
         </p>
       </main>
     </>
   )
 }
 
-const SECTIONS = { main: 'Main deck', extra: 'Extra deck', side: 'Side deck' } as const
+const SECTIONS = { commander: 'Commander', main: 'Main deck', extra: 'Extra deck', side: 'Side deck' } as const
 
 export function MetaDeckView({ archetype, deck }: { archetype: string; deck: MetaDeck }) {
+  const { slug } = archetypeOf(archetype)
+  const { game } = GAMES[slug]
   const [creating, setCreating] = useState(false)
   /** The name of the card that is open. */
   const [open, setOpen] = useState<string>()
@@ -147,7 +158,7 @@ export function MetaDeckView({ archetype, deck }: { archetype: string; deck: Met
             <p className="font-medium">{deck.tournament}</p>
             <p className="mt-0.5 text-dim">{[place(deck), deck.player].filter(Boolean).join(' · ')}</p>
             <p className="mt-0.5 text-muted">
-              From <SourceLink href={deck.url}>YGOPRODeck</SourceLink>. Copies of any version count as owned.
+              From <SourceLink href={deck.url}>{SOURCES[slug].name}</SourceLink>. Copies of any version count as owned.
             </p>
           </div>
           <div className="mt-3 shrink-0 sm:mt-0 sm:w-52">
@@ -169,7 +180,7 @@ export function MetaDeckView({ archetype, deck }: { archetype: string; deck: Met
                   {shown.map((card) => (
                     <CardRow
                       key={card.name}
-                      game="YUGIOH"
+                      game={game}
                       name={`${card.quantity}× ${card.name}`}
                       imageUrl={card.imageUrl}
                       details={<p className="truncate text-xs text-muted">{card.cardType}</p>}
@@ -190,10 +201,10 @@ export function MetaDeckView({ archetype, deck }: { archetype: string; deck: Met
           )
         })}
       </main>
-      {open && <CardVersions game="YUGIOH" name={open} signedIn onClose={() => setOpen(undefined)} />}
+      {open && <CardVersions game={game} name={open} signedIn onClose={() => setOpen(undefined)} />}
       {creating && (
         <ListForm
-          slug="yugioh"
+          slug={slug}
           deck={{ id: deck.id, name: deck.name, cards: total, missing: total - owned }}
           onClose={() => setCreating(false)}
         />

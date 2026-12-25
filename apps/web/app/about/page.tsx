@@ -23,6 +23,9 @@ export default function AboutPage() {
           <strong>Magic cards and pictures:</strong> <a href="https://scryfall.com">Scryfall</a>
         </li>
         <li>
+          <strong>Magic tournament decks:</strong> <a href="https://topdeck.gg">TopDeck.gg</a>
+        </li>
+        <li>
           <strong>Magic precons:</strong> <a href="https://mtgjson.com">MTGJSON</a>
         </li>
         <li>

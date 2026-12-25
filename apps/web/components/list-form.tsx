@@ -75,7 +75,7 @@ export function ListForm(props: {
             value={missingOnly ? 'missing' : 'all'}
             onChange={(value) => setMissingOnly(value === 'missing')}
             options={[
-              ['all', 'Whole deck', `All ${cards(deck.cards)}, with the extra and side deck`],
+              ['all', 'Whole deck', `All ${cards(deck.cards)}${slug === 'mtg' ? '' : ', with the extra and side deck'}`],
               [
                 'missing',
                 'Only missing cards',

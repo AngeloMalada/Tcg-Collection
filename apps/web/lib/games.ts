@@ -17,3 +17,14 @@ export const CATEGORIES: Record<GameSlug, string[]> = {
   mtg: ['Expansions', 'Commander', 'Core Sets', 'Masters & Horizons', 'Starter & Precons', 'Special & Promos'],
   yugioh: ['Booster Sets', 'Structure & Starter Decks', 'Tins & Reprint Sets', 'Speed Duel', 'Tournament & Promos'],
 }
+
+/*
+ * The tournament decks of a Magic archetype are found by `mtg:<format>:<name>`, those of Yu-Gi-Oh!
+ * by the name alone.
+ */
+const MAGIC = 'mtg:'
+export const magicArchetype = (format: string, name: string) => `${MAGIC}${format}:${name}`
+export function archetypeOf(id: string): { slug: GameSlug; name: string } {
+  if (!id.startsWith(MAGIC)) return { slug: 'yugioh', name: id }
+  return { slug: 'mtg', name: id.split(':').slice(2).join(':') }
+}

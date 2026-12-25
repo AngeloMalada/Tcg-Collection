@@ -6,20 +6,25 @@ import androidx.lifecycle.viewModelScope
 import com.tcgvault.app.TcgVaultApp
 import com.tcgvault.app.data.model.OwnedMetaDeck
 import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.model.gameOfMeta
 import com.tcgvault.app.data.remote.ApiClient
 import com.tcgvault.app.data.remote.ApiException
+import com.tcgvault.app.data.remote.MagicFormat
 import com.tcgvault.app.data.remote.MetaDeck
 import com.tcgvault.app.data.remote.MetaDeckSummary
 import com.tcgvault.app.data.remote.MetaRanking
 import com.tcgvault.app.data.repository.TcgRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -65,24 +70,58 @@ private class Loader<K, T>(private val scope: CoroutineScope, private val fetch:
     }
 }
 
-/** The decks that do well in Yu-Gi-Oh! tournaments: a ranking, the decks of an archetype, and one deck. */
-class MetaViewModel(repository: TcgRepository, api: ApiClient) : ViewModel() {
+/** The decks that do well in tournaments: a ranking, for Magic of one format, the decks of an archetype, and one deck. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class MetaViewModel(repository: TcgRepository, private val api: ApiClient) : ViewModel() {
     private val rankingLoader = Loader<Unit, MetaRanking>(viewModelScope) { api.fetchMetaRanking() }
+    private val magicLoader = Loader<String, MetaRanking>(viewModelScope) { api.fetchMetaRanking(it) }
     private val decksLoader = Loader<String, List<MetaDeckSummary>>(viewModelScope) { api.fetchMetaDecks(it) }
     private val deckLoader = Loader<String, MetaDeck>(viewModelScope) { api.fetchMetaDeck(it) }
 
     val ranking: StateFlow<Load<MetaRanking>> = rankingLoader.state
     val decks: StateFlow<Load<List<MetaDeckSummary>>> = decksLoader.state
     val deck: StateFlow<Load<OwnedMetaDeck>> =
-        combine(deckLoader.state, repository.observeOwnedByName(TcgGame.YUGIOH)) { state, owned ->
+        deckLoader.state.flatMapLatest { state ->
             when (state) {
-                is Load.Ready -> Load.Ready(OwnedMetaDeck(state.value, owned))
-                is Load.Failed -> state
-                Load.Loading -> Load.Loading
+                is Load.Ready -> repository.observeOwnedByName(gameOfMeta(state.value.id))
+                    .map { owned -> Load.Ready(OwnedMetaDeck(state.value, owned)) }
+                is Load.Failed -> flowOf(state)
+                Load.Loading -> flowOf(Load.Loading)
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Load.Loading)
 
-    fun loadRanking() = rankingLoader.load(Unit)
+    val magicRanking: StateFlow<Load<MetaRanking>> = magicLoader.state
+
+    /** None while they are not known. */
+    private val _formats = MutableStateFlow<List<MagicFormat>>(emptyList())
+    val formats: StateFlow<List<MagicFormat>> = _formats.asStateFlow()
+    private val _format = MutableStateFlow<String?>(null)
+    val format: StateFlow<String?> = _format.asStateFlow()
+
+    fun loadFormats() {
+        if (_formats.value.isNotEmpty()) return
+        viewModelScope.launch {
+            val found = try {
+                api.fetchMagicFormats()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@launch // there is the rest of the catalog
+            }
+            _format.value = found.firstOrNull()?.id
+            _formats.value = found
+        }
+    }
+
+    fun selectFormat(id: String) {
+        _format.value = id
+        loadRanking(TcgGame.MTG)
+    }
+
+    fun loadRanking(game: TcgGame) {
+        if (game == TcgGame.YUGIOH) rankingLoader.load(Unit) else _format.value?.let(magicLoader::load)
+    }
+
     fun openArchetype(name: String) = decksLoader.load(name)
     fun openDeck(id: String) = deckLoader.load(id)
 

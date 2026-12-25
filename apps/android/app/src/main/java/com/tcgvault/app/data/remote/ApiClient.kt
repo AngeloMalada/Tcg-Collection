@@ -150,9 +150,16 @@ data class MarketVersion(
 @Serializable
 data class MarketCard(val name: String, val searchUrl: String, val versions: List<MarketVersion>)
 
-/** The Yu-Gi-Oh! archetypes with the most top places in tournaments [since] the current format began. */
+/** The archetypes with the most top places in tournaments [since] a day: for Yu-Gi-Oh! when the current format began. */
 @Serializable
 data class MetaRanking(val since: String, /** Top places of all archetypes. */ val total: Int, val archetypes: List<MetaArchetype>)
+
+/** A format of Magic there are tournament decks for. */
+@Serializable
+data class MagicFormat(val id: String, val name: String)
+
+@Serializable
+private data class MagicFormatsResponse(val formats: List<MagicFormat>)
 
 @Serializable
 data class MetaArchetype(val name: String, val decks: Int, val imageUrl: String? = null)
@@ -173,7 +180,7 @@ data class MetaDeckSummary(
 @Serializable
 private data class MetaDecksResponse(val decks: List<MetaDeckSummary>)
 
-/** A tournament deck with its cards, and its page on YGOPRODeck. */
+/** A tournament deck with its cards, and the page it comes from. */
 @Serializable
 data class MetaDeck(
     val id: String,
@@ -188,6 +195,7 @@ data class MetaDeck(
 
 @Serializable
 enum class DeckSection(val label: String) {
+    @SerialName("commander") COMMANDER("Commander"),
     @SerialName("main") MAIN("Main deck"),
     @SerialName("extra") EXTRA("Extra deck"),
     @SerialName("side") SIDE("Side deck")
@@ -339,8 +347,11 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
     suspend fun findOnCardmarket(cardId: String): MarketCard =
         get("catalog", "cardmarket") { addQueryParameter("cardId", cardId) }
 
-    /** The decks that do best in Yu-Gi-Oh! tournaments. */
-    suspend fun fetchMetaRanking(): MetaRanking = get("catalog", "meta")
+    /** The decks that do best in tournaments: of a [format] of Magic, or without one of Yu-Gi-Oh!. */
+    suspend fun fetchMetaRanking(format: String? = null): MetaRanking =
+        get("catalog", "meta") { format?.let { addQueryParameter("format", it) } ?: this }
+
+    suspend fun fetchMagicFormats(): List<MagicFormat> = get<MagicFormatsResponse>("catalog", "meta", "formats").formats
 
     suspend fun fetchMetaDecks(archetype: String): List<MetaDeckSummary> =
         get<MetaDecksResponse>("catalog", "meta", "decks") { addQueryParameter("archetype", archetype) }.decks

@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import * as catalog from '../catalog.js'
-import { archetypeDecks, findMetaDeck, ranking } from '../meta.js'
+import { archetypeDecks, findMetaDeck, magicFormats, magicRanking, ranking } from '../meta.js'
 import { nameKey } from '../names.js'
 import { findPrices } from '../prices.js'
 import { matchRows, parseFile } from '../transfer.js'
@@ -102,9 +102,16 @@ export const catalogRoutes = new Hono()
       200,
     )
   })
-  /** The Yu-Gi-Oh! archetypes that do best in tournaments, their decks, and the cards of a deck. */
-  .get('/meta', async (c) => {
-    const found = await ranking()
+  /** The formats of Magic with tournament decks. */
+  .get('/meta/formats', (c) => c.json({ formats: magicFormats() }, 200))
+  /**
+   * The archetypes that do best in tournaments, their decks, and the cards of a deck: those of a
+   * [format] of Magic, or without one those of Yu-Gi-Oh!.
+   */
+  .get('/meta', validate('query', z.object({ format: z.string().max(50).optional() })), async (c) => {
+    const { format } = c.req.valid('query')
+    const found = format ? await magicRanking(format) : await ranking()
+    if (!found) return c.json({ error: 'No such format.' }, 404)
     c.header('Cache-Control', cacheFor(1))
     return c.json(found, 200)
   })

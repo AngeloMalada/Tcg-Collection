@@ -52,7 +52,9 @@ Both apps have the same screens, and open each other's card lists.
   (`apps/api/src/meta.ts`). A list can be made from a deck: from all of it, or only from the cards the user lacks. The
   second kind says how many copies the deck needs and shows the ones still missing, so it follows the collection. The
   ranking is read once a day, a decklist once, and the last ones stay when that fails: these pages of YGOPRODeck are not
-  part of its documented API and may change.
+  part of its documented API and may change. Magic has a ranking for each format from the API of
+  [TopDeck.gg](https://topdeck.gg) (`apps/api/src/topdeck.ts`), which needs a free key in `TOPDECK_API_KEY` and a link
+  to it wherever its results are shown. Without a key the Magic catalog has no Meta section.
 - **Web** has a landing page at `/`, which links to the newest APK on GitHub, and the app at `/app`. Links to lists stay
   outside `/app`, as the Android app opens and sends them. The app talks to the API
   from the Next.js server only. Clerk's middleware (`apps/web/proxy.ts`) keeps the session fresh there.

@@ -34,7 +34,7 @@ export type DeckCard = { card: CardRow; quantity: number }
 // Upstream JSON is loosely typed and occasionally incomplete, so fields are checked as they are used.
 type Json = any
 
-class UpstreamError extends Error {
+export class UpstreamError extends Error {
   constructor(
     readonly status: number,
     url: string,
@@ -417,7 +417,8 @@ export const DECK_ID = /^[a-z0-9-]*-[0-9]+$/
 
 export const deckUrl = (id: string) => `${YGO_SITE}/deck/${id}`
 
-export type DeckSection = 'main' | 'extra' | 'side'
+/** Only Magic decks have a commander, and only Yu-Gi-Oh! decks an extra deck. */
+export type DeckSection = 'commander' | 'main' | 'extra' | 'side'
 export type MetaCard = { section: DeckSection; name: string; cardType: string; imageUrl: string | null; quantity: number }
 
 /**

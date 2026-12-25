@@ -49,8 +49,10 @@ import com.tcgvault.app.data.local.model.PreconWithSummary
 import com.tcgvault.app.data.local.model.SetWithProgress
 import com.tcgvault.app.data.model.SetCategoryClassifier
 import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.model.magicArchetype
 import com.tcgvault.app.data.model.TradeMatcher
 import com.tcgvault.app.data.remote.FoundCard
+import com.tcgvault.app.data.remote.MagicFormat
 import com.tcgvault.app.data.remote.MetaRanking
 import com.tcgvault.app.data.repository.CardSearch
 import com.tcgvault.app.ui.components.FavoriteStarButton
@@ -95,12 +97,17 @@ fun SetsScreen(
     onToggleSetFavorite: (String) -> Unit,
     onTogglePreconFavorite: (String) -> Unit,
     ranking: Load<MetaRanking>,
+    /** The formats of Magic there are tournament decks for, and the one [ranking] is of. */
+    formats: List<MagicFormat>,
+    selectedFormat: String?,
+    onSelectFormat: (String) -> Unit,
     onLoadRanking: () -> Unit,
     onOpenArchetype: (String) -> Unit,
     bottomContentPadding: Dp = 24.dp
 ) {
-    val isMeta = selectedGame == TcgGame.YUGIOH && selectedCategory == SetCategoryClassifier.META_CATEGORY
-    LaunchedEffect(isMeta) { if (isMeta) onLoadRanking() }
+    val hasMeta = selectedGame == TcgGame.YUGIOH || formats.isNotEmpty()
+    val isMeta = hasMeta && selectedCategory == SetCategoryClassifier.META_CATEGORY
+    LaunchedEffect(isMeta, selectedGame) { if (isMeta) onLoadRanking() }
     var inspectedPrecon by remember { mutableStateOf<PreconWithSummary?>(null) }
     var showCreatePreconDialog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -221,7 +228,7 @@ fun SetsScreen(
                     )
                 }
 
-                if (selectedGame == TcgGame.YUGIOH) {
+                if (hasMeta) {
                     item(key = SetCategoryClassifier.META_CATEGORY) {
                         CategoryPill(
                             label = "Meta",
@@ -246,7 +253,26 @@ fun SetsScreen(
         Spacer(modifier = Modifier.height(10.dp))
 
         if (isMeta) {
-            MetaRankingList(ranking, query, onOpenArchetype, onLoadRanking, bottomContentPadding)
+            if (selectedGame == TcgGame.MTG) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                ) {
+                    items(formats, key = { it.id }) { format ->
+                        CategoryPill(format.name, count = null, format.id == selectedFormat) { onSelectFormat(format.id) }
+                    }
+                }
+            }
+            MetaRankingList(
+                game = selectedGame,
+                ranking = ranking,
+                query = query,
+                onOpen = { onOpenArchetype(if (selectedGame == TcgGame.MTG) magicArchetype(selectedFormat.orEmpty(), it) else it) },
+                onRetry = onLoadRanking,
+                bottomContentPadding = bottomContentPadding
+            )
         } else if (!showPreconsSection && visibleSetGroups.isEmpty() && visibleCards.isEmpty()) {
             val (title, note) = emptyMessage(selectedGame, isCards, showsCards, query, cardSearch, isSyncing)
             Surface(

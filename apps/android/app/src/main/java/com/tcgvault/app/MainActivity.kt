@@ -164,6 +164,7 @@ import com.tcgvault.app.ui.viewmodel.TransferViewModel
 import com.tcgvault.app.data.model.ListLink
 import com.tcgvault.app.data.model.PortfolioRange
 import com.tcgvault.app.data.model.TcgGame
+import com.tcgvault.app.data.model.gameOfMeta
 import com.tcgvault.app.data.model.cardCount
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -352,6 +353,10 @@ private fun TcgVaultRoot(
     val cardLists = remember { CardListActions(listsViewModel::listsOf, listsViewModel::adjustCardOnList) }
 
     val ranking by metaViewModel.ranking.collectAsState()
+    val magicRanking by metaViewModel.magicRanking.collectAsState()
+    val formats by metaViewModel.formats.collectAsState()
+    val format by metaViewModel.format.collectAsState()
+    LaunchedEffect(selectedGame) { if (selectedGame == TcgGame.MTG) metaViewModel.loadFormats() }
     val metaDecks by metaViewModel.decks.collectAsState()
     val metaDeck by metaViewModel.deck.collectAsState()
 
@@ -579,8 +584,11 @@ private fun TcgVaultRoot(
                         onCreateCustomPrecon = viewModel::createCustomPrecon,
                         onToggleSetFavorite = viewModel::toggleSetFavorite,
                         onTogglePreconFavorite = viewModel::togglePreconFavorite,
-                        ranking = ranking,
-                        onLoadRanking = metaViewModel::loadRanking,
+                        ranking = if (selectedGame == TcgGame.MTG) magicRanking else ranking,
+                        formats = if (selectedGame == TcgGame.MTG) formats else emptyList(),
+                        selectedFormat = format,
+                        onSelectFormat = metaViewModel::selectFormat,
+                        onLoadRanking = { metaViewModel.loadRanking(selectedGame) },
                         onOpenArchetype = {
                             metaViewModel.openArchetype(it) // before the screen could show the previous one's decks
                             navController.navigate("archetype/${Uri.encode(it)}") { launchSingleTop = true }
@@ -645,7 +653,7 @@ private fun TcgVaultRoot(
                         state = state,
                         onBack = { navController.popBackStack() },
                         onCreateList = listsViewModel::openForm,
-                        onOpenCard = { listsViewModel.showVersions(TcgGame.YUGIOH, it) },
+                        onOpenCard = { listsViewModel.showVersions(gameOfMeta(deckId), it) },
                         onRetry = { metaViewModel.openDeck(deckId) },
                         bottomContentPadding = floatingBarClearance
                     )
