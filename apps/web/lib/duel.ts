@@ -18,10 +18,11 @@ export type Duel = {
   past: Player[][]
 }
 
-export const DUEL_MODES: Record<DuelMode, { name: string; starts: number[]; players: number[] }> = {
-  YUGIOH: { name: 'Yu-Gi-Oh!', starts: [8000, 4000], players: [2] },
-  MAGIC: { name: 'Magic', starts: [20], players: [2, 3, 4] },
-  COMMANDER: { name: 'Commander', starts: [40], players: [2, 3, 4] },
+/** `usual` is how many play it, most of the time. */
+export const DUEL_MODES: Record<DuelMode, { name: string; starts: number[]; players: number[]; usual: number }> = {
+  YUGIOH: { name: 'Yu-Gi-Oh!', starts: [8000, 4000], players: [2], usual: 2 },
+  MAGIC: { name: 'Standard', starts: [20], players: [2, 3, 4], usual: 2 },
+  COMMANDER: { name: 'Commander', starts: [40], players: [2, 3, 4], usual: 4 },
 }
 export const POISON_LIMIT = 10
 export const COMMANDER_LIMIT = 21

@@ -8,12 +8,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -31,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
@@ -73,6 +78,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -84,6 +90,7 @@ import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.ui.theme.SubtleBorder
 import com.tcgvault.app.ui.theme.TextMuted
 import com.tcgvault.app.ui.theme.TextPrimary
+import com.tcgvault.app.ui.theme.TextSecondary
 import com.tcgvault.app.ui.theme.VaultAccentWhite
 import com.tcgvault.app.ui.theme.VaultBackground
 import com.tcgvault.app.ui.theme.VaultSurface
@@ -108,6 +115,8 @@ fun DuelScreen(
     duel: Duel,
     update: ((Duel) -> Duel) -> Unit,
     onBack: () -> Unit,
+    /** Whether it opens with the choice of a format. */
+    asksFormat: Boolean = false,
     /** Shows cards in other languages in English; null where that is not offered. */
     englishScanner: (@Composable () -> Unit)? = null
 ) {
@@ -123,7 +132,7 @@ fun DuelScreen(
             if (before != null) activity.requestedOrientation = before
         }
     }
-    var sheet by rememberSaveable { mutableStateOf<DuelSheet?>(null) }
+    var sheet by rememberSaveable { mutableStateOf(DuelSheet.NEW_GAME.takeIf { asksFormat }) }
 
     /** Another number for every game, so that nothing is left open from the one before. */
     var round by rememberSaveable { mutableIntStateOf(0) }
@@ -150,8 +159,9 @@ fun DuelScreen(
         verticalArrangement = gap
     ) {
         Side(duel.far, turned = true, Modifier.weight(1f))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
             BarButton(Icons.Default.Close, "Leave duel", onClick = onBack)
+            if (DuelMode.of(game).size > 1) FormatButton(duel.mode) { sheet = DuelSheet.NEW_GAME }
             BarButton(Icons.AutoMirrored.Filled.Undo, "Undo", enabled = duel.past.isNotEmpty()) { update(Duel::undo) }
             BarButton(Icons.Default.Casino, "Dice and coin") { sheet = DuelSheet.CHANCE }
             if (englishScanner != null) BarButton(Icons.Default.PhotoCamera, "Scan a foreign card") { sheet = DuelSheet.ENGLISH }
@@ -178,6 +188,21 @@ private fun BarButton(icon: ImageVector, label: String, enabled: Boolean = true,
     IconButton(onClick = onClick, enabled = enabled) {
         Icon(icon, contentDescription = label, tint = TextPrimary, modifier = Modifier.alpha(if (enabled) 1f else 0.3f))
     }
+
+/** What is being played, and the way to change it. */
+@Composable
+private fun FormatButton(mode: DuelMode, onClick: () -> Unit) = Row(
+    modifier = Modifier
+        .height(40.dp)
+        .clip(CircleShape)
+        .border(1.dp, SubtleBorder, CircleShape)
+        .clickable(role = Role.Button, onClickLabel = "Change format", onClick = onClick)
+        .padding(start = 14.dp, end = 8.dp),
+    verticalAlignment = Alignment.CenterVertically
+) {
+    Text(mode.title, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+    Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
+}
 
 private enum class PanelView { LIFE, LOSE, GAIN, COUNTERS }
 
@@ -350,20 +375,34 @@ private fun MagicLife(duel: Duel, index: Int, update: ((Duel) -> Duel) -> Unit, 
             }
         }
         val opponents = if (duel.mode == DuelMode.COMMANDER) duel.players.indices - index else emptyList()
-        val label = if (opponents.isEmpty()) "Poison counters" else "Commander damage and poison"
         Row(
             modifier = Modifier
                 .padding(8.dp)
                 .fillMaxWidth()
-                .height(ButtonHeight)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color.Black.copy(alpha = 0.25f))
-                .clickable(role = Role.Button, onClickLabel = label, onClick = onOpen),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly
+                .height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            for (from in opponents) CountOf(player.commander[from]) { PlayerDot(from) }
-            CountOf(player.poison) { PoisonIcon() }
+            if (opponents.isNotEmpty()) {
+                CounterButton("Commander damage", onOpen, Modifier.weight(1f)) {
+                    Text(
+                        "Commander damage",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+                        for (from in opponents) CountOf(player.commander[from]) { PlayerDot(from) }
+                    }
+                }
+            }
+            CounterButton("Poison counters", onOpen, if (opponents.isEmpty()) Modifier.weight(1f) else Modifier.width(52.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CountOf(player.poison) { PoisonIcon() }
+                    if (opponents.isEmpty()) Text("Poison", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
     }
 }
@@ -410,6 +449,20 @@ private fun RowScope.HoldArea(icon: ImageVector, label: String, side: Alignment,
         Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.padding(10.dp).size(24.dp))
     }
 }
+
+@Composable
+private fun CounterButton(label: String, onClick: () -> Unit, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) = Column(
+    modifier = modifier
+        .fillMaxHeight()
+        .heightIn(min = ButtonHeight)
+        .clip(RoundedCornerShape(8.dp))
+        .background(Color.Black.copy(alpha = 0.25f))
+        .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+        .padding(horizontal = 4.dp, vertical = 5.dp),
+    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    content = content
+)
 
 @Composable
 private fun CountOf(count: Int, icon: @Composable () -> Unit) =
@@ -571,9 +624,10 @@ internal fun NewGameContent(game: TcgGame, duel: Duel, onStart: (Duel) -> Unit) 
     var start by remember { mutableIntStateOf(duel.start) }
     val modes = DuelMode.of(game)
     if (modes.size > 1) {
-        Choice("Format", modes, mode, { "${it.title} (${it.starts.first()})" }) {
+        Choice("Format", modes, mode, { "${it.title} · ${it.starts.first()} life" }) {
             mode = it
             start = it.starts.first()
+            count = it.usualCount
         }
     }
     if (mode.starts.size > 1) Choice("Life points", mode.starts, start, Int::toString) { start = it }

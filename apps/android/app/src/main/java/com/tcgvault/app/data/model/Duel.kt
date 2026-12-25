@@ -3,10 +3,10 @@ package com.tcgvault.app.data.model
 import kotlinx.serialization.Serializable
 import kotlin.math.max
 
-enum class DuelMode(val title: String, val starts: List<Int>, val playerCounts: List<Int>) {
-    YUGIOH("Yu-Gi-Oh!", listOf(8000, 4000), listOf(2)),
-    COMMANDER("Commander", listOf(40), listOf(2, 3, 4)),
-    MAGIC("Magic", listOf(20), listOf(2, 3, 4));
+enum class DuelMode(val title: String, val starts: List<Int>, val playerCounts: List<Int>, /** How many play it, most of the time. */ val usualCount: Int) {
+    YUGIOH("Yu-Gi-Oh!", listOf(8000, 4000), listOf(2), 2),
+    COMMANDER("Commander", listOf(40), listOf(2, 3, 4), 4),
+    MAGIC("Standard", listOf(20), listOf(2, 3, 4), 2);
 
     companion object {
         /** The first is the usual one. */
