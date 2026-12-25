@@ -1,18 +1,20 @@
 'use client'
 
-import { type FormEvent, useCallback, useEffect, useState, useTransition } from 'react'
+import { type FormEvent, useCallback, useContext, useEffect, useState, useTransition } from 'react'
 import { addPurchase, readPurchases, removePurchase } from '@/lib/actions'
 import type { CardPurchases as Purchases } from '@/lib/types'
 import { actionButton } from './controls'
 import { Icon } from './icons'
 import { percent, tone } from './portfolio'
 import { euros, signedEuros } from './price'
-import { save } from './use-change'
+import { Copies, noteChange, save } from './use-change'
 
 /** What the user paid for a card, and gained or lost with it. Only for cards they have or had. */
 export function CardPurchases({ cardId, quantity }: { cardId: string; quantity: number }) {
   const [found, setFound] = useState<Purchases | null>()
   const [adding, setAdding] = useState(false)
+  /** Whether the screen below shows nothing of this, and can stay as it is. */
+  const stays = useContext(Copies) !== null
   const [busy, startSaving] = useTransition()
   const load = useCallback(() => readPurchases(cardId), [cardId])
   useEffect(() => {
@@ -33,13 +35,14 @@ export function CardPurchases({ cardId, quantity }: { cardId: string; quantity: 
   const change = (request: () => ReturnType<typeof removePurchase>) =>
     startSaving(async () => {
       if (!(await save(request()))) return
+      noteChange()
       setAdding(false)
       setFound(await load())
     })
   const add = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
-    change(() => addPurchase(cardId, { copies: Number(data.get('copies')), price: Number(data.get('price')) }))
+    change(() => addPurchase(cardId, { copies: Number(data.get('copies')), price: Number(data.get('price')) }, stays))
   }
   const missing = quantity - purchases.reduce((sum, p) => sum + p.copies, 0)
 
@@ -77,7 +80,7 @@ export function CardPurchases({ cardId, quantity }: { cardId: string; quantity: 
                 className="press -mr-2 p-2 text-muted"
                 aria-label={`Remove ${p.copies} for ${euros(p.price)} each`}
                 disabled={busy}
-                onClick={() => change(() => removePurchase(p.id))}
+                onClick={() => change(() => removePurchase(p.id, stays))}
               >
                 <Icon name="close" className="size-4" />
               </button>

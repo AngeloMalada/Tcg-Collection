@@ -58,6 +58,10 @@ Both apps have the same screens, and open each other's card lists.
   collection once a day in `portfolio_days`, after the daily price refresh, and again whenever someone looks. History
   starts on the day this was released. It needs an account, on Android too. Someone can also enter what they paid for a
   card (`apps/api/src/purchases.ts`), and sees their profit or loss there and in the card's details.
+- **Small answers.** Neon's free plan sends 5 GB a month, so a collection comes without the text of its cards
+  (`getBriefCards`), which is read when one is opened. The Android app needs that text on lists, trades and alerts. After
+  adding a copy the web app counts by itself (`useCopies` in `apps/web/components/use-change.ts`) instead of loading the
+  screen again, and loads an earlier screen again when someone goes back to it.
 - **Pictures.** Those of Yu-Gi-Oh! cards come from `/v1/pictures`, because YGOPRODeck asks everybody to host their own.
   The API downloads one when it is first needed and keeps it in Postgres (`apps/api/src/pictures.ts`); Vercel's CDN
   keeps it too. Pictures of Magic cards come from Scryfall.

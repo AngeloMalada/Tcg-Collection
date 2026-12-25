@@ -13,7 +13,7 @@ import { Icon } from './icons'
 import { Rolling, useGlide } from './motion'
 import { Price } from './price'
 import { SortMenu } from './sort-menu'
-import { useQuantity } from './use-change'
+import { Copies, useCopies, useQuantity } from './use-change'
 import { useGrowing, useRemembered } from './use-remembered'
 
 const FILTERS = {
@@ -59,6 +59,7 @@ export function SetCards(props: {
   back: string
 }) {
   const { set } = props
+  const [cards, count] = useCopies(props.cards)
   const [query, setQuery] = useState('')
   const [ownership, setOwnership] = useState<keyof typeof FILTERS>('all')
   const [sort, setSort] = useRemembered<Sort>('sort', 'number')
@@ -77,16 +78,16 @@ export function SetCards(props: {
 
   const condensed = (cards: OwnedCard[]) =>
     (props.unique ? condense(cards) : cards).map((card: ShownCard): ShownCard => ({ ...card, price: priceOf(card) }))
-  const all = condensed(props.cards)
+  const all = condensed(cards)
   const collected = all.filter((c) => c.quantity > 0).length
   const wanted = useDeferredValue(query)
-  const found = filter(props.cards, wanted, (c) => [c.name, c.collectorNumber, c.cardType])
+  const found = filter(cards, wanted, (c) => [c.name, c.collectorNumber, c.cardType])
   const shown = sortCards(condensed(found).filter(FILTERS[ownership].matches), sort)
   const [visible, end] = useGrowing(shown, `set:${set.id}`, `${wanted}|${ownership}|${sort}`)
   const open = all.find((c) => c.id === openId)
 
   return (
-    <>
+    <Copies value={count}>
       <header className="sticky top-0 z-10 bg-bg">
         <div className="page">
           <BackBar
@@ -133,7 +134,7 @@ export function SetCards(props: {
         <div ref={end} />
       </main>
       {open && <CardSheet card={open} onClose={() => setOpenId(undefined)} />}
-    </>
+    </Copies>
   )
 }
 

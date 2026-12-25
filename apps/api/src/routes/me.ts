@@ -25,7 +25,7 @@ import { chatsOf, deleteMessage, LONGEST_MESSAGE, markRead, readMessages, sendMe
 import { CURSOR, news, tellOfFriend, tellOfMessage } from '../news.js'
 import { priceHistory } from '../history.js'
 import * as lists from '../lists.js'
-import { cardsById, cardStates, customCards, setNames } from '../lists.js'
+import { briefCardsById, cardStates, customCards, setNames } from '../lists.js'
 import { findMetaDeck, gameOfDeck, listFromDeck, withOwned } from '../meta.js'
 import type { CardRow, Game } from '../schema.js'
 import { nameKey, parseDecklist } from '../names.js'
@@ -117,7 +117,7 @@ export const meRoutes = new Hono<AuthEnv>()
       readItems(userId, 'fav_set'),
       unique ? catalog.countNames(game) : new Map<string, number>(),
     ])
-    const cards = unique ? await catalog.getCards([...owned.keys()]) : new Map<string, CardRow>()
+    const cards = unique ? await catalog.getBriefCards([...owned.keys()]) : new Map<string, catalog.BriefCard>()
     const collected = new Map<string, Set<string>>()
     for (const id of owned.keys()) {
       const setId = catalog.setIdOfCard(id)
@@ -153,10 +153,9 @@ export const meRoutes = new Hono<AuthEnv>()
     const userId = c.get('user').id
     const { game } = c.req.valid('query')
     const owned = await readItems(userId, 'collection')
-    const [cards, stateOf, setName, precons] = await Promise.all([
-      cardsById(userId, [...owned.keys()]),
-      cardStates(userId),
-      setNames(userId),
+    const [cards, favorites, precons] = await Promise.all([
+      briefCardsById(userId, [...owned.keys()]),
+      readItems(userId, 'fav_card'),
       readItems(userId, 'precon_owned'),
     ])
     const missing = [...owned.keys()].filter((id) => !cards.has(id))
@@ -165,7 +164,10 @@ export const meRoutes = new Hono<AuthEnv>()
       .sort(([, a], [, b]) => b.updatedAt - a.updatedAt)
       .flatMap(([id]) => cards.get(id) ?? [])
       .filter((card) => card.game === game)
-    const prices = await findPrices(game, shown.map(({ id, name }) => ({ cardId: id, name, foil: false })))
+    const [setName, prices] = await Promise.all([
+      setNames(userId, shown),
+      findPrices(game, shown.map(({ id, name }) => ({ cardId: id, name, foil: false }))),
+    ])
     const sum = (counts: number[]) => counts.reduce((total, n) => total + n, 0)
     return c.json(
       {
@@ -180,7 +182,13 @@ export const meRoutes = new Hono<AuthEnv>()
           precons: sum([...precons.values()].map((p) => p.count)),
         },
         cards: shown
-          .map((card, i) => ({ ...card, ...setName(card.setId), ...stateOf(card.id), price: prices[i]! }))
+          .map((card, i) => ({
+            ...card,
+            ...setName(card.setId),
+            quantity: owned.get(card.id)!.quantity,
+            favorite: favorites.has(card.id),
+            price: prices[i]!,
+          }))
           .sort((a, b) => Number(b.favorite) - Number(a.favorite)),
       },
       200,
@@ -257,7 +265,8 @@ export const meRoutes = new Hono<AuthEnv>()
   .get('/export', byGame, async (c) => {
     const userId = c.get('user').id
     const owned = await readItems(userId, 'collection')
-    const [cards, setName] = await Promise.all([cardsById(userId, [...owned.keys()]), setNames(userId)])
+    const cards = await briefCardsById(userId, [...owned.keys()])
+    const setName = await setNames(userId, cards.values())
     const rows = [...cards.values()]
       .filter((card) => card.game === c.req.valid('query').game)
       .map((card) => ({ ...card, ...setName(card.setId), quantity: owned.get(card.id)!.quantity }))

@@ -353,6 +353,19 @@ test('a set renamed by the daily refresh is downloaded again', async () => {
   expect(downloads()).toBe(2)
 })
 
+test('a collection comes without the text of its cards, which is read when one is opened', async () => {
+  const yugi = await signIn()
+  await client.v1.catalog.sets.$get({ query: {} })
+  await ok(await client.v1.catalog.sets[':id'].cards.$get({ param: { id: 'ygo:SDBE' } }))
+  await ok(await client.v1.me.collection.$post({ json: { cardId: BLUE_EYES, delta: 2 } }, yugi))
+  const { cards } = await ok(await client.v1.me.collection.$get({ query: { game: 'YUGIOH' } }, yugi))
+  expect(cards).toMatchObject([{ id: BLUE_EYES, quantity: 2, setName: 'Structure Deck: Blue-Eyes' }])
+  expect(cards[0]).not.toHaveProperty('description')
+  const text = (id: string) => client.v1.catalog.cards[':id'].text.$get({ param: { id } })
+  expect(await ok(await text(BLUE_EYES))).toEqual({ text: 'Legendary dragon.' })
+  expect((await text('ygo:NO:1')).status).toBe(404)
+})
+
 test('a card that gets another number upstream keeps the one it had', async () => {
   const yugi = await signIn()
   await client.v1.catalog.sets.$get({ query: {} })

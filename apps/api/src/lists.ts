@@ -217,9 +217,17 @@ export async function findPeople(userId: string, query: string): Promise<string[
   return rows.map((r) => r.username)
 }
 
-/** Cards by id, including those of the user's own custom decks. */
-export async function cardsById(userId: string, ids: string[]): Promise<Map<string, CardRow>> {
-  const cards = await catalog.getCards(ids.filter((id) => !id.startsWith('custom:')))
+/** Cards by id, including those of the user's own custom decks. The Android app cannot do without their text. */
+export const cardsById = (userId: string, ids: string[]) => withCustomCards(userId, ids, catalog.getCards)
+/** The same without their text, for a whole collection. */
+export const briefCardsById = (userId: string, ids: string[]) => withCustomCards(userId, ids, catalog.getBriefCards)
+
+async function withCustomCards<C extends catalog.BriefCard>(
+  userId: string,
+  ids: string[],
+  find: (ids: string[]) => Promise<Map<string, C>>,
+): Promise<Map<string, C | CardRow>> {
+  const cards = new Map<string, C | CardRow>(await find(ids.filter((id) => !id.startsWith('custom:'))))
   if (ids.some((id) => id.startsWith('custom:'))) {
     for (const deck of (await readItems(userId, 'custom_precon')).values()) {
       for (const { card } of customCards(deck)) cards.set(card.id, card)
@@ -248,8 +256,13 @@ export function customCards(deck: ItemData<'custom_precon'>): { card: CardRow; q
   }))
 }
 
-export async function setNames(userId: string) {
-  const [sets, decks] = await Promise.all([catalog.listSets(), readItems(userId, 'custom_precon')])
+/** What the sets of [cards] are called, including the user's own custom decks. */
+export async function setNames(userId: string, cards: Iterable<{ setId: string }>) {
+  const ids = [...new Set([...cards].map((card) => card.setId))]
+  const [sets, decks] = await Promise.all([
+    catalog.setsById(ids),
+    ids.some((id) => id.startsWith('custom:')) ? readItems(userId, 'custom_precon') : new Map<string, ItemData<'custom_precon'>>(),
+  ])
   const names = new Map(sets.map((s) => [s.id, { setName: s.name, setCode: s.code }]))
   for (const deck of decks.values()) names.set(deck.setId, { setName: deck.name, setCode: deck.setCode })
   return (setId: string) => {
@@ -270,7 +283,7 @@ export async function cardStates(userId: string, ids?: string[]) {
 /** The user's copies of each card, of any version. Look names up with [nameKey]. */
 export async function ownedByName(userId: string, game: Game) {
   const owned = await readItems(userId, 'collection')
-  const cards = await cardsById(userId, [...owned.keys()])
+  const cards = await briefCardsById(userId, [...owned.keys()])
   return countBy(
     [...cards.values()].filter((card) => card.game === game),
     (card) => card.name,
@@ -306,12 +319,11 @@ async function viewerState(userId: string, game: Game) {
 /** The cards on a list, by name, with what [viewerId] owns, wants and trades of them. */
 export async function listEntries(list: List, viewerId: string | undefined) {
   const entries = await cardsOnLists(list.ownerId, new Map([[list.id, list]]))
-  const [cards, setName, printings, viewer, prices] = await Promise.all([
+  const [cards, printings, viewer, prices] = await Promise.all([
     cardsById(
       list.ownerId,
       entries.flatMap((e) => e.cardId ?? []),
     ),
-    setNames(list.ownerId),
     catalog.getCardsByName(
       list.game,
       entries.filter((e) => !e.cardId).map((e) => e.cardName),
@@ -322,6 +334,7 @@ export async function listEntries(list: List, viewerId: string | undefined) {
       entries.map(({ cardId, cardName: name, foil }) => ({ cardId, name, foil })),
     ),
   ])
+  const setName = await setNames(list.ownerId, cards.values())
   const images = new Map(printings.filter((p) => p.imageUrl).map((p) => [nameKey(p.name), p.imageUrl]))
   return entries
     .map(({ entryKey, foil, cardId, cardName, quantity }, i) => {

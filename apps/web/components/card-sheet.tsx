@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import { changeList, findOnLists } from '@/lib/actions'
+import { changeList, findOnLists, readCardText } from '@/lib/actions'
 import { rarityColor, type ShownCard } from '@/lib/cards'
 import { slugOf } from '@/lib/games'
 import { LIST_TYPES } from '@/lib/lists'
@@ -72,9 +72,7 @@ export function CardSheet(props: {
           <CardmarketLink cardId={card.id} className="mt-1 justify-self-start py-1 text-sm" />
         </div>
       </div>
-      {card.description && (
-        <p className="mt-4 border-t border-border pt-3 text-sm whitespace-pre-line text-dim">{card.description}</p>
-      )}
+      <CardText key={card.id} card={card} />
       {signedIn && (
         <>
           {!card.id.startsWith('custom:') && <CardPrice cardId={card.id} />}
@@ -95,6 +93,20 @@ export function CardSheet(props: {
       )}
     </Dialog>
   )
+}
+
+/** What is written on the card, looked up if the screen did without. */
+function CardText({ card }: { card: ShownCard }) {
+  const [found, setFound] = useState<string | null>()
+  const missing = card.description === undefined
+  useEffect(() => {
+    if (missing) readCardText(card.id).then(setFound, () => setFound(null))
+  }, [card.id, missing])
+  const text = card.description ?? found
+  const box = 'mt-4 border-t border-border pt-3 text-sm'
+  if (missing && found === undefined) return <p className={`${box} text-muted`}><Spinner label="Loading the text..." /></p>
+  if (text === null) return <p className={`${box} text-muted`}>The card text could not be loaded.</p>
+  return text ? <p className={`${box} whitespace-pre-line text-dim`}>{text}</p> : null
 }
 
 type OnList = Awaited<ReturnType<typeof findOnLists>>[number]

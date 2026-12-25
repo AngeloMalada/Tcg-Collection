@@ -30,15 +30,23 @@ export async function findSettledPrices(game: Game, wanted: Wanted[]) {
 }
 
 /** The price of one card, with what it sold for on average lately. */
-export const findPriceAndAverages = async (game: Game, wanted: Wanted) => (await findAllPrices(game, [wanted]))[0]!
+export const findPriceAndAverages = async (game: Game, wanted: Wanted) => (await findAllPrices(game, [wanted], true))[0]!
 
 type FullPrice = CardPrice & Averages
 
-async function findAllPrices(game: Game, wanted: Wanted[]): Promise<(FullPrice | null)[]> {
+/** Products as short as can be, because popular cards have dozens: [id, expansion, price], and the averages if [full]. */
+const shortProducts = (full: boolean) => sql<(number | null)[][]>`(
+  select jsonb_agg(jsonb_build_array(p->'id', p->'expansion', p->'price'${full ? sql`, p->'week', p->'month'` : sql``}) order by i)
+  from jsonb_array_elements(${marketProducts.products}) with ordinality as t (p, i))`
+const fromShort = ([id, expansion, price, week, month]: (number | null)[]): MarketProduct => ({
+  id: id!, expansion: expansion!, price: price ?? null, week: week ?? null, month: month ?? null,
+})
+
+async function findAllPrices(game: Game, wanted: Wanted[], averages = false): Promise<(FullPrice | null)[]> {
   if (wanted.length === 0) return []
   // Cards of a deck someone typed in are only known by name.
   const cards = wanted.map((w) => (w.cardId?.startsWith('custom:') ? { ...w, cardId: null } : w))
-  return game === 'MTG' ? magicPrices(cards) : yugiohPrices(cards)
+  return game === 'MTG' ? magicPrices(cards) : yugiohPrices(cards, averages)
 }
 
 const cheapest = (products: MarketProduct[]): FullPrice | null => {
@@ -65,16 +73,15 @@ export const pricesSettled = () => Promise.all(running.values())
 // --- Yu-Gi-Oh! ---
 
 /** A printing can have several prices too, when it is not clear which product is of which rarity. */
-async function yugiohPrices(wanted: Wanted[]) {
+async function yugiohPrices(wanted: Wanted[], averages: boolean) {
   const setIdOf = (cardId: string) => cardId.slice(0, cardId.lastIndexOf(':'))
   const setIds = [...new Set(wanted.flatMap((w) => (w.cardId ? [setIdOf(w.cardId)] : [])))]
   const names = [...new Set(wanted.flatMap((w) => (w.cardId ? [w.name] : [])))]
-  const [found, named, setRows, printings] = await Promise.all([
+  const [found, setRows, printings] = await Promise.all([
     db
-      .select()
+      .select({ nameKey: marketProducts.nameKey, products: shortProducts(averages) })
       .from(marketProducts)
       .where(inArray(marketProducts.nameKey, [...new Set(wanted.map((w) => marketKey(w.name)))])),
-    db.select().from(marketExpansions),
     db
       .select({ id: sets.id, name: sets.name })
       .from(sets)
@@ -84,8 +91,10 @@ async function yugiohPrices(wanted: Wanted[]) {
       .from(cards)
       .where(and(inArray(cards.setId, setIds), sql`${cards.name} = any(${sql.param(names)}::text[])`)),
   ])
-  if (named.length === 0) inBackground('Yu-Gi-Oh! prices', refreshMarket)
-  const productsOf = new Map(found.map((r) => [r.nameKey, r.products]))
+  const productsOf = new Map(found.map((r) => [r.nameKey, (r.products ?? []).map(fromShort)]))
+  const expansionIds = [...new Set([...productsOf.values()].flat().map((p) => p.expansion))]
+  const named = await db.select().from(marketExpansions).where(inArray(marketExpansions.id, expansionIds))
+  if (named.length === 0 && (await db.$count(marketExpansions)) === 0) inBackground('Yu-Gi-Oh! prices', refreshMarket)
   const expansions = new Map(named.map((r) => [r.id, r.names]))
   const setNames = new Map(setRows.map((s) => [s.id, s.name]))
   const printingOf = new Map(printings.map((c) => [c.id, c]))

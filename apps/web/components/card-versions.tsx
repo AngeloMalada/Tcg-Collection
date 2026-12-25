@@ -1,5 +1,6 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import { openPrintings } from '@/lib/actions'
 import { type Game, slugOf } from '@/lib/games'
@@ -8,7 +9,7 @@ import { PrintingOption } from './add-card'
 import { CardSheet } from './card-sheet'
 import { Spinner } from './controls'
 import { Dialog } from './dialog'
-import { Reload } from './use-change'
+import { Copies, Reload } from './use-change'
 
 /** For a card in any version: its printings to choose from, and then everything about the chosen one. */
 export function CardVersions(props: { game: Game; name: string; signedIn: boolean; onClose: () => void }) {
@@ -20,17 +21,31 @@ export function CardVersions(props: { game: Game; name: string; signedIn: boolea
     load().catch(() => setPrintings(null))
   }, [load])
 
+  // The screen below shows how many copies there are too, but only needs to know once this closes.
+  const router = useRouter()
+  const [changed, setChanged] = useState(false)
+  const close = () => {
+    if (changed) router.refresh()
+    props.onClose()
+  }
+  const count = (id: string, delta: number) => {
+    setChanged(true)
+    setPrintings((all) => all?.map((p) => (p.card.id === id ? { ...p, owned: Math.max(0, p.owned + delta) } : p)))
+  }
+
   const chosen = printings?.length === 1 ? printings[0] : printings?.find((p) => p.card.id === chosenId)
   if (chosen) {
     const { card, setName, setCode, owned: quantity, favorite } = chosen
     return (
-      <Reload value={load}>
-        <CardSheet card={{ ...card, setName, setCode, quantity, favorite }} signedIn={signedIn} still onClose={props.onClose} />
-      </Reload>
+      <Copies value={count}>
+        <Reload value={load}>
+          <CardSheet card={{ ...card, setName, setCode, quantity, favorite }} signedIn={signedIn} still onClose={close} />
+        </Reload>
+      </Copies>
     )
   }
   return (
-    <Dialog title={name} onClose={props.onClose}>
+    <Dialog title={name} onClose={close}>
       <p className="mb-3 text-sm text-muted">Choose a version to see its details.</p>
       {printings ? (
         <ul className="grid grid-cols-1 gap-1.5">

@@ -3,10 +3,10 @@ import { and, asc, eq, isNotNull, sql } from 'drizzle-orm'
 import * as catalog from './catalog.js'
 import { db } from './db.js'
 import { readItems } from './items.js'
-import { cardsById, cardStates, setNames } from './lists.js'
+import { briefCardsById, cardStates, setNames } from './lists.js'
 import { type CardPrice, findPrices, pricesPending, pricesSettled } from './prices.js'
 import { profitOf, purchasesOf } from './purchases.js'
-import { type CardRow, type Game, portfolioDays, userItems } from './schema.js'
+import { type Game, portfolioDays, userItems } from './schema.js'
 
 /*
  * What a collection is worth over time. Cardmarket only tells today's prices, so every day we keep
@@ -21,11 +21,11 @@ const SHOWN = 5
 export const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10)
 const cents = (amount: number) => Math.round(amount * 100) / 100
 
-type Held = { card: CardRow; quantity: number; price: CardPrice | null }
+type Held = { card: catalog.BriefCard; quantity: number; price: CardPrice | null }
 
 async function valueNow(userId: string, game: Game) {
   const owned = await readItems(userId, 'collection')
-  const cards = await cardsById(userId, [...owned.keys()])
+  const cards = await briefCardsById(userId, [...owned.keys()])
   const missing = [...owned.keys()].filter((id) => !cards.has(id))
   if (missing.length > 0) waitUntil(catalog.loadMissingCards(missing))
   const mine = [...cards.values()].filter((card) => card.game === game)
@@ -116,9 +116,9 @@ export async function portfolio(userId: string, game: Game, days?: number) {
   const total = (of: 'copies' | 'paid' | 'worth' | 'change') => cents(profits.reduce((sum, p) => sum + p[of], 0))
 
   const shown = [...new Set([...gained, ...lost, ...top].map((c) => c.card.id))]
-  const [stateOf, setName] = await Promise.all([cardStates(userId, shown), setNames(userId)])
+  const [stateOf, setName] = await Promise.all([cardStates(userId, shown), setNames(userId, now.held.map((h) => h.card))])
   const prices = new Map(now.held.map((h) => [h.card.id, h.price]))
-  const full = (card: CardRow) => ({ ...card, ...setName(card.setId), ...stateOf(card.id), price: prices.get(card.id)! })
+  const full = (card: catalog.BriefCard) => ({ ...card, ...setName(card.setId), ...stateOf(card.id), price: prices.get(card.id)! })
   const mover = ({ card, ...prices }: (typeof changes)[number]) => ({ card: full(card), ...prices })
   return {
     value: now.value,

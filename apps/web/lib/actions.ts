@@ -22,8 +22,11 @@ const UNREACHABLE = 'Could not reach the server. Please try again.'
 type Result = { error: string } | undefined
 type ApiResponse = Pick<Response, 'ok' | 'status'> & { json(): Promise<unknown> }
 
-/** Sends a change and returns what went wrong, if anything. */
-async function send(request: Promise<ApiResponse>): Promise<Result> {
+/**
+ * Sends a change and returns what went wrong, if anything. The screen is loaded again, unless it [stays]
+ * as it is because it shows the change by itself.
+ */
+async function send(request: Promise<ApiResponse>, stays = false): Promise<Result> {
   try {
     const res = await request
     if (!res.ok) return (await res.json()) as { error: string }
@@ -31,7 +34,7 @@ async function send(request: Promise<ApiResponse>): Promise<Result> {
     console.error(err)
     return { error: UNREACHABLE }
   }
-  revalidatePath('/', 'layout') // counts appear on several pages
+  if (!stays) revalidatePath('/', 'layout') // counts appear on several pages
 }
 
 /** The tour starts by itself only once. Set here, because Safari forgets cookies set in the browser after a week. */
@@ -39,16 +42,22 @@ export async function rememberTour() {
   ;(await cookies()).set('tour' satisfies keyof Settings, 'seen', { maxAge: 31536000, sameSite: 'lax' })
 }
 
-export async function changeQuantity(cardId: string, delta: number) {
-  return send((await userApi()).me.collection.$post({ json: { cardId, delta } }))
+export async function changeQuantity(cardId: string, delta: number, stays = false) {
+  return send((await userApi()).me.collection.$post({ json: { cardId, delta } }), stays)
 }
 
 /** Puts one more copy of a card in the collection, and tells how many there are now. */
 export async function addCopy(game: Game, name: string, cardId: string) {
-  const failed = await changeQuantity(cardId, 1)
+  const failed = await changeQuantity(cardId, 1, true)
   if (failed) return failed
   const printing = await findPrintings(game, name).then((all) => all.find((p) => p.card.id === cardId), () => undefined)
   return { quantity: printing?.owned ?? 1, favorite: printing?.favorite ?? false }
+}
+
+/** What is written on a card; null if that could not be found out. */
+export async function readCardText(cardId: string) {
+  const res = await publicApi.catalog.cards[':id'].text.$get({ param: { id: cardId } })
+  return res.ok ? (await res.json()).text : null
 }
 
 /** What a card costs and cost before; null if that could not be found out. */
@@ -63,11 +72,11 @@ export async function readPurchases(cardId: string) {
   return res.ok ? await res.json() : null
 }
 /** [price] is that of one copy. */
-export async function addPurchase(cardId: string, purchase: { copies: number; price: number }) {
-  return send((await userApi()).me.cards[':id'].purchases.$post({ param: { id: cardId }, json: purchase }))
+export async function addPurchase(cardId: string, purchase: { copies: number; price: number }, stays: boolean) {
+  return send((await userApi()).me.cards[':id'].purchases.$post({ param: { id: cardId }, json: purchase }), stays)
 }
-export async function removePurchase(id: number) {
-  return send((await userApi()).me.purchases[':id'].$delete({ param: { id: String(id) } }))
+export async function removePurchase(id: number, stays: boolean) {
+  return send((await userApi()).me.purchases[':id'].$delete({ param: { id: String(id) } }), stays)
 }
 
 /** From how many percent on to tell about price changes, or null for never. */

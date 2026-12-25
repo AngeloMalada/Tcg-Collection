@@ -90,6 +90,13 @@ export const catalogRoutes = new Hono()
     if (complete) c.header('Cache-Control', cacheFor(24))
     return c.json({ cards }, 200)
   })
+  /** What is written on a card. */
+  .get('/cards/:id/text', async (c) => {
+    const card = (await catalog.getCards([c.req.param('id')])).get(c.req.param('id'))
+    if (!card) return c.json({ error: 'No such card.' }, 404)
+    c.header('Cache-Control', cacheFor(24))
+    return c.json({ text: card.description }, 200)
+  })
   .get(
     '/printings',
     validate('query', z.object({ game: gameSchema, name: z.string().trim().min(1).max(200) })),
