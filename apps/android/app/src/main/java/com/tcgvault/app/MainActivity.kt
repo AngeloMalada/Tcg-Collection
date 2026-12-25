@@ -91,6 +91,7 @@ import com.tcgvault.app.ui.components.TopLeftGameSelector
 import com.tcgvault.app.data.remote.Portfolio
 import com.tcgvault.app.data.sync.AccountState
 import com.tcgvault.app.ui.screens.AccountSettings
+import com.tcgvault.app.ui.screens.ProfileScreen
 import com.tcgvault.app.ui.screens.ArchetypeScreen
 import com.tcgvault.app.ui.screens.CollectionScreen
 import com.tcgvault.app.ui.screens.MetaDeckScreen
@@ -298,6 +299,7 @@ private fun TcgVaultRoot(
     val syncStatus by viewModel.syncStatus.collectAsState()
     val accountForm by viewModel.accountForm.collectAsState()
     val isAccountSheetVisible by viewModel.isAccountSheetVisible.collectAsState()
+    val isProfileVisible by viewModel.isProfileVisible.collectAsState()
     val signOutProblem by viewModel.signOutProblem.collectAsState()
 
     val statusBanner by viewModel.statusBanner.collectAsState()
@@ -656,6 +658,7 @@ private fun TcgVaultRoot(
                                 account = account,
                                 sync = syncStatus,
                                 onSignIn = viewModel::showAccountSheet,
+                                onManage = viewModel::showProfile,
                                 onSyncNow = viewModel::syncNow,
                                 onSignOut = { viewModel.signOut() }
                             )
@@ -758,6 +761,8 @@ private fun TcgVaultRoot(
             onDismiss = viewModel::hideAccountSheet
         )
     }
+
+    if (isProfileVisible) ProfileScreen(onDismiss = viewModel::hideProfile)
 
     signOutProblem?.let { problem ->
         SignOutAnywayDialog(

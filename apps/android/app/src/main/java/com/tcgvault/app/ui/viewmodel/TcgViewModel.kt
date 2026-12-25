@@ -179,6 +179,20 @@ class TcgViewModel(
         }
     }
 
+    private val _isProfileVisible = MutableStateFlow(false)
+    val isProfileVisible: StateFlow<Boolean> = _isProfileVisible.asStateFlow()
+
+    fun showProfile() {
+        _isProfileVisible.value = true
+    }
+
+    fun hideProfile() {
+        _isProfileVisible.value = false
+        viewModelScope.launch {
+            syncManager.accountChanged().onFailure { _statusBanner.value = it.message }
+        }
+    }
+
     fun syncNow() = syncManager.requestSync()
 
     /** Why signing out failed, while the user decides whether to go ahead and lose unsaved changes. */

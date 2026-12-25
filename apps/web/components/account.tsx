@@ -28,6 +28,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         elements: {
           cardBox: { border: '1px solid var(--border)', boxShadow: 'none' },
           socialButtons: { display: 'flex', flexDirection: 'column' },
+          badge: { color: 'var(--dim)', background: 'var(--raised)', boxShadow: 'none', border: '1px solid var(--border)' },
+          // Deleting the account at Clerk would leave the collection behind in our database.
+          profileSection__danger: { display: 'none' },
           socialButtonsBlockButton: { height: '2.75rem', border: '1px solid var(--border)', boxShadow: 'none' },
         },
       }}
