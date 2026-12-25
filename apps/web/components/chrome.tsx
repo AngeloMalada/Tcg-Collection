@@ -12,6 +12,7 @@ import { crossfade } from './motion'
 const TABS = [
   ['sets', 'Catalog', 'catalog'],
   ['collection', 'Collection', 'collection'],
+  ['value', 'Collection value', 'value'],
   ['scan', 'Scan', 'scan'],
   ['lists', 'Lists', 'lists'],
   ['settings', 'Settings', 'settings'],
@@ -86,29 +87,33 @@ export function ThemeToggle() {
   )
 }
 
-/** The floating bar at the bottom of every screen. Scanning, in the middle, stands out. */
+/** The floating bar at the bottom of every screen. Scanning, stands out in the exact middle, whatever is on its sides. */
 export function NavBar({ slug }: { slug: GameSlug }) {
-  const tab = useTab()
+  const current = useTab()
+  const middle = TABS.findIndex(([key]) => key === 'scan')
+  const link = ([key, name, icon]: (typeof TABS)[number]) => (
+    <Link
+      key={key}
+      href={`/app/${slug}/${key}`}
+      aria-label={name}
+      aria-current={key === current ? 'page' : undefined}
+      className={`press flex h-12 items-center justify-center rounded-full ${
+        key === 'scan'
+          ? 'w-16 bg-accent text-[light-dark(#fff,#09090b)]'
+          : 'flex-1 text-muted hover:text-ink aria-[current]:bg-accent/16 aria-[current]:text-accent'
+      }`}
+    >
+      <Icon name={icon} className="size-[22px]" />
+    </Link>
+  )
   return (
     <nav
       aria-label="Main"
       className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-20 flex w-[calc(100%-1rem)] max-w-md -translate-x-1/2 gap-1 rounded-full border border-border bg-raised/94 p-1.5 shadow-2xl"
     >
-      {TABS.map(([key, name, icon]) => (
-        <Link
-          key={key}
-          href={`/app/${slug}/${key}`}
-          aria-label={name}
-          aria-current={key === tab ? 'page' : undefined}
-          className={`press flex h-12 flex-1 items-center justify-center rounded-full ${
-            key === 'scan'
-              ? 'bg-accent text-[light-dark(#fff,#09090b)]'
-              : 'text-muted hover:text-ink aria-[current]:bg-accent/16 aria-[current]:text-accent'
-          }`}
-        >
-          <Icon name={icon} className="size-[22px]" />
-        </Link>
-      ))}
+      <div className="flex flex-1 gap-1">{TABS.slice(0, middle).map(link)}</div>
+      {link(TABS[middle]!)}
+      <div className="flex flex-1 gap-1">{TABS.slice(middle + 1).map(link)}</div>
     </nav>
   )
 }

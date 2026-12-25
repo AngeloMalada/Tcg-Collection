@@ -41,6 +41,10 @@ function inBackground(name: string, work: () => Promise<unknown>) {
   waitUntil(job)
 }
 
+/** Whether some prices are still being downloaded, so that those just found may lack some. */
+export const pricesPending = () => running.size > 0
+export const pricesSettled = () => Promise.all(running.values())
+
 // --- Yu-Gi-Oh! ---
 
 /** Its cards are sold in several rarities under one id, so a printing can have several prices too. */

@@ -1,6 +1,8 @@
 import { sql } from 'drizzle-orm'
 import {
   boolean,
+  date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -75,6 +77,24 @@ export const listFollows = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
   },
   (t) => [primaryKey({ columns: [t.listId, t.userId] }), index().on(t.userId)],
+)
+
+/** What a user's cards of a game were worth on a day (see portfolio.ts). */
+export const portfolioDays = pgTable(
+  'portfolio_days',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    game: text().$type<Game>().notNull(),
+    day: date({ mode: 'string' }).notNull(),
+    /** In euros. */
+    value: doublePrecision().notNull(),
+    copies: integer().notNull(),
+    /** By card id: how many copies, and the price of one. */
+    cards: jsonb().$type<Record<string, [quantity: number, price: number]>>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.game, t.day] })],
 )
 
 // --- Shared card catalog, filled from Scryfall, MTGJSON and YGOPRODeck ---

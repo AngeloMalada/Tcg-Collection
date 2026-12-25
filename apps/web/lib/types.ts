@@ -11,6 +11,8 @@ export type Collection = InferResponseType<Me['collection']['$get'], 200>
 /** A card in the collection, with its price on Cardmarket. */
 export type CollectedCard = Collection['cards'][number]
 export type CardPrice = NonNullable<CollectedCard['price']>
+/** What the collection is worth, now and before. */
+export type Portfolio = InferResponseType<Me['portfolio']['$get'], 200>
 /** Without the description, which only the open deck shows. */
 export type Precon = Omit<InferResponseType<Me['precons']['$get'], 200>['precons'][number], 'description' | 'deckFileName'>
 export type DeckCard = InferResponseType<Me['precons'][':id']['cards']['$get'], 200>['cards'][number]

@@ -43,6 +43,13 @@
       "when": 1798130368330,
       "tag": "0005_meta",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798200866427,
+      "tag": "0006_portfolio",
+      "breakpoints": true
     }
   ]
 }
