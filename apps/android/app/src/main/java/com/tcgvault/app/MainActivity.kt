@@ -92,6 +92,7 @@ import com.tcgvault.app.data.remote.Portfolio
 import com.tcgvault.app.data.sync.AccountState
 import com.tcgvault.app.ui.screens.AccountPicture
 import com.tcgvault.app.ui.screens.AccountSettings
+import com.tcgvault.app.ui.screens.DeleteAccountDialog
 import com.tcgvault.app.ui.screens.ProfileScreen
 import com.tcgvault.app.ui.screens.ArchetypeScreen
 import com.tcgvault.app.ui.screens.CollectionScreen
@@ -302,6 +303,7 @@ private fun TcgVaultRoot(
     val isAccountSheetVisible by viewModel.isAccountSheetVisible.collectAsState()
     val isProfileVisible by viewModel.isProfileVisible.collectAsState()
     val signOutProblem by viewModel.signOutProblem.collectAsState()
+    val accountDeletion by viewModel.accountDeletion.collectAsState()
 
     val statusBanner by viewModel.statusBanner.collectAsState()
     val availableUpdate by viewModel.availableUpdate.collectAsState()
@@ -661,7 +663,8 @@ private fun TcgVaultRoot(
                                 onSignIn = viewModel::showAccountSheet,
                                 onManage = viewModel::showProfile,
                                 onSyncNow = viewModel::syncNow,
-                                onSignOut = { viewModel.signOut() }
+                                onSignOut = { viewModel.signOut() },
+                                onDelete = viewModel::askToDeleteAccount
                             )
                         },
                         bottomContentPadding = floatingBarClearance
@@ -764,6 +767,10 @@ private fun TcgVaultRoot(
     }
 
     if (isProfileVisible) ProfileScreen(onDismiss = viewModel::hideProfile)
+
+    accountDeletion?.let { form ->
+        DeleteAccountDialog(form, onDelete = viewModel::deleteAccount, onCancel = viewModel::cancelAccountDeletion)
+    }
 
     signOutProblem?.let { problem ->
         SignOutAnywayDialog(

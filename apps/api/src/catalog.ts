@@ -86,6 +86,28 @@ async function upsertCards(rows: CardRow[]) {
   }
 }
 
+/**
+ * YGOPRODeck now and then gives a card another number, that of a different artwork. Its ids are in
+ * people's collections, so a printing keeps the one we first knew it by, and is never there twice.
+ */
+async function withKnownIds<T extends { card: CardRow }>(found: T[]): Promise<T[]> {
+  if (found.length === 0) return found
+  const printingOf = (c: Pick<CardRow, 'setId' | 'collectorNumber' | 'name'>) =>
+    `${c.setId}|${c.collectorNumber}|${nameKey(c.name)}`
+  const known = await db
+    .select({ id: cards.id, setId: cards.setId, collectorNumber: cards.collectorNumber, name: cards.name })
+    .from(cards)
+    .where(inArray(cards.setId, [...new Set(found.map((f) => f.card.setId))]))
+  const idOf = new Map(known.map((c) => [printingOf(c), c.id]))
+  const knownIds = new Set(known.map((c) => c.id))
+  return found.map((f) => {
+    if (knownIds.has(f.card.id)) return f
+    const printing = printingOf(f.card)
+    if (!idOf.has(printing)) idOf.set(printing, f.card.id)
+    return { ...f, card: { ...f.card, id: idOf.get(printing)! } }
+  })
+}
+
 /** Updates the set and precon lists. Each source is independent: one being down does not stop the rest. */
 export async function refreshCatalog() {
   const results = await Promise.allSettled([
@@ -146,13 +168,18 @@ export async function listPrecons(game?: Game): Promise<CatalogPrecon[]> {
   return rows.map(toCatalogPrecon)
 }
 
+async function fetchYugiohSet(set: SetRow): Promise<CardRow[]> {
+  const found = await withKnownIds((await upstream.fetchYugiohCards(set)).map((card) => ({ card })))
+  return [...new Map(found.map(({ card }) => [card.id, card])).values()]
+}
+
 /** A set with all its cards, or null if there is no such set. */
 export async function getSetWithCards(setId: string): Promise<{ set: CatalogSet; cards: CardRow[] } | null> {
   let [set] = await db.select().from(sets).where(eq(sets.id, setId))
   if (!set) return null
   if (!isLoaded(set)) {
     try {
-      const fetched = set.game === 'MTG' ? await upstream.fetchMtgCards(set.code) : await upstream.fetchYugiohCards(set)
+      const fetched = set.game === 'MTG' ? await upstream.fetchMtgCards(set.code) : await fetchYugiohSet(set)
       await upsertCards(fetched)
       ;[set] = await db
         .update(sets)
@@ -309,11 +336,12 @@ async function inOurSets(printings: upstream.YugiohPrinting[]): Promise<{ card: 
         sql`(${inArray(sets.code, printings.map((p) => prefixOf(p.collectorNumber)))} or ${inArray(sets.name, printings.map((p) => p.setName))})`,
       ),
     )
-  return printings.map(({ passcode, setName, ...card }) => {
+  const found = printings.map(({ passcode, setName, ...card }) => {
     const prefix = prefixOf(card.collectorNumber)
     const code = (candidates.find((s) => s.name === setName) ?? candidates.find((s) => s.code === prefix))?.code ?? prefix
     return { card: { ...card, id: `ygo:${code}:${passcode}`, setId: `ygo:${code}` }, setName }
   })
+  return withKnownIds(found)
 }
 
 // --- Cardmarket ---

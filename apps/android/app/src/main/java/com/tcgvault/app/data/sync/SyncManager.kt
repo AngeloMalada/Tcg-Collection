@@ -141,25 +141,41 @@ class SyncManager(
             syncNow().getOrThrow()
             if (!signedIn) throw SyncException("Your session has ended, so the latest changes could not be saved.")
         }
+        mutex.withLock { clearDevice() }
+        leave()
+    }
+
+    /** Deletes the account with everything in it, and the collection on this device. */
+    suspend fun deleteAccount(): Result<Unit> = userResult {
+        // Under the lock, so that no sync is under way that would store things again.
         mutex.withLock {
-            signedIn = false
-            database.withTransaction {
-                for (deck in dao.getCustomPrecons()) {
-                    dao.deleteCustomPrecon(deck.id, CustomPrecon.setIdFor(deck.game, deck.id))
-                }
-                dao.clearCollection()
-                dao.clearLists()
-                dao.clearListCards()
-                dao.clearSetFavorites()
-                dao.clearCardFavorites()
-                dao.clearPreconMarks()
-                dao.clearSyncItems()
-                dao.clearState()
-            }
+            api.deleteAccount(session.token(fresh = true) ?: throw SyncException("Sign in again first."))
+            clearDevice()
         }
+        leave()
+    }
+
+    private suspend fun leave() {
         session.end()
         _status.value = SyncStatus()
         refreshAccount()
+    }
+
+    private suspend fun clearDevice() {
+        signedIn = false
+        database.withTransaction {
+            for (deck in dao.getCustomPrecons()) {
+                dao.deleteCustomPrecon(deck.id, CustomPrecon.setIdFor(deck.game, deck.id))
+            }
+            dao.clearCollection()
+            dao.clearLists()
+            dao.clearListCards()
+            dao.clearSetFavorites()
+            dao.clearCardFavorites()
+            dao.clearPreconMarks()
+            dao.clearSyncItems()
+            dao.clearState()
+        }
     }
 
     /** Makes a request in the user's name. */

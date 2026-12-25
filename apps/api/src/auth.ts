@@ -1,9 +1,9 @@
-import { and, eq, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import { type Context, Hono } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { createRemoteJWKSet, errors, jwtVerify } from 'jose'
 import { db } from './db.js'
-import { users } from './schema.js'
+import { deletedAccounts, listFollows, listShares, userItems, users } from './schema.js'
 
 /*
  * People sign in with Clerk, in the browser or in the Android app, which then send its short-lived
@@ -35,14 +35,22 @@ async function verify(token: string): Promise<{ clerkId: string; username: strin
   }
 }
 
+/** Every session token from before this has expired: they are valid for a minute. */
+const TOKENS_EXPIRED = sql`now() - interval '2 minutes'`
+
 type User = { id: string; username: string }
 
-/** The account of a Clerk user. Made on their first visit, and renamed when they are. */
-async function accountOf({ clerkId, username }: { clerkId: string; username: string }): Promise<User> {
+/** The account of a Clerk user. Made on their first visit, and renamed when they are. Nothing if it was just deleted. */
+async function accountOf({ clerkId, username }: { clerkId: string; username: string }): Promise<User | undefined> {
   const columns = { id: users.id, username: users.username }
   const [known] = await db.select(columns).from(users).where(eq(users.clerkId, clerkId))
   if (known?.username === username) return known
   return db.transaction(async (tx) => {
+    const [deleted] = await tx
+      .select()
+      .from(deletedAccounts)
+      .where(and(eq(deletedAccounts.clerkId, clerkId), gt(deletedAccounts.deletedAt, TOKENS_EXPIRED)))
+    if (deleted) return undefined
     // Clerk gives a name to one person at a time, so another account with it was renamed since its last visit.
     await tx
       .update(users)
@@ -57,12 +65,42 @@ async function accountOf({ clerkId, username }: { clerkId: string; username: str
   })
 }
 
+/**
+ * Deletes everything about the user whose session token came with the request. The web app deletes the
+ * account at Clerk right after. False without a valid token; doing it twice does no harm.
+ */
+export async function deleteUser(c: Context): Promise<boolean> {
+  const session = await sessionOf(c)
+  if (!session) return false
+  await db.transaction(async (tx) => {
+    await tx.delete(deletedAccounts).where(lt(deletedAccounts.deletedAt, TOKENS_EXPIRED))
+    await tx
+      .insert(deletedAccounts)
+      .values({ clerkId: session.clerkId })
+      .onConflictDoUpdate({ target: deletedAccounts.clerkId, set: { deletedAt: sql`now()` } })
+    const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.clerkId, session.clerkId)).for('update')
+    if (!user) return
+    const lists = tx
+      .select({ id: userItems.key })
+      .from(userItems)
+      .where(and(eq(userItems.userId, user.id), eq(userItems.kind, 'card_list')))
+    await tx.delete(listShares).where(inArray(listShares.listId, lists))
+    await tx.delete(listFollows).where(inArray(listFollows.listId, lists))
+    await tx.delete(users).where(eq(users.id, user.id)) // and with it all that is theirs
+  })
+  return true
+}
+
 export type AuthEnv = { Variables: { user: User } }
+
+async function sessionOf(c: Context) {
+  const token = c.req.header('Authorization')?.match(/^Bearer (.+)$/)?.[1]
+  return token ? verify(token) : undefined
+}
 
 /** The user whose session token came with the request, if there is one. */
 export async function findUser(c: Context): Promise<User | undefined> {
-  const token = c.req.header('Authorization')?.match(/^Bearer (.+)$/)?.[1]
-  const session = token && (await verify(token))
+  const session = await sessionOf(c)
   return session ? accountOf(session) : undefined
 }
 

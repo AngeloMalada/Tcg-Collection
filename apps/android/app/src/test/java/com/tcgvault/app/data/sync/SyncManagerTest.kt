@@ -52,6 +52,11 @@ class SyncManagerTest {
         /** Runs while a sync request is under way, after the device has collected its changes. */
         var duringSync: suspend () -> Unit = {}
 
+        override suspend fun deleteAccount(token: String) {
+            if (offline) throw IOException("no route to host")
+            items.clear()
+        }
+
         fun data(kind: String, key: String) = items[kind to key]?.item?.data
 
         override suspend fun me(token: String) = ApiUser("id-$token", renamed[token] ?: token)
@@ -253,6 +258,21 @@ class SyncManagerTest {
 
         assertTrue(phone.sync.signOut(discardUnsaved = true).isSuccess)
         assertNull(phone.owned("mtg:dmu:1"))
+        assertEquals(AccountState.SignedOut, phone.sync.account.value)
+    }
+
+    @Test
+    fun deletingTheAccountEmptiesTheDeviceUnlessItFails() = runBlocking {
+        val phone = Device().apply { addCatalog(); own("mtg:dmu:1", 1); signInAndSync() }
+        server.offline = true
+        assertTrue(phone.sync.deleteAccount().isFailure)
+        assertEquals(1, phone.owned("mtg:dmu:1"))
+        assertEquals(AccountState.SignedIn("ash"), phone.sync.account.value)
+
+        server.offline = false
+        phone.sync.deleteAccount().getOrThrow()
+        assertNull(phone.owned("mtg:dmu:1"))
+        assertNull(server.data("collection", "mtg:dmu:1"))
         assertEquals(AccountState.SignedOut, phone.sync.account.value)
     }
 

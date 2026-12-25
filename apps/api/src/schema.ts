@@ -31,6 +31,12 @@ export const users = pgTable('users', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
+/** Accounts that were just deleted: a session token of theirs stays valid for a minute, and must not make a new one. */
+export const deletedAccounts = pgTable('deleted_accounts', {
+  clerkId: text('clerk_id').primaryKey(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
 /**
  * Everything a user owns or marked, one row per thing. `kind` + `key` + `data` are described in
  * items.ts. Deleted rows are kept as tombstones so other devices learn about the removal.

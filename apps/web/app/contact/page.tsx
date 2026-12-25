@@ -19,7 +19,7 @@ export default function ContactPage() {
       </ul>
       <h2>Your account or your data</h2>
       <p>
-        To get a copy of your data or have your account deleted, <a href={`${ISSUES}/new`}>open an issue</a> that says so
+        You can delete your account yourself in the app, under Settings. To get a copy of your data, <a href={`${ISSUES}/new`}>open an issue</a> that says so
         and names your username. <strong>Everyone can read what you write there</strong>, so leave out your email address
         and anything else that is private.
       </p>

@@ -3,7 +3,7 @@ import { waitUntil } from '@vercel/functions'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
-import { type AuthEnv, requireUser } from '../auth.js'
+import { type AuthEnv, deleteUser, requireUser } from '../auth.js'
 import * as catalog from '../catalog.js'
 import { isUniversesBeyond } from '../categories.js'
 import {
@@ -68,6 +68,8 @@ const text = z.string().trim().max(500)
 
 /** Everything about the signed-in user: device sync, and the ready-made views the web app shows. */
 export const meRoutes = new Hono<AuthEnv>()
+  /** Before the check for a user, so that a deletion that got stuck halfway can be repeated. */
+  .delete('/', async (c) => ((await deleteUser(c)) ? c.json({ ok: true }, 200) : c.json({ error: 'Please sign in again.' }, 401)))
   .use(requireUser)
 
   .get('/', (c) => c.json(c.get('user'), 200))

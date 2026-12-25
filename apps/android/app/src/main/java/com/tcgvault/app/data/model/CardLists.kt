@@ -9,9 +9,12 @@ enum class CardListType(val label: String, val shortLabel: String, val explanati
 
 fun cardCount(count: Int): String = "$count card${if (count == 1) "" else "s"}"
 
+/** The web app, which this app shares accounts and lists with. */
+const val WEB_APP = "https://tcg-collection-web.vercel.app"
+
 /** The address of a list. It opens in this app, or in the web app on devices without it. */
 object ListLink {
-    private const val WEB_LISTS = "https://tcg-collection-web.vercel.app/lists/"
+    private const val WEB_LISTS = "$WEB_APP/lists/"
     private val link = Regex(
         """^(?:https://tcg-collection-web\.vercel\.app/|tcgvault://)lists/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/?(?:[?#].*)?$""",
         RegexOption.IGNORE_CASE

@@ -2,11 +2,11 @@
 
 import { SignOutButton, useClerk, useSession, useUser } from '@clerk/nextjs'
 import { useRouter } from 'next/navigation'
-import { type ReactNode, useEffect, useOptimistic, useTransition } from 'react'
+import { type ReactNode, useEffect, useOptimistic, useState, useTransition } from 'react'
 import { saveSetting } from '@/lib/settings'
 import { AccountPicture } from './account-picture'
 import { useTheme } from './chrome'
-import { Switch } from './controls'
+import { actionButton, Switch } from './controls'
 import { crossfade } from './motion'
 
 export function Settings({ username, unique }: { username: string; unique: boolean }) {
@@ -54,7 +54,51 @@ export function Settings({ username, unique }: { username: string; unique: boole
           onChange={(on) => crossfade(() => setTheme(on ? 'light' : 'dark'))}
         />
       </Section>
+      <DeleteAccount />
     </div>
+  )
+}
+
+function DeleteAccount() {
+  const [confirming, setConfirming] = useState(false)
+  const [problem, setProblem] = useState('')
+  const [busy, startDeleting] = useTransition()
+
+  const remove = () =>
+    startDeleting(async () => {
+      setProblem('')
+      const res = await fetch('/app/account', { method: 'DELETE' }).catch(() => null)
+      if (res?.ok) {
+        // Not a link within the app: nothing of the account may stay in memory.
+        window.location.replace('/')
+        await new Promise(() => {})
+      }
+      setProblem((await res?.json().catch(() => null))?.error ?? 'Could not reach the server. Please try again.')
+    })
+
+  if (!confirming) {
+    return (
+      <button className="h-10 justify-self-start pl-1 text-sm text-danger" onClick={() => setConfirming(true)}>
+        Delete account…
+      </button>
+    )
+  }
+  return (
+    <Section title="Delete account">
+      <p className="text-sm">
+        This deletes your account with your whole collection, your lists, decks, favourites and value history, on every
+        device you are signed in on. It cannot be undone.
+      </p>
+      {problem && <p className="mt-2 text-sm text-danger" role="alert">{problem}</p>}
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button className={actionButton()} disabled={busy} onClick={() => setConfirming(false)}>
+          Keep it
+        </button>
+        <button className={`text-danger ${actionButton()}`} disabled={busy} onClick={remove}>
+          {busy ? 'Deleting…' : 'Delete everything'}
+        </button>
+      </div>
+    </Section>
   )
 }
 

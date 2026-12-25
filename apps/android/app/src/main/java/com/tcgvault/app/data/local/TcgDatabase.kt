@@ -48,7 +48,7 @@ class TcgConverters {
         SyncItemEntity::class,
         SyncStateEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 @TypeConverters(TcgConverters::class)
@@ -134,8 +134,39 @@ abstract class TcgDatabase : RoomDatabase() {
             }
         }
 
+        // Some Yu-Gi-Oh! cards were in the catalog twice, under two ids, and adding a deck added both. Of
+        // each pair the higher id stays, as on the server (0008_duplicate_cards.sql).
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TEMP TABLE twins AS SELECT c.id AS old, (SELECT MAX(k.id) FROM tcg_cards k " +
+                        "WHERE k.setId = c.setId AND k.collectorNumber = c.collectorNumber AND LOWER(k.name) = LOWER(c.name)) AS kept " +
+                        "FROM tcg_cards c WHERE c.game = 'YUGIOH' AND c.setId NOT LIKE 'custom:%'"
+                )
+                db.execSQL("DELETE FROM twins WHERE old = kept")
+                // The copies were counted under both ids, so the counts are not added up.
+                db.execSQL(
+                    "INSERT OR REPLACE INTO collection_entries (cardId, quantity, foilQuantity, updatedAt) " +
+                        "SELECT t.kept, MAX(e.quantity), e.foilQuantity, e.updatedAt FROM twins t " +
+                        "INNER JOIN collection_entries e ON e.cardId IN (t.old, t.kept) GROUP BY t.kept"
+                )
+                db.execSQL("DELETE FROM collection_entries WHERE cardId IN (SELECT old FROM twins)")
+                db.execSQL(
+                    "UPDATE tcg_cards SET isFavorite = 1 WHERE id IN (SELECT t.kept FROM twins t " +
+                        "INNER JOIN tcg_cards c ON c.id = t.old WHERE c.isFavorite = 1)"
+                )
+                db.execSQL(
+                    "DELETE FROM precon_cards WHERE cardId IN (SELECT old FROM twins) AND EXISTS (SELECT 1 FROM precon_cards p " +
+                        "INNER JOIN twins t ON t.kept = p.cardId WHERE t.old = precon_cards.cardId AND p.preconId = precon_cards.preconId)"
+                )
+                db.execSQL("UPDATE precon_cards SET cardId = (SELECT kept FROM twins WHERE old = cardId) WHERE cardId IN (SELECT old FROM twins)")
+                db.execSQL("DELETE FROM tcg_cards WHERE id IN (SELECT old FROM twins)")
+                db.execSQL("DROP TABLE twins")
+            }
+        }
+
         internal val MIGRATIONS = arrayOf(
-            MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, NamedListsMigration, MIGRATION_7_8
+            MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, NamedListsMigration, MIGRATION_7_8, MIGRATION_8_9
         )
 
         fun getInstance(context: Context): TcgDatabase {

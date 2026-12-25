@@ -54,7 +54,7 @@ export default function TermsPage() {
 
       <h2>Ending it</h2>
       <p>
-        You can stop at any time and <Link href="/contact">ask for your account to be deleted</Link>. We may block or
+        You can stop at any time and delete your account in the app, under Settings. We may block or
         delete accounts that break these terms, and may change or end the service.
       </p>
 
