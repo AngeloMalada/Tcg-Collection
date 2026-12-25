@@ -59,7 +59,8 @@ data class ApiListSummary(
     val game: TcgGame,
     val type: CardListType,
     val owner: String,
-    val cards: Int
+    val cards: Int,
+    @SerialName("public") val isPublic: Boolean = false
 )
 
 /** Lists of other people: those the user follows, and private ones shared with them they don't follow yet. */
@@ -404,6 +405,25 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
     /** Other users whose name contains [query]. */
     suspend fun findPeople(token: String, query: String): List<String> =
         get<People>("me", "people", token = token) { addQueryParameter("q", query) }.people
+
+    // --- Friends, by username ---
+
+    suspend fun friends(token: String): Friends = get("me", "friends", token = token)
+
+    /** Asks [name] to be a friend, or accepts their request. */
+    suspend fun addFriend(token: String, name: String) {
+        send<JsonElement>("PUT", "me/friends/$name", "", token)
+    }
+
+    /** Ends a friendship, declines a request or takes one back. */
+    suspend fun removeFriend(token: String, name: String) {
+        send<JsonElement>("DELETE", "me/friends/$name", null, token)
+    }
+
+    suspend fun friend(token: String, name: String): Friend = get("me", "friends", name, token = token)
+
+    suspend fun trade(token: String, name: String, game: TcgGame): Trade =
+        get("me", "friends", name, "trade", token = token) { addQueryParameter("game", game.name) }
 
     // --- HTTP ---
 

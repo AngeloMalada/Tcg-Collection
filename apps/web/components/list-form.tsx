@@ -9,6 +9,7 @@ import { actionButton, SearchBar, Spinner } from './controls'
 import { Dialog } from './dialog'
 import { Icon } from './icons'
 import { save } from './use-change'
+import { usePeople } from './use-search'
 
 const MAX_NAME = 60 // the API's limit too
 
@@ -99,7 +100,7 @@ export function ListForm(props: {
           onChange={(value) => setSettings({ ...settings, public: value === 'public' })}
           options={[
             ['private', 'Private', 'Only you and the people you choose'],
-            ['public', 'Public', 'Everyone with the link, also without an account'],
+            ['public', 'Public', 'Your friends, and everyone with the link, also without an account'],
           ]}
         />
         {!settings.public &&
@@ -172,24 +173,7 @@ function Choice<T extends string>(props: {
 /** Chooses other users by name. */
 function PeoplePicker({ chosen, onChange }: { chosen: string[]; onChange: (people: string[]) => void }) {
   const [query, setQuery] = useState('')
-  const [found, setFound] = useState<string[] | null>()
-  const wanted = query.trim()
-  useEffect(() => {
-    let current = true
-    const timer = setTimeout(
-      () => {
-        findPeople(wanted).then(
-          (people) => current && setFound(people),
-          () => current && setFound(null),
-        )
-      },
-      wanted ? 250 : 0,
-    )
-    return () => {
-      current = false
-      clearTimeout(timer)
-    }
-  }, [wanted])
+  const { found, wanted } = usePeople(query, findPeople)
   const toggle = (name: string) =>
     onChange(chosen.includes(name) ? chosen.filter((n) => n !== name) : [...chosen, name])
 

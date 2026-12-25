@@ -25,7 +25,7 @@ export default function PrivacyPage() {
           own database only has your username and your Clerk number.
         </li>
         <li>
-          <strong>Your collection:</strong> your cards, favourites, decks and lists, who you share lists with, and which
+          <strong>Your collection:</strong> your cards, favourites, decks and lists, who you share lists with, your friends, and which
           lists you follow.
         </li>
         <li>
@@ -56,8 +56,12 @@ export default function PrivacyPage() {
 
       <h2>What other people can see</h2>
       <ul>
-        <li>Other users can find your username, to share lists with you.</li>
-        <li>A public list, with your username, can be seen by everyone who has its link.</li>
+        <li>Other users can find your username, to share lists with you or ask you to be friends.</li>
+        <li>A public list, with your username, can be seen by everyone who has its link, and by your friends.</li>
+        <li>
+          Friends see which cards of your public lists, and of those you shared with them, they could trade with you. They do not
+          see your collection.
+        </li>
         <li>A private list can be seen only by you and the people you choose.</li>
       </ul>
 

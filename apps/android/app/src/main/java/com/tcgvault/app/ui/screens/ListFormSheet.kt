@@ -130,7 +130,7 @@ fun ListFormSheet(
                     label = "Who can see it?",
                     options = listOf(false to "Private", true to "Public"),
                     selected = isPublic,
-                    explanation = if (isPublic) "Everyone with the link, also without an account"
+                    explanation = if (isPublic) "Your friends, and everyone with the link, also without an account"
                     else "Only you and the people you choose",
                     onSelect = { isPublic = it }
                 )

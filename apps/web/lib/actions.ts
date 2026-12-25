@@ -169,6 +169,18 @@ export async function findPeople(q: string) {
   return (await read((await userApi()).me.people.$get({ query: { q } }))).people
 }
 
+/** Asks someone to be a friend, or accepts their request. */
+export async function addFriend(name: string) {
+  return send((await userApi()).me.friends[':name'].$put({ param: { name } }))
+}
+
+/** Ends a friendship, declines a request or takes one back. From the friend's own page, [leaveTo] is the game to go on with. */
+export async function removeFriend(name: string, leaveTo?: GameSlug) {
+  const result = await send((await userApi()).me.friends[':name'].$delete({ param: { name } }))
+  if (!result && leaveTo) redirect(`/app/${leaveTo}/friends`)
+  return result
+}
+
 export async function sharedWith(id: string) {
   return (await read((await userApi()).me.lists[':id'].people.$get({ param: { id } }))).people
 }

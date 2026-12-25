@@ -26,6 +26,12 @@ export type ListType = ListSummary['type']
 export type OthersLists = Pick<Lists, 'following' | 'shared'>
 export type OpenedList = InferResponseType<V1['lists'][':id']['$get'], 200>
 export type ListEntry = OpenedList['entries'][number]
+/** Usernames of friends, and of people with an unanswered request. */
+export type Friends = InferResponseType<Me['friends']['$get'], 200>
+export type Friend = InferResponseType<Me['friends'][':name']['$get'], 200>
+/** What the user could give a friend, and get from them. */
+export type Trade = InferResponseType<Me['friends'][':name']['trade']['$get'], 200>
+export type TradeCard = Trade['give'][number]
 /** The Yu-Gi-Oh! archetypes that do best in tournaments. */
 export type Ranking = InferResponseType<V1['catalog']['meta']['$get'], 200>
 export type MetaDeckSummary = InferResponseType<V1['catalog']['meta']['decks']['$get'], 200>['decks'][number]

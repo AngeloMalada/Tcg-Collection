@@ -88,6 +88,22 @@ export const listFollows = pgTable(
   (t) => [primaryKey({ columns: [t.listId, t.userId] }), index().on(t.userId)],
 )
 
+/** Friends, and requests to be one (see friends.ts). One row for two people. */
+export const friendships = pgTable(
+  'friendships',
+  {
+    fromId: uuid('from_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    toId: uuid('to_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** WITHDRAWN is for a request taken back after it was declined. */
+    state: text().$type<'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN'>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.fromId, t.toId] }), index().on(t.toId)],
+)
+
 /** What a user's cards of a game were worth on a day (see portfolio.ts). */
 export const portfolioDays = pgTable(
   'portfolio_days',

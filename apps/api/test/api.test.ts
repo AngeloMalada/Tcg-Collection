@@ -184,7 +184,7 @@ const client = testClient(app as AppType)
 
 beforeAll(() => migrate(db, { migrationsFolder: './migrations' }))
 beforeEach(async () => {
-  await db.execute(sql`truncate users, deleted_accounts, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages, portfolio_days, card_prices, price_watches, price_alerts, push_subscriptions, server_keys`)
+  await db.execute(sql`truncate users, deleted_accounts, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages, portfolio_days, card_prices, price_watches, price_alerts, push_subscriptions, server_keys, friendships`)
   fetchMock.mockClear()
 })
 afterAll(() => db.$client.end())
@@ -618,6 +618,89 @@ test("following keeps other people's lists at hand for as long as they may be se
   expect((await overview(kaiba)).shared).toEqual([]) // not in both places
   await client.v1.me.following[':id'].$delete({ param }, kaiba)
   expect(await following()).toEqual([])
+})
+
+test('people become friends when one asks and the other accepts', async () => {
+  const [yugi, kaiba] = [await signIn(), await signIn('kaiba')]
+  const friends = async (as: As) => ok(await client.v1.me.friends.$get({}, as))
+  const add = (as: As, name: string) => client.v1.me.friends[':name'].$put({ param: { name } }, as)
+  const remove = async (as: As, name: string) => ok(await client.v1.me.friends[':name'].$delete({ param: { name } }, as))
+  const view = (as: As, name: string) => client.v1.me.friends[':name'].$get({ param: { name } }, as)
+  const none = { friends: [], received: [], sent: [] }
+  expect([(await add(yugi, 'nobody')).status, (await add(yugi, 'yugi')).status]).toEqual([404, 400])
+
+  expect(await ok(await add(yugi, 'Kaiba'))).toEqual({ state: 'sent', username: 'kaiba' })
+  expect(await friends(yugi)).toEqual({ ...none, sent: ['kaiba'] })
+  expect(await friends(kaiba)).toEqual({ ...none, received: ['yugi'] })
+  expect((await view(yugi, 'kaiba')).status).toBe(404)
+
+  // Declined: yugi is not told, and asking again changes nothing for kaiba.
+  await remove(kaiba, 'yugi')
+  expect(await friends(yugi)).toEqual({ ...none, sent: ['kaiba'] })
+  await remove(yugi, 'kaiba')
+  expect(await friends(yugi)).toEqual(none)
+  await ok(await add(yugi, 'kaiba'))
+  expect(await friends(yugi)).toEqual({ ...none, sent: ['kaiba'] })
+  expect(await friends(kaiba)).toEqual(none)
+
+  // Once yugi has taken it back there is nothing to accept, so kaiba asks.
+  await remove(yugi, 'kaiba')
+  expect(await ok(await add(kaiba, 'yugi'))).toMatchObject({ state: 'sent' })
+  expect(await friends(yugi)).toEqual({ ...none, received: ['kaiba'] })
+  expect(await ok(await add(yugi, 'kaiba'))).toMatchObject({ state: 'friends' })
+  expect([(await friends(yugi)).friends, (await friends(kaiba)).friends]).toEqual([['kaiba'], ['yugi']])
+
+  // Friends see each other's public lists, and private ones that were shared with them.
+  await makeList(yugi, { name: 'Secret' })
+  await makeList(yugi, { name: 'Shared', people: ['kaiba'] })
+  await makeList(yugi, { name: 'Public', public: true, game: 'YUGIOH' })
+  expect((await ok(await view(kaiba, 'yugi'))).lists.map((l) => l.name)).toEqual(['Shared', 'Public'])
+  await remove(kaiba, 'yugi')
+  expect([await friends(yugi), await friends(kaiba)]).toEqual([none, none])
+  expect((await view(kaiba, 'yugi')).status).toBe(404)
+})
+
+test('friends who ask each other at the same time are friends', async () => {
+  const [yugi, kaiba] = [await signIn(), await signIn('kaiba')]
+  const add = (as: As, name: string) => client.v1.me.friends[':name'].$put({ param: { name } }, as)
+  await Promise.all([add(yugi, 'kaiba'), add(kaiba, 'yugi')])
+  expect((await ok(await client.v1.me.friends.$get({}, yugi))).friends).toEqual(['kaiba'])
+})
+
+test('friends see which cards they could trade, from lists they may see and their own collection', async () => {
+  const [yugi, kaiba] = [await signIn(), await signIn('kaiba')]
+  await client.v1.catalog.sets.$get({ query: {} })
+  await client.v1.catalog.sets[':id'].cards.$get({ param: { id: 'mtg:fdn' } })
+  const own = async (as: As, cardId: string, delta: number) => ok(await client.v1.me.collection.$post({ json: { cardId, delta } }, as))
+  const view = (as: As, name: string) => client.v1.me.friends[':name'].trade.$get({ param: { name }, query: { game: 'MTG' } }, as)
+  expect((await view(yugi, 'kaiba')).status).toBe(404)
+  await client.v1.me.friends[':name'].$put({ param: { name: 'kaiba' } }, yugi)
+  await client.v1.me.friends[':name'].$put({ param: { name: 'yugi' } }, kaiba)
+
+  await own(yugi, 'mtg:fdn:cat', 3)
+  await own(yugi, 'mtg:fdn:dog', 1)
+  await own(kaiba, 'mtg:fdn:dog', 4) // not on a list, so none of yugi's business
+  await addCard(yugi, await makeList(yugi, { type: 'TRADE' }), null, 'Dog')
+  await addCard(yugi, await makeList(yugi), null, 'Dog', 2)
+  await addCard(yugi, await makeList(yugi), 'mtg:fdn:cat', 'Cat', 1, true)
+  const wants = await makeList(kaiba, { public: true })
+  await addCard(kaiba, wants, null, 'cat', 2)
+  await addCard(kaiba, wants, 'mtg:fdn:dog', 'Dog', 5)
+  await addCard(kaiba, await makeList(kaiba), null, 'Cat', 9) // private
+  const trades = await makeList(kaiba, { type: 'TRADE', public: true })
+  await addCard(kaiba, trades, 'mtg:fdn:cat', 'Cat', 1) // yugi wants a foil one
+  expect(await ok(await view(yugi, 'kaiba'))).toMatchObject({
+    give: [
+      { cardName: 'Dog', quantity: 1, listed: true, card: { setCode: 'FDN' } },
+      { cardName: 'Cat', quantity: 2, listed: false },
+    ],
+    get: [],
+  })
+  await addCard(kaiba, trades, 'mtg:fdn:cat', 'Cat', 2, true)
+  const { get } = await ok(await view(yugi, 'kaiba'))
+  expect(get).toMatchObject([{ cardName: 'Cat', foil: true, quantity: 1, listed: true }])
+  // To kaiba, yugi's lists are private.
+  expect(await ok(await view(kaiba, 'yugi'))).toEqual({ give: [], get: [] })
 })
 
 test('a list shows visitors what they own, want and trade of it', async () => {

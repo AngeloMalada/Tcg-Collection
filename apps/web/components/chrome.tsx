@@ -24,6 +24,7 @@ function useTab() {
   const [, root, , screen] = usePathname().split('/')
   if (root !== 'app') return 'lists' // these are at /lists/<id>, for whoever has the link
   if (screen === 'settings') return 'settings'
+  if (screen === 'friends') return 'lists'
   return TABS.find(([key]) => key === screen)?.[0] ?? 'sets'
 }
 

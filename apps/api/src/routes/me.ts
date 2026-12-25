@@ -20,6 +20,7 @@ import {
   syncItems,
 } from '../items.js'
 import { db, type Tx } from '../db.js'
+import { addFriend, findFriend, friendsOf, removeFriend } from '../friends.js'
 import { priceHistory } from '../history.js'
 import * as lists from '../lists.js'
 import { cardsById, cardStates, customCards, setNames } from '../lists.js'
@@ -28,7 +29,8 @@ import type { CardRow, Game } from '../schema.js'
 import { nameKey, parseDecklist } from '../names.js'
 import { portfolio } from '../portfolio.js'
 import { findPrices } from '../prices.js'
-import { publicPushKey, pushTarget, subscribe, unsubscribe } from '../push.js'
+import { notify, publicPushKey, pushTarget, subscribe, unsubscribe } from '../push.js'
+import { trade } from '../trade.js'
 import { toCsv } from '../transfer.js'
 import { validate } from '../validate.js'
 import { gameSchema, searchSchema } from './catalog.js'
@@ -389,6 +391,37 @@ export const meRoutes = new Hono<AuthEnv>()
   .get('/people', validate('query', z.object({ q: z.string().trim().max(100) })), async (c) =>
     c.json({ people: await lists.findPeople(c.get('user').id, c.req.valid('query').q) }, 200),
   )
+
+  // Friends, by username
+  .get('/friends', async (c) => c.json(await friendsOf(c.get('user').id), 200))
+  .put('/friends/:name', async (c) => {
+    const user = c.get('user')
+    const result = await addFriend(user.id, c.req.param('name'))
+    if (result === 'missing') return c.json({ error: 'Nobody has this username.' }, 404)
+    if (result === 'self') return c.json({ error: 'That is you.' }, 400)
+    if (result === 'too many') return c.json({ error: 'Too many of your requests are unanswered. Take some back first.' }, 400)
+    const { tell, ...added } = result
+    const title = added.state === 'friends' ? `${user.username} is your friend now` : `${user.username} wants to be your friend`
+    const body = added.state === 'friends' ? 'See which cards you could trade.' : 'Open the app to accept or decline.'
+    if (tell) waitUntil(notify(tell, { title, body, url: '/app/yugioh/friends' }))
+    return c.json(added, 200)
+  })
+  .delete('/friends/:name', async (c) => {
+    await removeFriend(c.get('user').id, c.req.param('name'))
+    return c.json({ ok: true }, 200)
+  })
+  /** The lists of a friend that the user may see. */
+  .get('/friends/:name', async (c) => {
+    const friend = await findFriend(c.get('user').id, c.req.param('name'))
+    if (!friend) return c.json({ error: 'You are not friends.' }, 404)
+    return c.json({ username: friend.username, lists: await lists.listsOfFriend(friend, c.get('user').id) }, 200)
+  })
+  /** The cards the two could trade. */
+  .get('/friends/:name/trade', byGame, async (c) => {
+    const friend = await findFriend(c.get('user').id, c.req.param('name'))
+    if (!friend) return c.json({ error: 'You are not friends.' }, 404)
+    return c.json(await trade(c.get('user').id, friend.id, c.req.valid('query').game), 200)
+  })
 
   .put('/following/:id', async (c) => {
     const userId = c.get('user').id

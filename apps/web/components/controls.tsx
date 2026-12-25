@@ -66,6 +66,7 @@ export function StepButton(props: {
 /** − count +. [of] names what is counted, for screen readers. */
 export function Stepper(props: {
   value: number
+  max?: number
   of: string
   onStep: (delta: 1 | -1) => void
   color?: string
@@ -77,7 +78,7 @@ export function Stepper(props: {
       <span className="min-w-4 text-center font-mono text-sm font-semibold" style={{ color: props.color }}>
         <Rolling value={props.value} />
       </span>
-      <StepButton icon="add" label="Add one" primary={props.primary ?? true} onClick={() => props.onStep(1)} />
+      <StepButton icon="add" label="Add one" disabled={props.value >= (props.max ?? Infinity)} primary={props.primary ?? true} onClick={() => props.onStep(1)} />
     </div>
   )
 }
