@@ -24,6 +24,7 @@ import { cardsById, cardStates, customCards, setNames } from '../lists.js'
 import { findMetaDeck, listFromDeck, withOwned } from '../meta.js'
 import type { CardRow, Game } from '../schema.js'
 import { nameKey, parseDecklist } from '../names.js'
+import { portfolio } from '../portfolio.js'
 import { findPrices } from '../prices.js'
 import { validate } from '../validate.js'
 import { gameSchema, searchSchema } from './catalog.js'
@@ -164,6 +165,15 @@ export const meRoutes = new Hono<AuthEnv>()
       200,
     )
   })
+  /** What the collection is worth, and was in the last [days]; since the beginning without. */
+  .get(
+    '/portfolio',
+    validate('query', z.object({ game: gameSchema, days: z.coerce.number().int().min(1).max(3650).optional() })),
+    async (c) => {
+      const { game, days } = c.req.valid('query')
+      return c.json(await portfolio(c.get('user').id, game, days), 200)
+    },
+  )
   .post('/collection', validate('json', z.object({ cardId: z.string().min(1).max(500), delta })), async (c) => {
     const userId = c.get('user').id
     const { cardId, delta } = c.req.valid('json')

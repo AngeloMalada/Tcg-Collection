@@ -5,6 +5,7 @@ import { HTTPException } from 'hono/http-exception'
 import { auth } from './auth.js'
 import { refreshCatalog } from './catalog.js'
 import { refreshRanking } from './meta.js'
+import { recordPortfolios } from './portfolio.js'
 import { refreshMagicPrices } from './prices.js'
 import { catalogRoutes } from './routes/catalog.js'
 import { listRoutes } from './routes/lists.js'
@@ -31,6 +32,10 @@ app.get('/cron/refresh-catalog', async (c) => {
   const { errors } = await refreshCatalog()
   await refreshMagicPrices().catch((err) => {
     console.error('Price refresh:', err)
+    errors.push(String(err))
+  })
+  await recordPortfolios().catch((err) => {
+    console.error('Collection values:', err)
     errors.push(String(err))
   })
   await refreshRanking().catch((err) => {

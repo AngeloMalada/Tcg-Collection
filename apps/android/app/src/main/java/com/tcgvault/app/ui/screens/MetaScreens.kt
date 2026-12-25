@@ -316,10 +316,15 @@ private fun DeckCardRow(item: OwnedMetaCard, onClick: () -> Unit) {
 
 /** Shows [state] while it is not there yet or could not be loaded, and [content] once it is. */
 @Composable
-private fun <T> Loaded(state: Load<T>, onRetry: () -> Unit, content: @Composable (T) -> Unit) {
+internal fun <T> Loaded(
+    state: Load<T>,
+    onRetry: () -> Unit,
+    failure: String = "Could not load the decks",
+    content: @Composable (T) -> Unit
+) {
     when (state) {
         is Load.Ready -> content(state.value)
-        is Load.Failed -> Message("Could not load the decks", state.message, onRetry)
+        is Load.Failed -> Message(failure, state.message, onAction = onRetry)
         Load.Loading -> Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -332,7 +337,7 @@ private fun <T> Loaded(state: Load<T>, onRetry: () -> Unit, content: @Composable
 }
 
 @Composable
-private fun Message(title: String, text: String, onRetry: (() -> Unit)? = null) {
+internal fun Message(title: String, text: String, action: String = "Try again", onAction: (() -> Unit)? = null) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -342,7 +347,7 @@ private fun Message(title: String, text: String, onRetry: (() -> Unit)? = null) 
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
         Text(text, style = MaterialTheme.typography.bodyMedium, color = TextMuted, textAlign = TextAlign.Center)
-        if (onRetry != null) TextButton(onClick = onRetry) { Text("Try again") }
+        if (onAction != null) TextButton(onClick = onAction) { Text(action) }
     }
 }
 
@@ -420,7 +425,7 @@ internal fun Detail(text: String, color: Color) = Text(
 )
 
 @Composable
-private fun Mono(
+internal fun Mono(
     text: String,
     color: Color,
     modifier: Modifier = Modifier,

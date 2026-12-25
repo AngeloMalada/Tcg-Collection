@@ -335,6 +335,12 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
     override suspend fun sync(token: String, request: SyncRequest): SyncResponse =
         post("me/sync", json.encodeToString(request), token)
 
+    /** The value of the collection now and in the last [days], or since it was first recorded. */
+    suspend fun fetchPortfolio(token: String, game: TcgGame, days: Int?): Portfolio =
+        get("me", "portfolio", token = token) {
+            addQueryParameter("game", game.name).apply { if (days != null) addQueryParameter("days", "$days") }
+        }
+
     // --- Lists ---
 
     /** Any list by id. Fails with 403 if it is private and 404 if it does not exist. */

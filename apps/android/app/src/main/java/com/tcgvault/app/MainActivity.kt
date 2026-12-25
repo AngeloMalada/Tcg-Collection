@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Layers
@@ -87,11 +88,13 @@ import com.tcgvault.app.ui.components.CardDetailBottomSheet
 import com.tcgvault.app.ui.components.CardListActions
 import com.tcgvault.app.ui.components.LocalOpenOnCardmarket
 import com.tcgvault.app.ui.components.TopLeftGameSelector
+import com.tcgvault.app.data.remote.Portfolio
 import com.tcgvault.app.data.sync.AccountState
 import com.tcgvault.app.ui.screens.AccountSettings
 import com.tcgvault.app.ui.screens.ArchetypeScreen
 import com.tcgvault.app.ui.screens.CollectionScreen
 import com.tcgvault.app.ui.screens.MetaDeckScreen
+import com.tcgvault.app.ui.screens.PortfolioScreen
 import com.tcgvault.app.ui.screens.SignInScreen
 import com.tcgvault.app.ui.screens.SignOutAnywayDialog
 import com.tcgvault.app.ui.screens.ListsScreen
@@ -119,10 +122,13 @@ import com.tcgvault.app.ui.viewmodel.ListsViewModel
 import com.tcgvault.app.ui.viewmodel.Load
 import com.tcgvault.app.ui.viewmodel.MetaViewModel
 import com.tcgvault.app.ui.viewmodel.OpenListState
+import com.tcgvault.app.ui.viewmodel.PortfolioKey
+import com.tcgvault.app.ui.viewmodel.PortfolioViewModel
 import com.tcgvault.app.ui.viewmodel.CardmarketViewModel
 import com.tcgvault.app.ui.viewmodel.ScanViewModel
 import com.tcgvault.app.ui.viewmodel.TcgViewModel
 import com.tcgvault.app.data.model.ListLink
+import com.tcgvault.app.data.model.PortfolioRange
 import com.tcgvault.app.data.model.TcgGame
 import com.tcgvault.app.data.model.cardCount
 import java.net.URLDecoder
@@ -167,6 +173,7 @@ class MainActivity : ComponentActivity() {
                         scanViewModel = viewModel(factory = ScanViewModel.Factory(app)),
                         cardmarketViewModel = cardmarket,
                         metaViewModel = viewModel(factory = MetaViewModel.Factory(app)),
+                        portfolioViewModel = viewModel(factory = PortfolioViewModel.Factory(app)),
                         linkedListId = linkedListId.value,
                         onLinkedListOpened = { linkedListId.value = null },
                         lightMode = lightMode,
@@ -203,6 +210,7 @@ class MainActivity : ComponentActivity() {
 private enum class TopLevelTab(val route: String, val label: String, val icon: ImageVector) {
     SETS("sets", "Catalog", Icons.Default.Layers),
     COLLECTION("collection", "Collection", Icons.Default.CollectionsBookmark),
+    VALUE("value", "Collection value", Icons.AutoMirrored.Filled.ShowChart),
     SCAN("scan", "Scan", Icons.Default.PhotoCamera),
     LISTS("lists", "Lists", Icons.Default.SwapHoriz),
     SETTINGS("settings", "Settings", Icons.Default.Settings);
@@ -221,6 +229,7 @@ private fun TcgVaultRoot(
     scanViewModel: ScanViewModel,
     cardmarketViewModel: CardmarketViewModel,
     metaViewModel: MetaViewModel,
+    portfolioViewModel: PortfolioViewModel,
     linkedListId: String?,
     onLinkedListOpened: () -> Unit,
     lightMode: Boolean,
@@ -276,6 +285,9 @@ private fun TcgVaultRoot(
     val metaDecks by metaViewModel.decks.collectAsState()
     val metaDeck by metaViewModel.deck.collectAsState()
 
+    val portfolios by portfolioViewModel.portfolios.collectAsState()
+    val portfolioRange by portfolioViewModel.range.collectAsState()
+
     val market by cardmarketViewModel.state.collectAsState()
 
     val scanState by scanViewModel.state.collectAsState()
@@ -319,6 +331,10 @@ private fun TcgVaultRoot(
         openList(id)
         onLinkedListOpened()
     }
+
+    /** Null when signed out. */
+    fun portfolioStateOf(range: PortfolioRange): Load<Portfolio>? =
+        if (account is AccountState.SignedIn) portfolios[PortfolioKey(selectedGame, range)] ?: Load.Loading else null
 
     fun shareText(subject: String, text: String) {
         val send = Intent(Intent.ACTION_SEND).apply {
@@ -525,6 +541,24 @@ private fun TcgVaultRoot(
                         onAdjustQuantity = viewModel::adjustCardQuantity,
                         onToggleCardFavorite = viewModel::toggleCardFavorite,
                         cardLists = cardLists,
+                        bottomContentPadding = floatingBarClearance
+                    )
+                }
+
+                composable(TopLevelTab.VALUE.route) {
+                    val isSignedIn = account is AccountState.SignedIn
+                    // Again after each sync, which is when the server knows of new cards.
+                    LaunchedEffect(selectedGame, portfolioRange, isSignedIn, syncStatus.lastSyncedAt) {
+                        if (isSignedIn) portfolioViewModel.load(selectedGame, portfolioRange)
+                    }
+                    PortfolioScreen(
+                        game = selectedGame,
+                        state = portfolioStateOf(portfolioRange),
+                        range = portfolioRange,
+                        onSelectRange = portfolioViewModel::selectRange,
+                        onOpenCard = listsViewModel::showDetails,
+                        onRetry = { portfolioViewModel.load(selectedGame, portfolioRange) },
+                        onSignIn = viewModel::showAccountSheet,
                         bottomContentPadding = floatingBarClearance
                     )
                 }

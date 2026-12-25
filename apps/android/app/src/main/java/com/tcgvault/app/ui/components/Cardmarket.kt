@@ -49,6 +49,7 @@ import com.tcgvault.app.ui.theme.VaultSurfaceElevated
 import com.tcgvault.app.ui.viewmodel.MarketState
 import java.text.NumberFormat
 import java.util.Currency
+import kotlin.math.abs
 
 /** Opens the card with this id on Cardmarket. Set in MainActivity, because cards are shown on most screens. */
 val LocalOpenOnCardmarket = staticCompositionLocalOf<(String) -> Unit> { {} }
@@ -209,5 +210,10 @@ fun PriceText(price: CardPrice, modifier: Modifier = Modifier) {
     )
 }
 
-private fun euros(price: Double): String =
-    NumberFormat.getCurrencyInstance().apply { currency = Currency.getInstance("EUR") }.format(price)
+fun euros(price: Double, decimals: Int = 2): String = NumberFormat.getCurrencyInstance().apply {
+    currency = Currency.getInstance("EUR")
+    minimumFractionDigits = decimals
+    maximumFractionDigits = decimals
+}.format(price)
+
+fun signedEuros(amount: Double): String = (if (amount > 0) "+" else if (amount < 0) "−" else "") + euros(abs(amount))

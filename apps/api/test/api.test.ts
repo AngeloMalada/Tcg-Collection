@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../src/db.js'
 import app, { type AppType } from '../src/index.js'
 import { refreshMagicPrices } from '../src/prices.js'
-import { cardNames } from '../src/schema.js'
+import { cardNames, portfolioDays } from '../src/schema.js'
 
 /** Canned answers of the card databases, by URL fragment. */
 const upstream: Record<string, unknown> = {
@@ -173,7 +173,7 @@ const client = testClient(app as AppType)
 
 beforeAll(() => migrate(db, { migrationsFolder: './migrations' }))
 beforeEach(async () => {
-  await db.execute(sql`truncate users, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages`)
+  await db.execute(sql`truncate users, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages, portfolio_days`)
   fetchMock.mockClear()
 })
 afterAll(() => db.$client.end())
@@ -676,6 +676,46 @@ test('collections and lists show what cards cost: that printing, or the cheapest
   ]
   const { prices } = await ok(await client.v1.catalog.prices.$post({ json: { game: 'YUGIOH', cards } }))
   expect(prices).toEqual([{ amount: 0.1, from: true }, { amount: 0.1, from: true }, null])
+})
+
+test('the value of a collection is kept daily, and says what changed it', async () => {
+  const yugi = await signIn()
+  await ok(await client.v1.catalog.sets.$get({ query: {} }))
+  await refreshMagicPrices()
+  const [cat, dog] = ['mtg:fdn:11111111-1111-1111-1111-111111111111', 'mtg:fdn:dog']
+  await db.execute(sql`insert into cards values
+    (${cat}, 'mtg:fdn', 'MTG', 'Cat Collector', '004', 'Uncommon', '', '', '', null),
+    (${dog}, 'mtg:fdn', 'MTG', 'Dog', '008', 'Rare', '', '', '', null)`)
+  const add = async (cardId: string, delta: number) => ok(await client.v1.me.collection.$post({ json: { cardId, delta } }, yugi))
+  const get = async (days?: string) => ok(await client.v1.me.portfolio.$get({ query: { game: 'MTG', days } }, yugi))
+  await add(cat, 4)
+  await add(dog, 1)
+
+  const day = (ago: number) => new Date(Date.now() - ago * 24 * 3600_000).toISOString().slice(0, 10)
+  const first = await get()
+  expect(first).toMatchObject({ value: 1, copies: 5, unpriced: 1, history: [{ day: day(0), value: 1 }], change: null })
+  expect(first.top).toMatchObject([{ card: { id: cat, quantity: 4 }, worth: 1 }])
+
+  // Three copies then, at other prices, and a card that was sold since.
+  const { id: userId } = (await ok(await client.v1.me.$get({}, yugi)))
+  const past = (ago: number, price: number) => ({
+    userId, game: 'MTG' as const, day: day(ago), copies: 4, value: 3 * price + 1,
+    cards: { [cat]: [3, price], 'mtg:fdn:sold': [1, 1] } as Record<string, [number, number]>,
+  })
+  await db.insert(portfolioDays).values([past(40, 0.5), past(9, 0.1), past(3, 0.2)])
+  const week = await get('7')
+  expect(week.history).toEqual([{ day: day(9), value: 1.3 }, { day: day(3), value: 1.6 }, { day: day(0), value: 1 }])
+  expect(week.change).toEqual({ total: -0.3, prices: 0.45, cards: -0.75 })
+  expect(week.gained).toMatchObject([{ card: { id: cat }, from: 0.1, to: 0.25, change: 0.45 }])
+  expect(week.lost).toEqual([])
+  const all = await get()
+  expect(all.history).toHaveLength(4)
+  expect(all.lost).toMatchObject([{ from: 0.5, change: -0.75 }])
+
+  // The daily job records everybody, whether they come by or not.
+  await db.delete(portfolioDays)
+  expect((await app.request('/cron/refresh-catalog', { headers: { Authorization: 'Bearer cron-secret' } })).status).toBe(200)
+  expect(await db.select().from(portfolioDays)).toMatchObject([{ userId, game: 'MTG', value: 1, copies: 5, cards: { [cat]: [4, 0.25] } }])
 })
 
 const meta = client.v1.catalog.meta

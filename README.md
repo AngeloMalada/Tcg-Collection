@@ -41,6 +41,10 @@ Both apps have the same screens, and open each other's card lists.
   An entry for any version costs what the cheapest does, leaving out Magic cards that may not be played and Yu-Gi-Oh!
   cards without an English print. "from" also marks a Yu-Gi-Oh! printing sold in several rarities, as its id does not say
   which one it is. The Android app asks `POST /v1/catalog/prices` and shows no prices without a connection.
+- **Value.** The Value tab shows what a collection is worth, how that changed, and its biggest risers and droppers
+  (`apps/api/src/portfolio.ts`). Cardmarket publishes no older prices, so the API keeps the copies and prices of every
+  collection once a day in `portfolio_days`, after the daily price refresh, and again whenever someone looks. History
+  starts on the day this was released. It needs an account, on Android too.
 - **Meta.** The Yu-Gi-Oh! catalog ranks the decks that do best in TCG tournaments, with their decklists from YGOPRODeck
   (`apps/api/src/meta.ts`). A list can be made from a deck: from all of it, or only from the cards the user lacks. The
   second kind says how many copies the deck needs and shows the ones still missing, so it follows the collection. The
