@@ -12,7 +12,7 @@ export default async function MetaDeckPage({ params }: PageProps<'/app/[game]/me
   const found = await read((await userApi()).me.decks[':id'].$get({ param: { id } }))
   return (
     <>
-      <title>{`${found.name} · Sidedecked`}</title>
+      <title>{`${found.name} · Banishd`}</title>
       <MetaDeckView archetype={archetype} deck={found} />
     </>
   )

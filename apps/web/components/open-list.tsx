@@ -1,6 +1,6 @@
 'use client'
 
-import { search } from '@sidedecked/api/search'
+import { search } from '@banishd/api/search'
 import Link from 'next/link'
 import { type ReactNode, useDeferredValue, useEffect, useState } from 'react'
 import { changeList, followList } from '@/lib/actions'
@@ -365,7 +365,7 @@ export function ListMessage(props: { title: string; children: ReactNode; signIn?
           </Link>
         )}
         <Link href="/app" className={actionButton()}>
-          Go to Sidedecked
+          Go to Banishd
         </Link>
       </div>
     </main>

@@ -59,7 +59,7 @@ jobs:
           fi
 
           mkdir -p dist/release dist/debug
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/debug/Sidedecked-${SAFE_TAG}-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/debug/Banishd-${SAFE_TAG}-debug.apk"
 
           echo "$KEYSTORE_BASE64" | base64 --decode > release.keystore
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
@@ -68,17 +68,17 @@ jobs:
             --ks-pass env:KEYSTORE_PASSWORD \
             --ks-key-alias "$KEY_ALIAS" \
             --key-pass env:KEY_PASSWORD \
-            --out "dist/release/Sidedecked-${SAFE_TAG}.apk" \
+            --out "dist/release/Banishd-${SAFE_TAG}.apk" \
             app/build/outputs/apk/release/app-release-unsigned.apk
           rm -f release.keystore
-          "$APKSIGNER" verify --print-certs "dist/release/Sidedecked-${SAFE_TAG}.apk"
+          "$APKSIGNER" verify --print-certs "dist/release/Banishd-${SAFE_TAG}.apk"
 
           echo "tag=${SAFE_TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: sidedecked-${{ steps.prepare.outputs.tag }}-apk
+          name: banishd-${{ steps.prepare.outputs.tag }}-apk
           path: apps/android/dist/**/*.apk
 
       - name: Publish GitHub Release
@@ -87,7 +87,7 @@ jobs:
         with:
           tag_name: ${{ steps.prepare.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: Sidedecked ${{ steps.prepare.outputs.tag }}
+          name: Banishd ${{ steps.prepare.outputs.tag }}
           generate_release_notes: true
           # Only the signed APK: the in-app updater downloads the first .apk it finds.
           files: apps/android/dist/release/*.apk

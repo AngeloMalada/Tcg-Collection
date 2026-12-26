@@ -12,7 +12,7 @@ export type TourStep = {
 
 export const TOUR: TourStep[] = [
   {
-    title: 'Welcome to Sidedecked',
+    title: 'Welcome to Banishd',
     text: 'Here is a short tour of everything you can do. You can leave it at any time.',
     tab: 'sets',
   },

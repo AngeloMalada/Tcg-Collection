@@ -1,6 +1,6 @@
 import 'server-only'
 import { auth } from '@clerk/nextjs/server'
-import type { AppType } from '@sidedecked/api'
+import type { AppType } from '@banishd/api'
 import { hc } from 'hono/client'
 import { cookies } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'

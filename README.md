@@ -1,4 +1,4 @@
-# Sidedecked
+# Banishd
 
 Track Magic: The Gathering and Yu-Gi-Oh! cards on Android and on the web, with one account.
 Both apps have the same screens, and open each other's card lists.
@@ -112,8 +112,8 @@ Two Vercel projects are connected to this repository, one per root directory. A 
 
 | Project | Root directory | Environment variables (production) |
 | --- | --- | --- |
-| `sidedecked-api` | `apps/api` | `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `CRON_SECRET`, `CLERK_PUBLISHABLE_KEY` |
-| `sidedecked-web` | `apps/web` | `API_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` |
+| `banishd-api` | `apps/api` | `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `CRON_SECRET`, `CLERK_PUBLISHABLE_KEY` |
+| `banishd-web` | `apps/web` | `API_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` |
 
 Production builds of the API apply pending migrations first. After changing `apps/api/src/schema.ts`, run
 `npm run db:generate -w apps/api` and commit the result. Preview deployments of the API have no database.

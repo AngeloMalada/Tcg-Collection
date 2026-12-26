@@ -4,10 +4,10 @@ import { setting } from '@/lib/api'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: { default: 'Sidedecked', template: '%s · Sidedecked' },
+  title: { default: 'Banishd', template: '%s · Banishd' },
   description: 'Track your Magic and Yu-Gi-Oh! cards.',
   icons: { apple: '/icons/apple-180.png' },
-  appleWebApp: { title: 'Sidedecked' },
+  appleWebApp: { title: 'Banishd' },
 }
 
 export async function generateViewport(): Promise<Viewport> {

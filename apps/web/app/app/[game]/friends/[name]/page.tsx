@@ -11,7 +11,7 @@ export default async function FriendPage({ params }: PageProps<'/app/[game]/frie
   ])
   return (
     <>
-      <title>{`${lists.username} · Sidedecked`}</title>
+      <title>{`${lists.username} · Banishd`}</title>
       <FriendView slug={slug} friend={lists} trade={trade} />
     </>
   )

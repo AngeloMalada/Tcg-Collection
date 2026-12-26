@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 
-/* The Android app's palette (ui/theme/SidedeckedTheme.kt). Dark unless the light theme is chosen. */
+/* The Android app's palette (ui/theme/BanishdTheme.kt). Dark unless the light theme is chosen. */
 :root {
   color-scheme: dark;
   --bg: light-dark(#f4f4f5, #09090b);

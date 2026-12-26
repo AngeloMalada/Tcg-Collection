@@ -1,0 +1,89 @@
+package com.banishd.app.ui.viewmodel
+
+import android.content.ContentResolver
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.banishd.app.BanishdApp
+import com.banishd.app.data.model.CollectionFile
+import com.banishd.app.data.model.TcgGame
+import com.banishd.app.data.remote.ApiClient
+import com.banishd.app.data.remote.CardsInFile
+import com.banishd.app.data.repository.TcgRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+
+/** What was found in a file, and for which game. */
+data class ImportPreview(val game: TcgGame, val cards: Load<CardsInFile>, val isSaving: Boolean = false)
+
+/** The collection as a file, and cards from one. */
+class TransferViewModel(
+    private val repository: TcgRepository,
+    private val api: ApiClient,
+    private val files: ContentResolver
+) : ViewModel() {
+    private val _preview = MutableStateFlow<ImportPreview?>(null)
+
+    /** Null while nothing is being imported. */
+    val preview: StateFlow<ImportPreview?> = _preview.asStateFlow()
+
+    fun export(game: TcgGame, to: Uri, onDone: (message: String) -> Unit) {
+        viewModelScope.launch {
+            val cards = repository.ownedCards(game)
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    // "t" empties a file that is replaced by a shorter one.
+                    val stream = files.openOutputStream(to, "wt") ?: throw IOException("No such file")
+                    stream.use { it.write(CollectionFile.write(cards).toByteArray()) }
+                }
+            }.fold(
+                onSuccess = { onDone("Exported ${cards.sumOf { it.ownedQuantity }} cards.") },
+                onFailure = { onDone("The file could not be saved.") }
+            )
+        }
+    }
+
+    fun read(game: TcgGame, from: Uri) {
+        _preview.value = ImportPreview(game, Load.Loading)
+        viewModelScope.launch {
+            val cards = runCatching {
+                val text = withContext(Dispatchers.IO) {
+                    val stream = files.openInputStream(from) ?: throw IOException("The file could not be opened.")
+                    stream.use { it.readBytes() }
+                }
+                if (text.size > CollectionFile.MAX_SIZE) throw IOException("That file is too large. It can have up to 10,000 lines.")
+                api.readCardFile(game, text.decodeToString())
+            }.fold({ Load.Ready(it) }, { Load.Failed(it.message ?: "Check your connection and try again.") })
+            if (_preview.value?.cards == Load.Loading) _preview.value = ImportPreview(game, cards)
+        }
+    }
+
+    /** With [replace], the file says how many there are of each card in it; otherwise they are added. */
+    fun import(replace: Boolean, onDone: (message: String) -> Unit) {
+        val preview = _preview.value ?: return
+        val found = (preview.cards as? Load.Ready)?.value ?: return
+        if (preview.isSaving) return
+        _preview.value = preview.copy(isSaving = true)
+        viewModelScope.launch {
+            repository.importCards(found.cards.map { it.card.toEntity() to it.quantity }, replace)
+            _preview.value = null
+            onDone("Your cards are imported.")
+        }
+    }
+
+    fun dismiss() {
+        if (_preview.value?.isSaving != true) _preview.value = null
+    }
+
+    class Factory(private val app: BanishdApp) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            TransferViewModel(app.repository, app.api, app.contentResolver) as T
+    }
+}

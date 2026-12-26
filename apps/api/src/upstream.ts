@@ -51,7 +51,7 @@ async function request(url: string, accept: string, body?: unknown): Promise<Res
   const res = await fetch(url, {
     method: body ? 'POST' : 'GET',
     headers: {
-      'User-Agent': 'Sidedecked/2.0',
+      'User-Agent': 'Banishd/2.0',
       Accept: accept,
       ...(body && !form ? { 'Content-Type': 'application/json' } : {}),
     },
