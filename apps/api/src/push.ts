@@ -46,7 +46,7 @@ export async function unsubscribe(userId: string, endpoint: string) {
 export async function notify(userId: string, message: Notification) {
   const targets = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId))
   if (targets.length === 0) return
-  const vapidDetails = { subject: 'https://sidedecked.vercel.app', ...(await pushKeys()) }
+  const vapidDetails = { subject: 'https://banishd.vercel.app', ...(await pushKeys()) }
   await Promise.all(
     targets.map(({ endpoint, p256dh, auth }) =>
       webpush

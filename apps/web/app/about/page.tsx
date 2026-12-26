@@ -2,13 +2,13 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { TextPage } from '@/components/site'
 
-export const metadata: Metadata = { title: 'About', description: 'What Sidedecked is, who makes it and where its data comes from.' }
+export const metadata: Metadata = { title: 'About', description: 'What Banishd is, who makes it and where its data comes from.' }
 
 export default function AboutPage() {
   return (
-    <TextPage title="About Sidedecked">
+    <TextPage title="About Banishd">
       <p>
-        Sidedecked keeps track of your Yu-Gi-Oh! and Magic: The Gathering cards: which ones you own, what they are
+        Banishd keeps track of your Yu-Gi-Oh! and Magic: The Gathering cards: which ones you own, what they are
         worth, and which ones you still want. It runs in the browser and as an Android app, and both show the same
         collection.
       </p>
@@ -33,7 +33,7 @@ export default function AboutPage() {
           a day
         </li>
       </ul>
-      <p>None of them make, run or endorse Sidedecked.</p>
+      <p>None of them make, run or endorse Banishd.</p>
       <h2>Something to say?</h2>
       <p>
         Ideas and reports of mistakes are welcome. See <Link href="/contact">how to get in touch</Link>.

@@ -10,7 +10,7 @@ export default async function ArchetypePage({ params }: PageProps<'/app/[game]/m
   const { decks } = await read(publicApi.catalog.meta.decks.$get({ query: { archetype } }))
   return (
     <>
-      <title>{`${archetypeOf(archetype).name} decks · Sidedecked`}</title>
+      <title>{`${archetypeOf(archetype).name} decks · Banishd`}</title>
       <ArchetypeDecks archetype={archetype} decks={decks} />
     </>
   )

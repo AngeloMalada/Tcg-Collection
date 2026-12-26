@@ -1296,7 +1296,7 @@ test('the top archetypes and their decks are read once a day, and kept when that
     since: '2026-12-04',
     total: 100,
     archetypes: [
-      { name: 'Blue-Eyes', decks: 40, imageUrl: 'https://sidedecked-api.vercel.app/v1/pictures/89631139.jpg' },
+      { name: 'Blue-Eyes', decks: 40, imageUrl: 'https://banishd-api.vercel.app/v1/pictures/89631139.jpg' },
       { name: "Duelist's HERO", decks: 10, imageUrl: null },
     ],
   })
@@ -1513,8 +1513,8 @@ test('what someone paid for their cards gives their profit', async () => {
 })
 
 test('card pictures are fetched once and then come from our own copy', async () => {
-  expect(ownPicture('https://images.ygoprodeck.com/images/cards_small/7.jpg')).toBe('https://sidedecked-api.vercel.app/v1/pictures/7.jpg')
-  expect(ownPicture('https://images.ygoprodeck.com/images/cards/7.jpg')).toBe('https://sidedecked-api.vercel.app/v1/pictures/large/7.jpg')
+  expect(ownPicture('https://images.ygoprodeck.com/images/cards_small/7.jpg')).toBe('https://banishd-api.vercel.app/v1/pictures/7.jpg')
+  expect(ownPicture('https://images.ygoprodeck.com/images/cards/7.jpg')).toBe('https://banishd-api.vercel.app/v1/pictures/large/7.jpg')
   expect(ownPicture('https://img/be.jpg')).toBe('https://img/be.jpg')
 
   const jpeg = () => new Response('a picture', { headers: { 'Content-Type': 'image/jpeg' } })

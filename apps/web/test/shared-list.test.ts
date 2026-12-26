@@ -14,8 +14,8 @@ async function deflate(text: string) {
 test('reads short links, plain and compressed', async () => {
   const lines = [card(4, '', 'M10', '146'), card(1, '', 'C21', '263', true)]
   for (const link of [
-    'https://sidedecked.vercel.app/list#r=TM_4.M10.146_1~.C21.263&web=1',
-    `Here's my list: https://angelomalada.github.io/Sidedecked/list/#z=${await deflate('TM\n4 M10 146\n1* C21 263')} — have a look!`,
+    'https://banishd.vercel.app/list#r=TM_4.M10.146_1~.C21.263&web=1',
+    `Here's my list: https://angelomalada.github.io/Banishd/list/#z=${await deflate('TM\n4 M10 146\n1* C21 263')} — have a look!`,
   ]) {
     expect(await decodeLink(link)).toEqual({ listType: 'TRADE', game: 'MTG', lines })
   }
@@ -27,7 +27,7 @@ test('reads short links, plain and compressed', async () => {
 })
 
 test('reads links that carry the list as text', async () => {
-  const text = `Sidedecked · Trade list · Yu-Gi-Oh!
+  const text = `Banishd · Trade list · Yu-Gi-Oh!
 3 Ash Blossom & Joyous Spring
 - 2x Called by the Grave
 1 Sol Ring (C21) 263 *F*

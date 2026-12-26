@@ -3,9 +3,9 @@
 -dontnote kotlinx.serialization.AnnotationsKt
 
 # Room entities and query projection models
--keep class com.sidedecked.app.data.local.entity.** { *; }
--keep class com.sidedecked.app.data.local.model.** { *; }
--keep class com.sidedecked.app.data.model.** { *; }
+-keep class com.banishd.app.data.local.entity.** { *; }
+-keep class com.banishd.app.data.local.model.** { *; }
+-keep class com.banishd.app.data.model.** { *; }
 
 # OkHttp / Okio optional platform warnings
 -dontwarn okhttp3.**

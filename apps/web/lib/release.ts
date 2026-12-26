@@ -6,7 +6,7 @@ type Release = { tag_name: string; assets: { name: string; size: number; browser
 /** The newest Android app. When GitHub cannot be reached, the link leads to its page about it instead. */
 export async function latestApk(): Promise<{ url: string; version?: string; megabytes?: number }> {
   try {
-    const res = await fetch('https://api.github.com/repos/AngeloMalada/Sidedecked/releases/latest', {
+    const res = await fetch('https://api.github.com/repos/AngeloMalada/Banishd/releases/latest', {
       headers: { Accept: 'application/vnd.github+json' },
       signal: AbortSignal.timeout(3000),
       next: { revalidate: 600 }, // GitHub allows 60 requests an hour
@@ -32,7 +32,7 @@ async function latestApkByAddress() {
   const [, tag] = res.headers.get('location')?.match(/\/releases\/tag\/(v[\d.]+)$/) ?? []
   if (!tag) throw new Error('GitHub did not name the latest release')
   return {
-    url: LATEST_RELEASE.replace('/latest', `/download/${tag}/Sidedecked-${tag}.apk`),
+    url: LATEST_RELEASE.replace('/latest', `/download/${tag}/Banishd-${tag}.apk`),
     version: tag.slice(1),
   }
 }

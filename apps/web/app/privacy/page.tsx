@@ -2,18 +2,18 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { EmailLink, TextPage } from '@/components/site'
 
-export const metadata: Metadata = { title: 'Privacy policy', description: 'What Sidedecked stores about you, why, and what you can do about it.' }
+export const metadata: Metadata = { title: 'Privacy policy', description: 'What Banishd stores about you, why, and what you can do about it.' }
 
 export default function PrivacyPage() {
   return (
     <TextPage title="Privacy policy" updated="25 December 2026">
       <p>
-        Sidedecked stores what it needs to keep your collection, and nothing to advertise to you or follow you
+        Banishd stores what it needs to keep your collection, and nothing to advertise to you or follow you
         around. There are no ads and no analytics, and your data is not sold. This page covers the website and the
         Android app.
       </p>
       <p>
-        Angelo Malada runs Sidedecked and is responsible for your data. “We” on this page means the same.{' '}
+        Angelo Malada runs Banishd and is responsible for your data. “We” on this page means the same.{' '}
         You can reach us at <EmailLink />.
       </p>
 
@@ -131,7 +131,7 @@ export default function PrivacyPage() {
       </p>
 
       <h2>Children</h2>
-      <p>Sidedecked accounts are not meant for people under 16 without a parent’s permission.</p>
+      <p>Banishd accounts are not meant for people under 16 without a parent’s permission.</p>
 
       <h2>Changes</h2>
       <p>When this policy changes, the new version appears here with a new date.</p>

@@ -29,7 +29,7 @@ export default async function ListPage({ params }: PageProps<'/lists/[id]'>) {
   const slug = slugOf(opened.list.game)
   return (
     <WithNav slug={slug}>
-      <title>{`${opened.list.name} · Sidedecked`}</title>
+      <title>{`${opened.list.name} · Banishd`}</title>
       <OpenList slug={slug} {...opened} />
     </WithNav>
   )

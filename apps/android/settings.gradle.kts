@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Sidedecked"
+rootProject.name = "Banishd"
 include(":app")

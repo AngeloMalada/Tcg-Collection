@@ -5,7 +5,7 @@ import { ListMessage } from '@/components/open-list'
 import { Price } from '@/components/price'
 import { publicApi, read } from '@/lib/api'
 
-export const metadata: Metadata = { title: 'Cardmarket · Sidedecked', robots: { index: false } }
+export const metadata: Metadata = { title: 'Cardmarket · Banishd', robots: { index: false } }
 
 /** Leads to a card's page on Cardmarket, by way of a question when its set has several versions of it. */
 export default async function CardmarketPage({ searchParams }: PageProps<'/app/cardmarket'>) {
