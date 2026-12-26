@@ -57,7 +57,7 @@ export function PreconCard({ precon, onOpen }: { precon: Precon; onOpen: () => v
           {owned > 0 && <StepButton icon="remove" label={`Remove ${precon.name}`} disabled={pending} onClick={() => step(-1)} />}
           <button
             type="button"
-            className="press flex h-8 min-w-16 items-center justify-center gap-1 rounded-md bg-primary px-2.5 text-xs font-semibold text-white"
+            className="press flex h-8 min-w-16 items-center justify-center gap-1 rounded-md bg-primary px-2.5 text-xs font-semibold text-on-primary"
             aria-label={`Add ${precon.name}`}
             disabled={pending}
             onClick={() => step(1)}

@@ -59,7 +59,7 @@ export default async function LandingPage() {
               camera, and find trades with friends.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              <a href="/app" className={`${button} bg-primary text-white`}>
+              <a href="/app" className={`${button} bg-primary text-on-primary`}>
                 Open web app
               </a>
               {download}
@@ -173,7 +173,7 @@ export default async function LandingPage() {
                   Works in any browser, on a computer, iPhone or Android phone. Sign in with Google, Discord or Microsoft
                   and start adding cards. On an iPhone, tap the share button and “Add to Home Screen” to have it as an app.
                 </p>
-                <a href="/app" className={`${button} mt-auto bg-primary text-white max-sm:w-full`}>
+                <a href="/app" className={`${button} mt-auto bg-primary text-on-primary max-sm:w-full`}>
                   Open web app
                 </a>
               </div>

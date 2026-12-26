@@ -23,7 +23,7 @@ import { Icon, type IconName } from './icons'
 import { type EnglishCard, Scanner } from './scanner'
 
 const MODES: Record<GameSlug, DuelMode[]> = { yugioh: ['YUGIOH'], mtg: ['COMMANDER', 'MAGIC'] }
-/** Dark enough for white text, in both themes. */
+/** Dark enough for white text, in every theme. */
 const COLORS = ['#1d4e89', '#8c2f39', '#256d4f', '#6a3d8f']
 const nameOf = (player: number) => `Player ${player + 1}`
 

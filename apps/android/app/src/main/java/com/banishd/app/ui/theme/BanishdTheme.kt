@@ -17,8 +17,8 @@ import androidx.compose.ui.unit.sp
 
 /**
  * App palette. The screens read colours through the properties below, which resolve
- * against the palette provided by [BanishdTheme], so switching light/dark recolours
- * everything without touching individual screens.
+ * against the palette provided by [BanishdTheme], so choosing another theme
+ * recolours everything without touching individual screens.
  */
 @Immutable
 data class VaultPalette(
@@ -26,10 +26,13 @@ data class VaultPalette(
     val background: Color,
     val surface: Color,
     val surfaceElevated: Color,
+    /** Used strictly for favorite stars & highlights. */
     val gold: Color,
     val primary: Color,
     val onPrimary: Color,
     val accent: Color,
+    val highlight: Color,
+    /** Collected state & completion. */
     val emerald: Color,
     val textPrimary: Color,
     val textSecondary: Color,
@@ -37,41 +40,132 @@ data class VaultPalette(
     val subtleBorder: Color
 )
 
-// Near-black purple, the same colours as the web app's globals.css
-val DarkVaultPalette = VaultPalette(
-    isLight = false,
-    background = Color(0xFF0D0818),
-    surface = Color(0xFF150E25),
-    surfaceElevated = Color(0xFF201637),
-    gold = Color(0xFFF59E0B),         // Used strictly for favorite stars & highlights
-    primary = Color(0xFF7B3FF2),
-    onPrimary = Color(0xFFFFFFFF),
-    accent = Color(0xFFA97CFF),
-    emerald = Color(0xFF22C55E),      // Collected state & completion
-    textPrimary = Color(0xFFF6F2FF),
-    textSecondary = Color(0xFFB6AAD0),
-    textMuted = Color(0xFF9A8DB8),
-    subtleBorder = Color(0xFF33264F)
-)
+/**
+ * The colour themes, in the order they are offered. The web app has the same ones, see its globals.css.
+ * [key] is what is saved.
+ */
+enum class AppTheme(val key: String, val label: String, val palette: VaultPalette) {
+    PURPLE(
+        "purple", "Purple",
+        VaultPalette(
+            isLight = false,
+            background = Color(0xFF0D0818),
+            surface = Color(0xFF150E25),
+            surfaceElevated = Color(0xFF201637),
+            gold = Color(0xFFF59E0B),
+            primary = Color(0xFF7B3FF2),
+            onPrimary = Color(0xFFFFFFFF),
+            accent = Color(0xFFA97CFF),
+            highlight = Color(0xFFA97CFF),
+            emerald = Color(0xFF22C55E),
+            textPrimary = Color(0xFFF6F2FF),
+            textSecondary = Color(0xFFB6AAD0),
+            textMuted = Color(0xFF9A8DB8),
+            subtleBorder = Color(0xFF33264F)
+        )
+    ),
+    ORANGE(
+        "orange", "Orange",
+        VaultPalette(
+            isLight = false,
+            background = Color(0xFF140C06),
+            surface = Color(0xFF20140B),
+            surfaceElevated = Color(0xFF302012),
+            gold = Color(0xFFFACC15),
+            primary = Color(0xFFC2410C),
+            onPrimary = Color(0xFFFFFFFF),
+            accent = Color(0xFFFB923C),
+            highlight = Color(0xFFFB923C),
+            emerald = Color(0xFF22C55E),
+            textPrimary = Color(0xFFFFF6EF),
+            textSecondary = Color(0xFFD0B8A5),
+            textMuted = Color(0xFFB39A86),
+            subtleBorder = Color(0xFF4A331F)
+        )
+    ),
+    BLUE(
+        "blue", "Blue",
+        VaultPalette(
+            isLight = false,
+            background = Color(0xFF070D1A),
+            surface = Color(0xFF0D1628),
+            surfaceElevated = Color(0xFF15223B),
+            gold = Color(0xFFF59E0B),
+            primary = Color(0xFF2563EB),
+            onPrimary = Color(0xFFFFFFFF),
+            accent = Color(0xFF60A5FA),
+            highlight = Color(0xFF60A5FA),
+            emerald = Color(0xFF22C55E),
+            textPrimary = Color(0xFFF1F6FF),
+            textSecondary = Color(0xFFA9B9D4),
+            textMuted = Color(0xFF8C9DBB),
+            subtleBorder = Color(0xFF233555)
+        )
+    ),
+    GREEN(
+        "green", "Green",
+        VaultPalette(
+            isLight = false,
+            background = Color(0xFF07130C),
+            surface = Color(0xFF0D1D13),
+            surfaceElevated = Color(0xFF152B1D),
+            gold = Color(0xFFF59E0B),
+            primary = Color(0xFF15803D),
+            onPrimary = Color(0xFFFFFFFF),
+            accent = Color(0xFF4ADE80),
+            highlight = Color(0xFF4ADE80),
+            emerald = Color(0xFF22C55E),
+            textPrimary = Color(0xFFF0FDF4),
+            textSecondary = Color(0xFFA8C7B3),
+            textMuted = Color(0xFF8AAB96),
+            subtleBorder = Color(0xFF234431)
+        )
+    ),
+    WHITE(
+        "white", "White",
+        VaultPalette(
+            isLight = true,
+            background = Color(0xFFF6F6F6),
+            surface = Color(0xFFFFFFFF),
+            surfaceElevated = Color(0xFFEDEDED),
+            gold = Color(0xFFA84D08),
+            primary = Color(0xFF111111),
+            onPrimary = Color(0xFFFFFFFF),
+            accent = Color(0xFF111111),
+            highlight = Color(0xFFFFFFFF),
+            emerald = Color(0xFF137638),
+            textPrimary = Color(0xFF111111),
+            textSecondary = Color(0xFF4A4A4A),
+            textMuted = Color(0xFF636363),
+            subtleBorder = Color(0xFFDCDCDC)
+        )
+    ),
+    BLACK(
+        "black", "Black",
+        VaultPalette(
+            isLight = false,
+            background = Color(0xFF000000),
+            surface = Color(0xFF0E0E0E),
+            surfaceElevated = Color(0xFF1C1C1C),
+            gold = Color(0xFFF59E0B),
+            primary = Color(0xFFFFFFFF),
+            onPrimary = Color(0xFF000000),
+            accent = Color(0xFFFFFFFF),
+            highlight = Color(0xFFFFFFFF),
+            emerald = Color(0xFF22C55E),
+            textPrimary = Color(0xFFFFFFFF),
+            textSecondary = Color(0xFFB8B8B8),
+            textMuted = Color(0xFF969696),
+            subtleBorder = Color(0xFF363636)
+        )
+    );
 
-// Light counterpart: a hint of the same purple, accents deepened for contrast on white
-val LightVaultPalette = VaultPalette(
-    isLight = true,
-    background = Color(0xFFF6F3FC),
-    surface = Color(0xFFFFFFFF),
-    surfaceElevated = Color(0xFFF1EBFB),
-    gold = Color(0xFFA84D08),
-    primary = Color(0xFF6B2FDC),
-    onPrimary = Color(0xFFFFFFFF),
-    accent = Color(0xFF6B2FDC),
-    emerald = Color(0xFF137638),
-    textPrimary = Color(0xFF1C1131),
-    textSecondary = Color(0xFF564A6E),
-    textMuted = Color(0xFF6A5D84),
-    subtleBorder = Color(0xFFE1D7F2)
-)
+    companion object {
+        fun of(key: String?): AppTheme? = entries.find { it.key == key }
+    }
+}
 
-val LocalVaultPalette = staticCompositionLocalOf { DarkVaultPalette }
+val LocalVaultPalette = staticCompositionLocalOf { AppTheme.PURPLE.palette }
 
 val VaultBackground: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.background
@@ -86,9 +180,12 @@ val VaultPrimary: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.primary
 val VaultOnPrimary: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.onPrimary
-/** The same purple as a line, an icon or text. */
+/** The same colour as a line, an icon or text. */
 val VaultAccent: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.accent
+/** The accent on something dark whatever the theme: the camera, and the tour's shade. */
+val VaultHighlight: Color
+    @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.highlight
 val VaultEmerald: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.emerald
 val TextPrimary: Color
@@ -168,8 +265,8 @@ private val VaultTypography = Typography(
 )
 
 @Composable
-fun BanishdTheme(lightMode: Boolean = false, content: @Composable () -> Unit) {
-    val palette = if (lightMode) LightVaultPalette else DarkVaultPalette
+fun BanishdTheme(theme: AppTheme, content: @Composable () -> Unit) {
+    val palette = theme.palette
     CompositionLocalProvider(LocalVaultPalette provides palette) {
         MaterialTheme(
             colorScheme = colorSchemeFor(palette),

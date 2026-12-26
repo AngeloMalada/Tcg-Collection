@@ -13,6 +13,7 @@ import com.banishd.app.data.remote.ownPicture
 import com.banishd.app.data.repository.TcgRepository
 import com.banishd.app.data.sync.NewsNotifier
 import com.banishd.app.data.sync.SyncManager
+import com.banishd.app.ui.theme.AppTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,10 +53,12 @@ class BanishdApp : Application(), ImageLoaderFactory {
         prefs.edit().putString("selected_game", game.name).apply()
     }
 
-    fun isLightMode(): Boolean = prefs.getBoolean("light_mode", false)
+    /** Those who chose light mode, before there were themes, get the white one. */
+    fun getTheme(): AppTheme = AppTheme.of(prefs.getString("theme", null))
+        ?: if (prefs.getBoolean("light_mode", false)) AppTheme.WHITE else AppTheme.PURPLE
 
-    fun saveLightMode(enabled: Boolean) {
-        prefs.edit().putBoolean("light_mode", enabled).apply()
+    fun saveTheme(theme: AppTheme) {
+        prefs.edit().putString("theme", theme.key).apply()
     }
 
     fun isUniqueCardsOnly(): Boolean = prefs.getBoolean("unique_cards_only", false)

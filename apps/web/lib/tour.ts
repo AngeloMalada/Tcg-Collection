@@ -8,6 +8,8 @@ export type TourStep = {
   tab?: 'sets' | 'collection' | 'decks' | 'lists' | 'friends' | 'value'
   /** The category of the catalog, or the part of the decks, it shows. */
   category?: string
+  /** Whether to choose a theme right there. */
+  picksTheme?: boolean
 }
 
 export const TOUR: TourStep[] = [
@@ -96,10 +98,17 @@ export const TOUR: TourStep[] = [
     tab: 'sets',
   },
   {
-    title: 'That’s everything',
-    text: 'Press the question mark whenever you want to see this tour again.',
+    title: 'See this again',
+    text: 'Press the question mark whenever you want to take this tour again.',
     target: 'help',
     tab: 'sets',
+  },
+  {
+    title: 'Pick your theme',
+    text: 'That’s everything! Last of all, choose the colours you like best. You can change them at any time in the settings here.',
+    target: 'settings',
+    tab: 'sets',
+    picksTheme: true,
   },
 ]
 

@@ -49,11 +49,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.banishd.app.data.model.SetCategoryClassifier
+import com.banishd.app.ui.components.ThemePicker
+import com.banishd.app.ui.theme.AppTheme
 import com.banishd.app.ui.theme.MonoFont
 import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
+import com.banishd.app.ui.theme.VaultHighlight
 import com.banishd.app.ui.theme.VaultOnPrimary
 import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
@@ -67,7 +70,9 @@ class TourStep(
     /** The tab it is on. Those without one can be seen on every tab. */
     val tab: String? = null,
     /** The category of the catalog it shows. */
-    val category: String? = null
+    val category: String? = null,
+    /** Whether to choose a theme right there. */
+    val picksTheme: Boolean = false
 )
 
 val TOUR = listOf(
@@ -142,9 +147,15 @@ val TOUR = listOf(
         "settings", "sets"
     ),
     TourStep(
-        "That’s everything",
-        "Press the question mark whenever you want to see this tour again.",
+        "See this again",
+        "Press the question mark whenever you want to take this tour again.",
         "help", "sets"
+    ),
+    TourStep(
+        "Pick your theme",
+        "That’s everything! Last of all, choose the colours you like best. You can change them at any time in the settings here.",
+        "settings", "sets",
+        picksTheme = true
     )
 )
 
@@ -161,9 +172,16 @@ fun Modifier.tourTarget(key: String): Modifier {
 
 /** Darkens the screen around what step [index] is about, and explains it. */
 @Composable
-fun TourOverlay(index: Int, accent: Color, onGoTo: (Int) -> Unit, onEnd: () -> Unit) {
+fun TourOverlay(
+    index: Int,
+    theme: AppTheme,
+    onThemeChange: (AppTheme) -> Unit,
+    onGoTo: (Int) -> Unit,
+    onEnd: () -> Unit
+) {
     val step = TOUR[index]
     val isLast = index == TOUR.lastIndex
+    val outlineColor = VaultHighlight
     val density = LocalDensity.current
     val margin = with(density) { 4.dp.toPx() }
     val target = step.target?.let { LocalTourTargets.current?.get(it) }?.takeIf { !it.isEmpty }?.inflate(margin)
@@ -191,7 +209,7 @@ fun TourOverlay(index: Int, accent: Color, onGoTo: (Int) -> Unit, onEnd: () -> U
                 },
                 Color.Black.copy(alpha = 0.7f)
             )
-            if (!hole.isEmpty) drawPath(Path().apply { addRoundRect(outline) }, accent, style = Stroke(2.dp.toPx()))
+            if (!hole.isEmpty) drawPath(Path().apply { addRoundRect(outline) }, outlineColor, style = Stroke(2.dp.toPx()))
         }
 
         // Below what it is about or above it, whichever has more room.
@@ -222,6 +240,7 @@ fun TourOverlay(index: Int, accent: Color, onGoTo: (Int) -> Unit, onEnd: () -> U
                     Text(step.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     Text(step.text, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 }
+                if (step.picksTheme) ThemePicker(theme, onThemeChange, Modifier.padding(top = 14.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

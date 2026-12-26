@@ -10,17 +10,15 @@ import type { AlertSettings, ProfileSettings } from '@/lib/types'
 import { AccountPicture } from './account-picture'
 import { AlertSettingsForm } from './alert-settings'
 import { DeviceNotifications } from './device-notifications'
-import { useTheme } from './chrome'
 import { actionButton, Switch } from './controls'
 import { InstallHint } from './install-hint'
-import { crossfade } from './motion'
 import { ProfileForm } from './profile'
+import { ThemePicker } from './themes'
 import { Transfer } from './transfer'
 
 export function Settings(props: { slug: GameSlug; username: string; unique: boolean; alerts: AlertSettings; profile: ProfileSettings }) {
   const { slug, username, unique, alerts } = props
   const router = useRouter()
-  const [theme, setTheme] = useTheme()
   const [shownUnique, setShownUnique] = useOptimistic(unique)
   const [, startTransition] = useTransition()
   const { openUserProfile, signOut } = useClerk()
@@ -76,13 +74,8 @@ export function Settings(props: { slug: GameSlug; username: string; unique: bool
       <Section title="Export and import">
         <Transfer slug={slug} />
       </Section>
-      <Section title="Appearance">
-        <Switch
-          label="Light mode"
-          description="Use the light colour theme."
-          checked={theme === 'light'}
-          onChange={(on) => crossfade(() => setTheme(on ? 'light' : 'dark'))}
-        />
+      <Section title="Theme">
+        <ThemePicker />
       </Section>
       <DeleteAccount />
     </div>

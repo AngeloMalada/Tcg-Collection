@@ -2,14 +2,13 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { readNews } from '@/lib/actions'
 import { GAMES, type GameSlug, isGameSlug } from '@/lib/games'
-import { saveSetting, type Settings } from '@/lib/settings'
+import { saveSetting } from '@/lib/settings'
 import { AccountPicture } from './account-picture'
 import { Menu } from './controls'
 import { GameLogo, Icon } from './icons'
-import { crossfade } from './motion'
 import { useFreshScreens } from './use-change'
 
 /** An odd number, so that scanning is in the middle. The settings are at the top instead. */
@@ -71,38 +70,6 @@ export function GameSelector({ slug }: { slug: GameSlug }) {
       <span className="max-sm:hidden">{GAMES[slug].name}</span>
       <Icon name="down" className="size-4 text-dim transition-transform group-aria-expanded:rotate-180" />
     </Menu>
-  )
-}
-
-export function useTheme() {
-  const [theme, setTheme] = useState<Settings['theme']>()
-  useEffect(() => {
-    const read = () => setTheme(document.documentElement.dataset.theme as Settings['theme'])
-    read()
-    // The button in the top bar and the switch in the settings follow each other.
-    const observer = new MutationObserver(read)
-    observer.observe(document.documentElement, { attributeFilter: ['data-theme'] })
-    return () => observer.disconnect()
-  }, [])
-  const change = (next: Settings['theme']) => {
-    document.documentElement.dataset.theme = next
-    saveSetting('theme', next)
-  }
-  return [theme, change] as const
-}
-
-export function ThemeToggle() {
-  const [theme, setTheme] = useTheme()
-  const next = theme === 'light' ? 'dark' : 'light'
-  return (
-    <button
-      type="button"
-      className="press flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-dim"
-      aria-label={`Switch to ${next} mode`}
-      onClick={() => crossfade(() => setTheme(next))}
-    >
-      <Icon name={next} className="size-[18px]" />
-    </button>
   )
 }
 
@@ -183,7 +150,7 @@ export function NotificationsLink({ slug }: { slug: GameSlug }) {
     >
       <Icon name="bell" className="size-[18px]" />
       {count > 0 && (
-        <span className="badge absolute -top-1.5 -right-1.5 min-w-[18px] rounded-full bg-primary px-1 text-center font-mono text-[11px] leading-[18px] font-semibold text-white">
+        <span className="badge absolute -top-1.5 -right-1.5 min-w-[18px] rounded-full bg-primary px-1 text-center font-mono text-[11px] leading-[18px] font-semibold text-on-primary">
           {count > 99 ? '99+' : count}
         </span>
       )}
@@ -211,7 +178,7 @@ export function NavBar({ slug }: { slug: GameSlug }) {
           aria-current={key === tab ? 'page' : undefined}
           className={`press relative flex h-12 flex-1 items-center justify-center rounded-full ${
             key === 'scan'
-              ? 'bg-primary text-white'
+              ? 'bg-primary text-on-primary'
               : 'text-muted hover:text-ink aria-[current]:bg-accent/16 aria-[current]:text-accent'
           }`}
         >

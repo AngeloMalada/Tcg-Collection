@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Toaster } from '@/components/toast'
 import { Visits } from '@/components/visits'
 import { setting } from '@/lib/api'
+import { themeFrom, THEMES } from '@/lib/themes'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -12,12 +13,12 @@ export const metadata: Metadata = {
 
 export async function generateViewport(): Promise<Viewport> {
   // Up to the edges of the screen; what is fixed to one keeps clear of it with env(safe-area-inset-…).
-  return { viewportFit: 'cover', themeColor: (await setting('theme')) === 'light' ? '#f6f3fc' : '#0d0818' }
+  return { viewportFit: 'cover', themeColor: THEMES[themeFrom(await setting('theme'))].background }
 }
 
 export default async function RootLayout({ children }: LayoutProps<'/'>) {
-  // The theme switch changes the attribute in the browser, ahead of the server.
-  const theme = (await setting('theme')) === 'light' ? 'light' : 'dark'
+  // Choosing a theme changes the attribute in the browser, ahead of the server.
+  const theme = themeFrom(await setting('theme'))
   return (
     <html lang="en" data-theme={theme} suppressHydrationWarning>
       <body>

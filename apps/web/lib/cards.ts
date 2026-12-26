@@ -134,7 +134,7 @@ export function sortEntries<T>(entries: T[], sort: EntrySort, fieldsOf: (entry: 
     .map(({ entry }) => entry)
 }
 
-/** The Android app's rarity colours; light mode has deeper shades that stay readable on white. */
+/** The Android app's rarity colours; the white theme has deeper shades that stay readable. */
 export function rarityColor(game: Game, rarity: string): string {
   const has = (...words: string[]) => words.some((w) => rarity.toLowerCase().includes(w))
   const [light, dark] =
@@ -150,6 +150,6 @@ export function rarityColor(game: Game, rarity: string): string {
         : has('ultra') ? ['#8a5a10', '#e5b94c']
         : has('super') ? ['#2159d6', '#93c5fd']
         : has('rare') ? ['#52525b', '#d4d4d8']
-        : ['#6a5d84', '#9a8db8']
-  return `light-dark(${light}, ${dark})`
+        : []
+  return light ? `light-dark(${light}, ${dark})` : 'var(--muted)'
 }

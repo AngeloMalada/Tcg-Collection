@@ -25,6 +25,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.banishd.app.ui.components.ThemePicker
+import com.banishd.app.ui.theme.AppTheme
 import com.banishd.app.ui.theme.MonoFont
 import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
@@ -38,8 +40,8 @@ import com.banishd.app.ui.theme.VaultSurfaceElevated
 fun SettingsScreen(
     uniqueCardsOnly: Boolean,
     onUniqueCardsOnlyChange: (Boolean) -> Unit,
-    lightMode: Boolean,
-    onLightModeChange: (Boolean) -> Unit,
+    theme: AppTheme,
+    onThemeChange: (AppTheme) -> Unit,
     accountSettings: @Composable () -> Unit,
     notificationSettings: @Composable () -> Unit,
     alertSettings: @Composable () -> Unit,
@@ -83,13 +85,8 @@ fun SettingsScreen(
             SettingsSection(title = "EXPORT AND IMPORT", content = transferSettings)
         }
         item {
-            SettingsSection(title = "APPEARANCE") {
-                SettingsToggleRow(
-                    title = "Light mode",
-                    description = "Use the light colour theme.",
-                    checked = lightMode,
-                    onCheckedChange = onLightModeChange
-                )
+            SettingsSection(title = "THEME") {
+                ThemePicker(theme, onThemeChange, Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
             }
         }
     }
