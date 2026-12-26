@@ -1,6 +1,11 @@
 package com.banishd.app
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Style
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -25,7 +30,16 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.banishd.app.data.local.model.CardWithCollection
+import com.banishd.app.data.model.WEB_APP
+import com.banishd.app.data.model.magicArchetype
+import com.banishd.app.data.remote.Binder
+import com.banishd.app.data.remote.DeckSettings
+import com.banishd.app.data.remote.PublicPage
+import com.banishd.app.data.remote.formatOfMetaDeck
+import com.banishd.app.data.remote.unusualAsText
 import com.banishd.app.ui.components.CardmarketSheet
+import com.banishd.app.ui.components.ChoicePills
 import com.banishd.app.ui.components.FloatingNavBar
 import com.banishd.app.ui.components.FloatingNavBarBottomMargin
 import com.banishd.app.ui.components.FloatingNavBarHeight
@@ -37,7 +51,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,12 +58,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.CollectionsBookmark
-import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -98,8 +108,28 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.banishd.app.ui.components.CardDetailBottomSheet
 import com.banishd.app.ui.components.CardListActions
+import com.banishd.app.ui.components.LocalCardCopies
 import com.banishd.app.ui.components.LocalCardPrices
 import com.banishd.app.ui.components.LocalOpenOnCardmarket
+import com.banishd.app.ui.screens.BinderScreen
+import com.banishd.app.ui.screens.BindersScreen
+import com.banishd.app.ui.screens.BuiltDeckScreen
+import com.banishd.app.ui.screens.BulkBar
+import com.banishd.app.ui.screens.CardCopiesSection
+import com.banishd.app.ui.screens.CardTargetsSection
+import com.banishd.app.ui.screens.CollectionPart
+import com.banishd.app.ui.screens.DecksPart
+import com.banishd.app.ui.screens.DecksScreen
+import com.banishd.app.ui.screens.Hint
+import com.banishd.app.ui.screens.ListActionButton
+import com.banishd.app.ui.screens.Message
+import com.banishd.app.ui.screens.MetaDecksPart
+import com.banishd.app.ui.screens.NotificationsScreen
+import com.banishd.app.ui.screens.PublicPageSettings
+import com.banishd.app.ui.screens.SetProgressScreen
+import com.banishd.app.ui.screens.TradeCardSheet
+import com.banishd.app.ui.screens.TradeFormScreen
+import com.banishd.app.ui.screens.TradesScreen
 import com.banishd.app.ui.screens.Trouble
 import com.banishd.app.ui.screens.TroubleDialog
 import com.banishd.app.ui.screens.LocalPriceSource
@@ -141,6 +171,7 @@ import com.banishd.app.ui.screens.ScanToAddScreen
 import com.banishd.app.ui.screens.SetDetailScreen
 import com.banishd.app.ui.screens.SetsScreen
 import com.banishd.app.ui.screens.SettingsScreen
+import com.banishd.app.ui.screens.UndoBar
 import com.banishd.app.ui.screens.VersionsSheet
 import com.banishd.app.ui.LocalTourTargets
 import com.banishd.app.ui.TOUR
@@ -160,9 +191,12 @@ import com.banishd.app.ui.theme.VaultBackground
 import com.banishd.app.ui.theme.VaultEmerald
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.theme.VaultSurfaceElevated
+import com.banishd.app.ui.viewmodel.CopiesViewModel
+import com.banishd.app.ui.viewmodel.DecksViewModel
 import com.banishd.app.ui.viewmodel.ListsViewModel
 import com.banishd.app.ui.viewmodel.Load
 import com.banishd.app.ui.viewmodel.MetaViewModel
+import com.banishd.app.ui.viewmodel.NotificationsViewModel
 import com.banishd.app.ui.viewmodel.OpenListState
 import com.banishd.app.ui.viewmodel.PortfolioKey
 import com.banishd.app.ui.viewmodel.PortfolioViewModel
@@ -176,6 +210,7 @@ import com.banishd.app.ui.viewmodel.DuelViewModel
 import com.banishd.app.ui.viewmodel.ScanPurpose
 import com.banishd.app.ui.viewmodel.ScanViewModel
 import com.banishd.app.ui.viewmodel.TcgViewModel
+import com.banishd.app.ui.viewmodel.TradesViewModel
 import com.banishd.app.ui.viewmodel.TransferViewModel
 import com.banishd.app.data.model.ListLink
 import com.banishd.app.data.model.PortfolioRange
@@ -223,11 +258,14 @@ class MainActivity : ComponentActivity() {
                 )
                 val cardmarket: CardmarketViewModel = viewModel(factory = CardmarketViewModel.Factory(app))
                 val prices: PricesViewModel = viewModel(factory = PricesViewModel.Factory(app))
+                val copies: CopiesViewModel = viewModel(factory = CopiesViewModel.Factory(app))
+                val trades: TradesViewModel = viewModel(factory = TradesViewModel.Factory(app))
                 CompositionLocalProvider(
                     LocalOpenOnCardmarket provides { cardmarket.find(it) },
                     LocalPriceSource provides app.repository.prices,
                     LocalTourTargets provides remember { mutableStateMapOf() },
-                    LocalCardPrices provides { card, owned -> CardPrices(card, owned, app.syncManager, prices, vm::showBanner) }
+                    LocalCardPrices provides { card, owned -> CardPrices(card, owned, app.syncManager, prices, vm::showBanner) },
+                    LocalCardCopies provides { CardCopies(it, app.syncManager, copies, prices, trades, vm::showAccountSheet, vm::showBanner) }
                 ) {
                     BanishdRoot(
                         viewModel = vm,
@@ -242,6 +280,10 @@ class MainActivity : ComponentActivity() {
                         pricesViewModel = prices,
                         friendsViewModel = viewModel(factory = FriendsViewModel.Factory(app)),
                         chatViewModel = viewModel(factory = ChatViewModel.Factory(app)),
+                        copiesViewModel = copies,
+                        tradesViewModel = trades,
+                        decksViewModel = viewModel(factory = DecksViewModel.Factory(app)),
+                        notificationsViewModel = viewModel(factory = NotificationsViewModel.Factory(app)),
                         linkedListId = linkedListId.value,
                         onLinkedListOpened = { linkedListId.value = null },
                         newsTarget = newsTarget.value,
@@ -309,19 +351,88 @@ private fun CardPrices(
     )
 }
 
+/** Condition, language and binder of the copies of a card, selling or trading it, and prices to wait for. */
+@Composable
+private fun CardCopies(
+    item: CardWithCollection,
+    syncManager: SyncManager,
+    copiesViewModel: CopiesViewModel,
+    pricesViewModel: PricesViewModel,
+    tradesViewModel: TradesViewModel,
+    onSignIn: () -> Unit,
+    tell: (String) -> Unit
+) {
+    val card = item.card
+    val account by syncManager.account.collectAsState()
+    if (account == AccountState.Loading || card.id.startsWith("custom:")) return
+    if (account !is AccountState.SignedIn) {
+        Column {
+            Hint("Sign in to note the condition and language of your copies, put them in binders, record trades and wait for a price.")
+            TextButton(onClick = onSignIn) { Text("Sign in") }
+        }
+        return
+    }
+    val sync by syncManager.status.collectAsState()
+    val copies by copiesViewModel.copies.collectAsState()
+    val binders by copiesViewModel.binders.collectAsState()
+    val isBusy by copiesViewModel.isBusy.collectAsState()
+    val targets by pricesViewModel.targets.collectAsState()
+    // Again when the server knows of copies that were added here.
+    LaunchedEffect(card.id, sync.lastSyncedAt) { copiesViewModel.loadCopies(card.id) }
+    LaunchedEffect(card.game) {
+        copiesViewModel.loadPlaces(card.game)
+        pricesViewModel.loadTargets(card.game)
+    }
+    CardCopiesSection(
+        game = card.game,
+        state = copies?.takeIf { it.first == card.id }?.second ?: Load.Loading,
+        binders = (binders.of(card.game) as? Load.Ready)?.value.orEmpty(),
+        isBusy = isBusy,
+        onAdd = { kind, count -> copiesViewModel.addCopies(card.id, kind, count, tell) },
+        onMove = { from, to, count -> copiesViewModel.moveCopies(card.id, from, to, count, tell) },
+        onRemove = { copiesViewModel.removeCopies(card.id, it, tell) }
+    )
+    if (item.ownedQuantity > 0) {
+        ListActionButton(
+            label = "Sell or trade",
+            onClick = {
+                tradesViewModel.start(card.game)
+                tradesViewModel.add(isGiven = true, card, item.setCode, foil = item.toPriceRequest().foil)
+            },
+            modifier = Modifier.fillMaxWidth(),
+            icon = Icons.Default.SwapHoriz
+        )
+    }
+    CardTargetsSection(
+        cardId = card.id,
+        game = card.game,
+        state = targets.of(card.game),
+        onAdd = { pricesViewModel.addTarget(card.game, it, tell) },
+        onRemove = { pricesViewModel.removeTarget(card.game, it, tell) }
+    )
+}
+
+/** What was loaded, if it is for this [game]. */
+private fun <T> Pair<TcgGame, Load<T>>?.of(game: TcgGame): Load<T> = this?.takeIf { it.first == game }?.second ?: Load.Loading
+
 private enum class TopLevelTab(val route: String, val label: String, val icon: ImageVector) {
     SETS("sets", "Catalog", Icons.Default.Layers),
     COLLECTION("collection", "Collection", Icons.Default.CollectionsBookmark),
     SCAN("scan", "Scan", Icons.Default.PhotoCamera),
+    DECKS("decks", "Decks", Icons.Default.Style),
     LISTS("lists", "Lists", Icons.Default.SwapHoriz),
-    VALUE("value", "Collection value", Icons.AutoMirrored.Filled.ShowChart),
     /** Opened from the top, so that scanning is in the middle of the bar. */
     SETTINGS("settings", "Settings", Icons.Default.Person);
 
     companion object {
         /** The tab with this screen on it. */
         fun of(route: String?): TopLevelTab =
-            entries.find { it.route == route } ?: if (route?.substringBefore('/') in listOf("list", "friend", "chat")) LISTS else SETS
+            entries.find { it.route == route } ?: when (route?.substringBefore('/')) {
+                "list", "friend", "chat" -> LISTS
+                "built", "archetype", "deck" -> DECKS
+                "binder", "trade" -> COLLECTION
+                else -> SETS
+            }
     }
 }
 
@@ -337,6 +448,10 @@ private fun BanishdRoot(
     pricesViewModel: PricesViewModel,
     friendsViewModel: FriendsViewModel,
     chatViewModel: ChatViewModel,
+    copiesViewModel: CopiesViewModel,
+    tradesViewModel: TradesViewModel,
+    decksViewModel: DecksViewModel,
+    notificationsViewModel: NotificationsViewModel,
     linkedListId: String?,
     onLinkedListOpened: () -> Unit,
     newsTarget: NewsTarget?,
@@ -412,6 +527,20 @@ private fun BanishdRoot(
     val openFriend by friendsViewModel.open.collectAsState()
     val isChangingFriends by friendsViewModel.isBusy.collectAsState()
     var showsFriends by rememberSaveable { mutableStateOf(false) }
+    var collectionPart by rememberSaveable { mutableStateOf(CollectionPart.CARDS) }
+    var decksPart by rememberSaveable { mutableStateOf(DecksPart.OWN) }
+
+    val binders by copiesViewModel.binders.collectAsState()
+    val isChangingCopies by copiesViewModel.isBusy.collectAsState()
+    /** The cards that are chosen to be changed together, and the binder they are for if there is one. */
+    var chosenCards by remember { mutableStateOf<Set<String>?>(null) }
+    var chosenFor by remember { mutableStateOf<Binder?>(null) }
+    LaunchedEffect(selectedGame) { chosenCards = null }
+
+    val unseen by notificationsViewModel.unseen.collectAsState()
+    val isStartingTrade by tradesViewModel.isStarting.collectAsState()
+    val cardForTrade by tradesViewModel.picker.collectAsState()
+    val isChangingDecks by decksViewModel.isBusy.collectAsState()
     /** Whom the user is about to block or report. */
     var trouble by remember { mutableStateOf<Pair<String, Trouble>?>(null) }
 
@@ -467,25 +596,56 @@ private fun BanishdRoot(
     val isTopLevel = TopLevelTab.entries.any { it.route == currentRoute }
     fun openChat(name: String) = navController.navigate("chat/${Uri.encode(name)}") { launchSingleTop = true }
 
-    LaunchedEffect(newsTarget) {
-        when (newsTarget) {
-            null -> return@LaunchedEffect
+    /** The card may not be on this device. */
+    fun openCard(id: String) = notificationsViewModel.findCard(id, viewModel::showBanner, listsViewModel::showDetails)
+
+    fun openNews(target: NewsTarget) {
+        when (target) {
             is NewsTarget.Value -> {
-                viewModel.selectGame(newsTarget.game)
-                navController.openTab(TopLevelTab.VALUE.route, TopLevelTab.SETS.route, atTab = isTopLevel)
+                viewModel.selectGame(target.game)
+                collectionPart = CollectionPart.VALUE
+                navController.openTab(TopLevelTab.COLLECTION.route, TopLevelTab.SETS.route, atTab = isTopLevel)
             }
-            is NewsTarget.Chat -> openChat(newsTarget.name)
+            is NewsTarget.Card -> {
+                viewModel.selectGame(target.game)
+                openCard(target.id)
+            }
+            is NewsTarget.Chat -> openChat(target.name)
             NewsTarget.Friends -> {
                 showsFriends = true
                 navController.openTab(TopLevelTab.LISTS.route, TopLevelTab.SETS.route, atTab = isTopLevel)
             }
         }
-        onNewsOpened()
     }
 
-    // For the dot on the tab with the friends.
+    LaunchedEffect(newsTarget) {
+        if (newsTarget != null) {
+            openNews(newsTarget)
+            onNewsOpened()
+        }
+    }
+
+    LaunchedEffect(isStartingTrade) {
+        if (isStartingTrade) {
+            listsViewModel.hideDetails()
+            navController.navigate("trade") { launchSingleTop = true }
+            tradesViewModel.started()
+        }
+    }
+
+    fun openSet(id: String) {
+        viewModel.openSet(id)
+        navController.navigate("set/${URLEncoder.encode(id, "UTF-8")}")
+    }
+
+    fun openBuiltDeck(id: String) = navController.navigate("built/${Uri.encode(id)}") { launchSingleTop = true }
+
+    // For the dots on the tab with the friends and on the bell.
     LifecycleResumeEffect(account) {
-        if (account is AccountState.SignedIn) friendsViewModel.refresh()
+        if (account is AccountState.SignedIn) {
+            friendsViewModel.refresh()
+            notificationsViewModel.countUnseen()
+        }
         onPauseOrDispose {}
     }
 
@@ -501,7 +661,7 @@ private fun BanishdRoot(
             putExtra(Intent.EXTRA_SUBJECT, subject)
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        context.startActivity(Intent.createChooser(send, "Share list"))
+        context.startActivity(Intent.createChooser(send, "Share"))
     }
 
     fun shareLink(name: String, cards: Int, id: String) =
@@ -570,12 +730,18 @@ private fun BanishdRoot(
                                 ) {
                                     Icon(Icons.Default.Casino, contentDescription = "Duel mode", tint = TextSecondary)
                                 }
-                                IconButton(onClick = onToggleLightMode, modifier = Modifier.size(40.dp)) {
-                                    Icon(
-                                        imageVector = if (lightMode) Icons.Default.DarkMode else Icons.Default.LightMode,
-                                        contentDescription = if (lightMode) "Switch to dark mode" else "Switch to light mode",
-                                        tint = TextSecondary
-                                    )
+                                IconButton(
+                                    onClick = { navController.navigate("notifications") { launchSingleTop = true } },
+                                    modifier = Modifier.size(40.dp).tourTarget("notifications")
+                                ) {
+                                    val hasNews = unseen > 0 && account is AccountState.SignedIn
+                                    BadgedBox(badge = { if (hasNews) Badge(containerColor = VaultAccent) }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Notifications,
+                                            contentDescription = if (hasNews) "Notifications, $unseen new" else "Notifications",
+                                            tint = TextSecondary
+                                        )
+                                    }
                                 }
                                 IconButton(
                                     onClick = { navController.openTab(TopLevelTab.SETTINGS.route, TopLevelTab.SETS.route, atTab = isTopLevel) },
@@ -630,11 +796,7 @@ private fun BanishdRoot(
                         isSyncing = isSyncing,
                         onSelectCategory = viewModel::selectCategory,
                         onQueryChange = viewModel::updateSetsQuery,
-                        onSetClick = { setId ->
-                            viewModel.openSet(setId)
-                            val encoded = URLEncoder.encode(setId, "UTF-8")
-                            navController.navigate("set/$encoded")
-                        },
+                        onSetClick = ::openSet,
                         onInspectPrecon = viewModel::selectPreconForDetail,
                         onAddPreconToCollection = viewModel::addPreconToCollection,
                         onRemovePreconFromCollection = viewModel::removePreconFromCollection,
@@ -643,15 +805,6 @@ private fun BanishdRoot(
                         onDeleteCustomPrecon = viewModel::deleteCustomPrecon,
                         onToggleSetFavorite = viewModel::toggleSetFavorite,
                         onTogglePreconFavorite = viewModel::togglePreconFavorite,
-                        ranking = if (selectedGame == TcgGame.MTG) magicRanking else ranking,
-                        formats = if (selectedGame == TcgGame.MTG) formats else emptyList(),
-                        selectedFormat = format,
-                        onSelectFormat = metaViewModel::selectFormat,
-                        onLoadRanking = { metaViewModel.loadRanking(selectedGame) },
-                        onOpenArchetype = {
-                            metaViewModel.openArchetype(it) // before the screen could show the previous one's decks
-                            navController.navigate("archetype/${Uri.encode(it)}") { launchSingleTop = true }
-                        },
                         bottomContentPadding = floatingBarClearance
                     )
                 }
@@ -732,7 +885,16 @@ private fun BanishdRoot(
                     MetaDeckScreen(
                         state = state,
                         onBack = { navController.popBackStack() },
-                        onCreateList = listsViewModel::openForm,
+                        onBuild = { found ->
+                            if (account is AccountState.SignedIn) {
+                                val settings = DeckSettings(found.deck.name.take(80), formatOfMetaDeck(deckId, found.game), isPublic = false)
+                                decksViewModel.create(found.game, settings, copyOf = deckId, tell = viewModel::showBanner, onCreated = ::openBuiltDeck)
+                            } else {
+                                viewModel.showAccountSheet()
+                            }
+                        },
+                        isBuilding = isChangingDecks,
+                        onCreateList = { listsViewModel.openForm(it) },
                         onOpenCard = { listsViewModel.showVersions(gameOfMeta(deckId), it) },
                         onRetry = { metaViewModel.openDeck(deckId) },
                         bottomContentPadding = floatingBarClearance
@@ -763,7 +925,6 @@ private fun BanishdRoot(
                         onQueryChange = viewModel::updateSetCardQuery,
                         onFilterChange = viewModel::updateSetCardFilter,
                         onSortChange = viewModel::updateSetCardSort,
-                        onCardQuickAdd = viewModel::onCardQuickAdd,
                         onAdjustQuantity = viewModel::adjustCardQuantity,
                         onToggleCardFavorite = viewModel::toggleCardFavorite,
                         cardLists = cardLists,
@@ -772,43 +933,319 @@ private fun BanishdRoot(
                 }
 
                 composable(TopLevelTab.COLLECTION.route) {
-                    CollectionScreen(
-                        stats = stats,
-                        ownedCards = ownedCards,
-                        prices = ownedPrices,
-                        sort = collectionSort,
-                        onSortChange = viewModel::updateCollectionSort,
-                        query = collectionQuery,
-                        onQueryChange = viewModel::updateCollectionQuery,
-                        onAdjustQuantity = viewModel::adjustCardQuantity,
-                        onToggleCardFavorite = viewModel::toggleCardFavorite,
-                        cardLists = cardLists,
+                    val isSignedIn = account is AccountState.SignedIn
+                    val part = if (tourStep?.let { TOUR[it].target } == "collection") CollectionPart.VALUE else collectionPart
+                    // Again after each sync, which is when the server knows of new cards.
+                    LaunchedEffect(part, selectedGame, isSignedIn, syncStatus.lastSyncedAt) {
+                        if (isSignedIn) when (part) {
+                            CollectionPart.CARDS, CollectionPart.BINDERS -> copiesViewModel.loadPlaces(selectedGame)
+                            CollectionPart.TRADES -> tradesViewModel.load(selectedGame)
+                            else -> Unit
+                        }
+                    }
+                    Column {
+                        ChoicePills(
+                            options = CollectionPart.entries.map { it to it.label },
+                            selected = part,
+                            onSelect = {
+                                collectionPart = it
+                                chosenCards = null
+                            },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).tourTarget("collection")
+                        )
+                        when (part) {
+                            CollectionPart.CARDS -> {
+                                val unusual by copiesViewModel.unusual.collectAsState()
+                                val lastEdit by copiesViewModel.lastEdit.collectAsState()
+                                BackHandler(enabled = chosenCards != null) { chosenCards = null }
+                                CollectionScreen(
+                                    stats = stats,
+                                    ownedCards = ownedCards,
+                                    prices = ownedPrices,
+                                    sort = collectionSort,
+                                    onSortChange = viewModel::updateCollectionSort,
+                                    query = collectionQuery,
+                                    onQueryChange = viewModel::updateCollectionQuery,
+                                    onAdjustQuantity = viewModel::adjustCardQuantity,
+                                    onToggleCardFavorite = viewModel::toggleCardFavorite,
+                                    cardLists = cardLists,
+                                    unusualOf = { id -> viewModel.membersOf(id).flatMap { unusual[it].orEmpty() }.unusualAsText() },
+                                    chosen = chosenCards,
+                                    onChoose = {
+                                        if (chosenCards == null) chosenFor = null
+                                        if (isSignedIn) chosenCards = it else viewModel.showAccountSheet()
+                                    },
+                                    bulkBar = { shown ->
+                                        val chosen = chosenCards
+                                        val done = lastEdit
+                                        if (chosen != null) {
+                                            BulkBar(
+                                                chosen = chosen.size,
+                                                all = shown.size,
+                                                binders = (binders.of(selectedGame) as? Load.Ready)?.value.orEmpty(),
+                                                into = chosenFor,
+                                                isBusy = isChangingCopies,
+                                                onAll = { chosenCards = shown },
+                                                onNone = { chosenCards = emptySet() },
+                                                onClose = { chosenCards = null },
+                                                onDo = { action, text ->
+                                                    copiesViewModel.editMany(chosen.flatMap(viewModel::membersOf), action, text, viewModel::showBanner) {
+                                                        chosenCards = null
+                                                    }
+                                                }
+                                            )
+                                        } else if (done != null) {
+                                            UndoBar(done, isChangingCopies, { copiesViewModel.undoEdit(viewModel::showBanner) }, copiesViewModel::forgetEdit)
+                                        }
+                                    },
+                                    bottomContentPadding = floatingBarClearance
+                                )
+                            }
+                            CollectionPart.SETS -> {
+                                val startedSets by viewModel.startedSets.collectAsState()
+                                SetProgressScreen(
+                                    sets = startedSets,
+                                    lists = ownLists.orEmpty(),
+                                    isSignedIn = isSignedIn,
+                                    isBusy = isChangingCopies,
+                                    onOpen = ::openSet,
+                                    onToggleFavorite = viewModel::toggleSetFavorite,
+                                    onWantMissing = { set, list -> copiesViewModel.wantMissing(set, list, uniqueCardsOnly, viewModel::showBanner) },
+                                    onSignIn = viewModel::showAccountSheet,
+                                    bottomContentPadding = floatingBarClearance
+                                )
+                            }
+                            CollectionPart.BINDERS -> if (isSignedIn) {
+                                BindersScreen(
+                                    game = selectedGame,
+                                    state = binders.of(selectedGame),
+                                    isBusy = isChangingCopies,
+                                    onOpen = { navController.navigate("binder/${Uri.encode(it.id)}") { launchSingleTop = true } },
+                                    onSave = { name, kind, onDone -> copiesViewModel.saveBinder(null, name, kind, viewModel::showBanner, onDone) },
+                                    onRetry = { copiesViewModel.loadPlaces(selectedGame) },
+                                    bottomContentPadding = floatingBarClearance
+                                )
+                            } else {
+                                Message("Sign in to see this", "Note which binder or box each of your cards is in.", "Sign in", viewModel::showAccountSheet)
+                            }
+                            CollectionPart.TRADES -> if (isSignedIn) {
+                                val trades by tradesViewModel.trades.collectAsState()
+                                val isChangingTrades by tradesViewModel.isBusy.collectAsState()
+                                TradesScreen(
+                                    game = selectedGame,
+                                    state = trades.of(selectedGame),
+                                    isBusy = isChangingTrades,
+                                    onRecord = { tradesViewModel.start(selectedGame) },
+                                    onDelete = { id, undo, onDone -> tradesViewModel.delete(id, undo, viewModel::showBanner, onDone) },
+                                    onRetry = { tradesViewModel.load(selectedGame) },
+                                    bottomContentPadding = floatingBarClearance
+                                )
+                            } else {
+                                Message(
+                                    "Sign in to see this",
+                                    "Write down trades and sales, and see how much you gained or lost with each one.",
+                                    "Sign in",
+                                    viewModel::showAccountSheet
+                                )
+                            }
+                            CollectionPart.VALUE -> {
+                                val targets by pricesViewModel.targets.collectAsState()
+                                LaunchedEffect(selectedGame, portfolioRange, isSignedIn, syncStatus.lastSyncedAt) {
+                                    if (isSignedIn) portfolioViewModel.load(selectedGame, portfolioRange)
+                                }
+                                LaunchedEffect(isSignedIn, selectedGame) {
+                                    if (isSignedIn) {
+                                        pricesViewModel.loadAlerts()
+                                        pricesViewModel.loadTargets(selectedGame)
+                                    }
+                                }
+                                PortfolioScreen(
+                                    game = selectedGame,
+                                    state = portfolioStateOf(portfolioRange),
+                                    alerts = (priceAlerts as? Load.Ready)?.value?.alerts.orEmpty().filter { it.game == selectedGame },
+                                    onOpenAlert = { alert ->
+                                        val card = alert.card
+                                        if (card != null) listsViewModel.showDetails(card)
+                                        else listsViewModel.showVersions(alert.game, alert.cardName)
+                                    },
+                                    targets = (targets.of(selectedGame) as? Load.Ready)?.value.orEmpty(),
+                                    onOpenTarget = { openCard(it.cardId) },
+                                    range = portfolioRange,
+                                    onSelectRange = portfolioViewModel::selectRange,
+                                    onOpenCard = listsViewModel::showDetails,
+                                    onShowAll = { portfolioViewModel.showAll(selectedGame) },
+                                    onRetry = { portfolioViewModel.load(selectedGame, portfolioRange) },
+                                    onSignIn = viewModel::showAccountSheet,
+                                    bottomContentPadding = floatingBarClearance
+                                )
+                            }
+                        }
+                    }
+                }
+
+                composable(
+                    route = "binder/{binderId}",
+                    arguments = listOf(navArgument("binderId") { type = NavType.StringType })
+                ) { entry ->
+                    val binderId = entry.arguments?.getString("binderId").orEmpty()
+                    val unusual by copiesViewModel.unusual.collectAsState()
+                    val owned by remember(selectedGame) { copiesViewModel.owned(selectedGame) }.collectAsState(emptyList())
+                    LaunchedEffect(selectedGame, syncStatus.lastSyncedAt) { copiesViewModel.loadPlaces(selectedGame) }
+                    BinderScreen(
+                        binder = (binders.of(selectedGame) as? Load.Ready)?.value?.find { it.id == binderId },
+                        cards = owned,
+                        copies = unusual,
+                        isBusy = isChangingCopies,
+                        onBack = { navController.popBackStack() },
+                        onPutIn = {
+                            collectionPart = CollectionPart.CARDS
+                            chosenFor = it
+                            chosenCards = emptySet()
+                            navController.openTab(TopLevelTab.COLLECTION.route, TopLevelTab.SETS.route, atTab = false)
+                        },
+                        onTakeOut = { card, inside -> copiesViewModel.takeOut(card, inside, viewModel::showBanner) },
+                        onOpenCard = { listsViewModel.showDetails(it) },
+                        onSave = { name, kind, onDone -> copiesViewModel.saveBinder(binderId, name, kind, viewModel::showBanner, onDone) },
+                        onDelete = { copiesViewModel.deleteBinder(binderId, viewModel::showBanner) { navController.popBackStack() } },
                         bottomContentPadding = floatingBarClearance
                     )
                 }
 
-                composable(TopLevelTab.VALUE.route) {
-                    val isSignedIn = account is AccountState.SignedIn
-                    // Again after each sync, which is when the server knows of new cards.
-                    LaunchedEffect(selectedGame, portfolioRange, isSignedIn, syncStatus.lastSyncedAt) {
-                        if (isSignedIn) portfolioViewModel.load(selectedGame, portfolioRange)
-                    }
-                    LaunchedEffect(isSignedIn) { if (isSignedIn) pricesViewModel.loadAlerts() }
-                    PortfolioScreen(
-                        game = selectedGame,
-                        state = portfolioStateOf(portfolioRange),
-                        alerts = (priceAlerts as? Load.Ready)?.value?.alerts.orEmpty().filter { it.game == selectedGame },
-                        onOpenAlert = { alert ->
-                            val card = alert.card
-                            if (card != null) listsViewModel.showDetails(card)
-                            else listsViewModel.showVersions(alert.game, alert.cardName)
+                composable("trade") {
+                    val draft by tradesViewModel.draft.collectAsState()
+                    val prices by tradesViewModel.prices.collectAsState()
+                    val isSaving by tradesViewModel.isBusy.collectAsState()
+                    TradeFormScreen(
+                        draft = draft,
+                        prices = prices,
+                        isBusy = isSaving,
+                        onChange = tradesViewModel::update,
+                        onChangeCard = tradesViewModel::changeCard,
+                        onAddCard = tradesViewModel::openPicker,
+                        onSave = { moneyIn, moneyOut ->
+                            tradesViewModel.save(moneyIn, moneyOut, viewModel::showBanner) {
+                                viewModel.selectGame(draft.game)
+                                tradesViewModel.load(draft.game)
+                                collectionPart = CollectionPart.TRADES
+                                navController.popBackStack()
+                                if (navController.currentDestination?.route != TopLevelTab.COLLECTION.route) {
+                                    navController.openTab(TopLevelTab.COLLECTION.route, TopLevelTab.SETS.route, atTab = false)
+                                }
+                            }
                         },
-                        range = portfolioRange,
-                        onSelectRange = portfolioViewModel::selectRange,
-                        onOpenCard = listsViewModel::showDetails,
-                        onShowAll = { portfolioViewModel.showAll(selectedGame) },
-                        onRetry = { portfolioViewModel.load(selectedGame, portfolioRange) },
+                        onBack = { navController.popBackStack() },
+                        bottomContentPadding = floatingBarClearance
+                    )
+                }
+
+                composable("notifications") {
+                    val isSignedIn = account is AccountState.SignedIn
+                    val notifications by notificationsViewModel.notifications.collectAsState()
+                    LaunchedEffect(isSignedIn) { if (isSignedIn) notificationsViewModel.open() }
+                    NotificationsScreen(
+                        state = notifications.takeIf { isSignedIn },
+                        settings = {
+                            NotificationSettings(
+                                isSignedIn = isSignedIn,
+                                notifies = notifies,
+                                onNotify = pricesViewModel::setNotifies,
+                                onRefused = ::explainRefusal,
+                                onSignIn = viewModel::showAccountSheet
+                            )
+                        },
+                        onOpen = { openNews(NewsTarget.of(it.url)) },
+                        onClear = { notificationsViewModel.clear(viewModel::showBanner) },
+                        onRetry = notificationsViewModel::open,
                         onSignIn = viewModel::showAccountSheet,
+                        onBack = { navController.popBackStack() },
+                        bottomContentPadding = floatingBarClearance
+                    )
+                }
+
+                composable(TopLevelTab.DECKS.route) {
+                    val isSignedIn = account is AccountState.SignedIn
+                    val decks by decksViewModel.decks.collectAsState()
+                    val part = if (tourStep?.let { TOUR[it].target } == "nav-decks") DecksPart.OWN else decksPart
+                    LaunchedEffect(part, selectedGame, isSignedIn, format) {
+                        if (part == DecksPart.META) metaViewModel.loadRanking(selectedGame)
+                        else if (isSignedIn) decksViewModel.load(selectedGame)
+                    }
+                    Column {
+                        ChoicePills(
+                            options = DecksPart.entries.map { it to it.label },
+                            selected = part,
+                            onSelect = { decksPart = it },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                        if (part == DecksPart.META) {
+                            MetaDecksPart(
+                                game = selectedGame,
+                                ranking = if (selectedGame == TcgGame.MTG) magicRanking else ranking,
+                                formats = formats,
+                                selectedFormat = format,
+                                onSelectFormat = metaViewModel::selectFormat,
+                                onOpen = {
+                                    val archetype = if (selectedGame == TcgGame.MTG) magicArchetype(format.orEmpty(), it) else it
+                                    metaViewModel.openArchetype(archetype) // before the screen could show the previous one's decks
+                                    navController.navigate("archetype/${Uri.encode(archetype)}") { launchSingleTop = true }
+                                },
+                                onRetry = {
+                                    if (selectedGame == TcgGame.MTG) metaViewModel.loadFormats()
+                                    metaViewModel.loadRanking(selectedGame)
+                                },
+                                bottomContentPadding = floatingBarClearance
+                            )
+                        } else {
+                            DecksScreen(
+                                game = selectedGame,
+                                isCommunity = part == DecksPart.COMMUNITY,
+                                state = decks.of(selectedGame).takeIf { isSignedIn },
+                                isBusy = isChangingDecks,
+                                onOpen = ::openBuiltDeck,
+                                onCreate = { settings, text ->
+                                    decksViewModel.create(selectedGame, settings, text = text, tell = viewModel::showBanner, onCreated = ::openBuiltDeck)
+                                },
+                                onRetry = { decksViewModel.load(selectedGame) },
+                                onSignIn = viewModel::showAccountSheet,
+                                bottomContentPadding = floatingBarClearance
+                            )
+                        }
+                    }
+                }
+
+                composable(
+                    route = "built/{deckId}",
+                    arguments = listOf(navArgument("deckId") { type = NavType.StringType })
+                ) { entry ->
+                    val deckId = entry.arguments?.getString("deckId").orEmpty()
+                    val open by decksViewModel.open.collectAsState()
+                    val search by decksViewModel.search.collectAsState()
+                    LaunchedEffect(deckId, syncStatus.lastSyncedAt) { decksViewModel.openDeck(deckId) }
+                    val state = open?.takeIf { it.first == deckId }?.second ?: Load.Loading
+                    val deckGame = (state as? Load.Ready)?.value?.game ?: selectedGame
+                    BuiltDeckScreen(
+                        state = state,
+                        search = search,
+                        ownedByName = ownedByName,
+                        isBusy = isChangingDecks,
+                        onBack = { navController.popBackStack() },
+                        onSearch = { decksViewModel.search(deckGame, it) },
+                        onChangeCard = { section, name, delta -> decksViewModel.changeCard(section, name, delta, viewModel::showBanner) },
+                        onMoveCard = { card, to -> decksViewModel.moveCard(card, to, viewModel::showBanner) },
+                        onOpenCard = { listsViewModel.showVersions(deckGame, it) },
+                        onWantMissing = { listsViewModel.openForm(it.toOwnedDeck(), missingOnly = true) },
+                        onShareLink = { deck ->
+                            if (!deck.isPublic) viewModel.showBanner("Make the deck public so that others can open the link.")
+                            shareText(deck.name, "${deck.name}: $WEB_APP/decks/${deck.id}")
+                        },
+                        onShareText = { deck -> shareText(deck.name, deck.asText()) },
+                        onSave = { settings, onDone -> decksViewModel.save(deckId, settings, viewModel::showBanner, onDone) },
+                        onDelete = { decksViewModel.delete(deckId, viewModel::showBanner) { navController.popBackStack() } },
+                        onCopy = { deck ->
+                            val settings = DeckSettings(deck.name, deck.format, isPublic = false)
+                            decksViewModel.create(deck.game, settings, copyOf = deck.id, tell = viewModel::showBanner, onCreated = ::openBuiltDeck)
+                        },
+                        onRetry = { decksViewModel.openDeck(deckId) },
                         bottomContentPadding = floatingBarClearance
                     )
                 }
@@ -893,6 +1330,14 @@ private fun BanishdRoot(
                         onChat = { offer ->
                             if (offer != null) chatViewModel.write(name, offer)
                             openChat(name)
+                        },
+                        onRecord = { given, received ->
+                            tradesViewModel.start(game, name)
+                            for ((cards, isGiven) in listOf(given to true, received to false)) {
+                                for ((card, count) in cards) {
+                                    card.card?.let { tradesViewModel.add(isGiven, it.toEntity(), it.setCode.orEmpty(), card.foil, count) }
+                                }
+                            }
                         },
                         onRemove = {
                             friendsViewModel.remove(name, viewModel::showBanner, onDone = { navController.popBackStack() })
@@ -1015,6 +1460,20 @@ private fun BanishdRoot(
                                 onSignIn = viewModel::showAccountSheet
                             )
                         },
+                        pageSettings = {
+                            val page by friendsViewModel.page.collectAsState()
+                            val linkTo = { shown: PublicPage -> "$WEB_APP/people/${Uri.encode(shown.username)}" }
+                            LaunchedEffect(isSignedIn) { if (isSignedIn) friendsViewModel.loadPage() }
+                            PublicPageSettings(
+                                state = page.takeIf { isSignedIn },
+                                isBusy = isChangingFriends,
+                                onSave = { friendsViewModel.savePage(it, viewModel::showBanner) },
+                                onShare = { shareText("${it.username} on Banishd", linkTo(it)) },
+                                onOpen = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(linkTo(it)))) },
+                                onRetry = friendsViewModel::loadPage,
+                                onSignIn = viewModel::showAccountSheet
+                            )
+                        },
                         transferSettings = {
                             TransferSettings(
                                 game = selectedGame,
@@ -1075,7 +1534,22 @@ private fun BanishdRoot(
     }
 
     versions?.let {
-        VersionsSheet(it, onSelect = listsViewModel::chooseVersion, onDismiss = listsViewModel::closeVersions)
+        VersionsSheet(
+            it,
+            onSelect = listsViewModel::chooseVersion,
+            onAdd = listsViewModel::addVersion,
+            onDismiss = listsViewModel::closeVersions
+        )
+    }
+
+    cardForTrade?.let {
+        TradeCardSheet(
+            picker = it,
+            onQueryChange = tradesViewModel::search,
+            onSelectName = tradesViewModel::chooseName,
+            onSelect = tradesViewModel::choosePrinting,
+            onDismiss = tradesViewModel::closePicker
+        )
     }
 
     detailCard?.let { item ->

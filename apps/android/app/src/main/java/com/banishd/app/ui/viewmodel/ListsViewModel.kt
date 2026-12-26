@@ -99,6 +99,8 @@ data class ListFormState(
     val game: TcgGame,
     /** The tournament deck a new list is made from. */
     val deck: OwnedMetaDeck? = null,
+    /** Whether it starts out with only the cards the user lacks. */
+    val missingOnly: Boolean = false,
     val isSaving: Boolean = false,
     /** Null until known, and when that failed ([peopleError]). */
     val people: List<String>? = null,
@@ -311,6 +313,16 @@ class ListsViewModel(
         }
     }
 
+    /** Adds a copy of a version to the collection. The versions stay open, for more. */
+    fun addVersion(printing: CardPrintingOption) {
+        viewModelScope.launch {
+            repository.addFoundCard(printing.card)
+            _versions.value = _versions.value?.let { open ->
+                open.copy(printings = open.printings?.map { if (it.card.id == printing.card.id) it.copy(ownedQuantity = it.ownedQuantity + 1) else it })
+            }
+        }
+    }
+
     fun closeVersions() {
         versionsJob?.cancel()
         _versions.value = null
@@ -333,10 +345,10 @@ class ListsViewModel(
         _form.value = ListFormState(list, list?.game ?: game, people = if (list == null) emptyList() else null)
     }
 
-    /** For a new list with the cards of a tournament deck. */
-    fun openForm(deck: OwnedMetaDeck) {
+    /** For a new list with the cards of a deck. */
+    fun openForm(deck: OwnedMetaDeck, missingOnly: Boolean = false) {
         openForm(deck.game)
-        _form.value = _form.value?.copy(deck = deck)
+        _form.value = _form.value?.copy(deck = deck, missingOnly = missingOnly)
     }
 
     fun closeForm() {

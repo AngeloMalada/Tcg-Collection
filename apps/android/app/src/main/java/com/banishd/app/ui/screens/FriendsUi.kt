@@ -310,6 +310,8 @@ fun FriendScreen(
     onOpenCard: (TradeCard) -> Unit,
     /** Opens the chat, with an offer to send if there is one. */
     onChat: (offer: String?) -> Unit,
+    /** Writes the trade down, with how many copies of each card change hands. */
+    onRecord: (given: List<Pair<TradeCard, Int>>, received: List<Pair<TradeCard, Int>>) -> Unit,
     onRemove: () -> Unit,
     onTrouble: (Trouble) -> Unit,
     onRetry: () -> Unit,
@@ -356,7 +358,7 @@ fun FriendScreen(
                 return@LazyColumn
             }
             val (details, trade) = page.value
-            item(key = "trade") { TradeTable(name, friend.game, trade, onOpenCard, onChat) }
+            item(key = "trade") { TradeTable(name, friend.game, trade, onOpenCard, onChat, onRecord) }
             lists(details, onOpenList)
             item(key = "remove") {
                 TextButton(onClick = { asksToRemove = true }, modifier = Modifier.fillMaxWidth()) {
@@ -386,7 +388,14 @@ private fun LazyListScope.lists(friend: Friend, onOpenList: (String) -> Unit) {
 
 /** Both sides of a trade, where the user chooses how many copies of each card change hands. */
 @Composable
-private fun TradeTable(name: String, game: TcgGame, trade: Trade, onOpenCard: (TradeCard) -> Unit, onOffer: (String) -> Unit) {
+private fun TradeTable(
+    name: String,
+    game: TcgGame,
+    trade: Trade,
+    onOpenCard: (TradeCard) -> Unit,
+    onOffer: (String) -> Unit,
+    onRecord: (given: List<Pair<TradeCard, Int>>, received: List<Pair<TradeCard, Int>>) -> Unit
+) {
     if (trade.give.isEmpty() && trade.get.isEmpty()) {
         ListMessage(
             title = "Nothing to trade right now",
@@ -424,13 +433,23 @@ private fun TradeTable(name: String, game: TcgGame, trade: Trade, onOpenCard: (T
         Side("$name offers", game, trade.get, get, "Nothing on the trade lists of $name you can see is on your want lists.", onOpenCard) { card, count ->
             getting[card.key] = count
         }
-        Note("Set how many copies of each card change hands. Your collection stays as it is.")
+        Note("Set how many copies of each card change hands. Your collection changes once you record the trade.")
         ListActionButton(
             label = "Write as a message",
             onClick = { onOffer(trade.asOffer(give, get) { euros(it) }) },
             modifier = Modifier.fillMaxWidth(),
             icon = Icons.AutoMirrored.Filled.Chat,
             enabled = trade.give.sumOf(give) + trade.get.sumOf(get) > 0
+        )
+        // Of the others it is not known which version changes hands.
+        val sides = listOf(trade.give to give, trade.get to get).map { (cards, chosen) ->
+            cards.filter { it.card != null }.map { it to chosen(it) }.filter { (_, count) -> count > 0 }
+        }
+        ListActionButton(
+            label = "Record this trade",
+            onClick = { onRecord(sides[0], sides[1]) },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = sides.any { it.isNotEmpty() }
         )
     }
 }

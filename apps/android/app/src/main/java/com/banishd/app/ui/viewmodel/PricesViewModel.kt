@@ -47,6 +47,12 @@ class PricesViewModel(
     /** Whether this device shows notifications. */
     val notifies: StateFlow<Boolean> = _notifies.asStateFlow()
 
+    private val _targets = MutableStateFlow<Pair<TcgGame, Load<List<PriceTarget>>>?>(null)
+
+    /** The prices the user waits for, of the cards of one game. */
+    val targets: StateFlow<Pair<TcgGame, Load<List<PriceTarget>>>?> = _targets.asStateFlow()
+    private var targetsJob: Job? = null
+
     init {
         viewModelScope.launch {
             syncManager.account.collect {
@@ -109,12 +115,6 @@ class PricesViewModel(
             }
         }
     }
-
-    private val _targets = MutableStateFlow<Pair<TcgGame, Load<List<PriceTarget>>>?>(null)
-
-    /** The prices the user waits for, of the cards of one game. */
-    val targets: StateFlow<Pair<TcgGame, Load<List<PriceTarget>>>?> = _targets.asStateFlow()
-    private var targetsJob: Job? = null
 
     /** What was known stays until there is something newer. */
     fun loadTargets(game: TcgGame) {

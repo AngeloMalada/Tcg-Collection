@@ -608,6 +608,8 @@ fun CardDetailBottomSheet(
                 OwnedCopies("Owned copies", item.ownedQuantity) { onAdjustQuantity(it, null) }
             }
 
+            LocalCardCopies.current(item)
+
             CardListSteppers(card, lists)
         }
     }
@@ -677,6 +679,9 @@ private fun OwnedCopies(label: String, count: Int, onAdjust: (Int) -> Unit) {
 
 /** Shows what a card costs, cost before and cost the user, who owns some copies, if the server knows them. */
 val LocalCardPrices = staticCompositionLocalOf<@Composable (TcgCardEntity, owned: Int) -> Unit> { { _, _ -> } }
+
+/** Shows what the user's copies of a card are like, and what else there is to do with it. */
+val LocalCardCopies = staticCompositionLocalOf<@Composable (CardWithCollection) -> Unit> { {} }
 
 /** How the card detail sheet shows and changes what is on the user's lists. */
 class CardListActions(

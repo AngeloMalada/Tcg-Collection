@@ -35,13 +35,21 @@ sealed interface NewsTarget {
     data class Chat(val name: String) : NewsTarget
     data object Friends : NewsTarget
 
+    /** A card whose price the user waited for. */
+    data class Card(val game: TcgGame, val id: String) : NewsTarget
+
     companion object {
         private val CHAT = Regex(".*/friends/([^/]+)/chat")
+        private val CARD = Regex(".*/(yugioh|mtg)/card/([^/?]+)")
 
         /** From where the notification leads in the web app. */
         fun of(url: String): NewsTarget = when {
             CHAT.matches(url) -> Chat(URLDecoder.decode(CHAT.find(url)!!.groupValues[1], "UTF-8"))
             url.endsWith("/friends") -> Friends
+            CARD.matches(url) -> {
+                val (game, id) = CARD.find(url)!!.destructured
+                Card(if (game == "mtg") TcgGame.MTG else TcgGame.YUGIOH, URLDecoder.decode(id, "UTF-8"))
+            }
             else -> Value(if (url.contains("/mtg/")) TcgGame.MTG else TcgGame.YUGIOH)
         }
     }
@@ -106,6 +114,7 @@ class NewsNotifier(private val context: Context, private val prefs: SharedPrefer
         val (channel, name) = when (target) {
             is NewsTarget.Value -> "price-alerts" to "Price alerts"
             is NewsTarget.Chat -> "messages" to "Messages"
+            is NewsTarget.Card -> "target-prices" to "Target prices"
             NewsTarget.Friends -> "friends" to "Friend requests"
         }
         val importance =

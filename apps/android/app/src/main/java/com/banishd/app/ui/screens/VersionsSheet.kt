@@ -19,7 +19,7 @@ import com.banishd.app.ui.viewmodel.CardVersions
 /** For a card in any version: its printings, to choose one whose details to see. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VersionsSheet(versions: CardVersions, onSelect: (CardPrintingOption) -> Unit, onDismiss: () -> Unit) {
+fun VersionsSheet(versions: CardVersions, onSelect: (CardPrintingOption) -> Unit, onAdd: (CardPrintingOption) -> Unit, onDismiss: () -> Unit) {
     val prices = rememberPrices(versions.printings)
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = VaultSurface, contentColor = TextPrimary) {
         LazyColumn(
@@ -33,7 +33,7 @@ fun VersionsSheet(versions: CardVersions, onSelect: (CardPrintingOption) -> Unit
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
-                SheetNote("Choose a version to see its details.")
+                SheetNote("Choose a version to see its details, or press + to add it to your collection.")
             }
             when {
                 versions.printings == null -> item(key = "loading") { SheetLoading("Finding versions...") }
@@ -41,7 +41,7 @@ fun VersionsSheet(versions: CardVersions, onSelect: (CardPrintingOption) -> Unit
                     SheetNote("No versions found. Check your connection and try again.")
                 }
                 else -> items(versions.printings, key = { it.card.id }) { printing ->
-                    PrintingRow(printing, prices[printing.card.id], selected = false, onClick = { onSelect(printing) })
+                    PrintingRow(printing, prices[printing.card.id], selected = false, onClick = { onSelect(printing) }, onAdd = { onAdd(printing) })
                 }
             }
         }

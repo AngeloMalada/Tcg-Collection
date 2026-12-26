@@ -109,15 +109,6 @@ class TcgRepository(
     fun observePreconCards(preconId: String): Flow<List<PreconCardDetail>> =
         dao.observePreconCardDetails(preconId)
 
-    suspend fun toggleOrAddCard(cardId: String) {
-        val current = dao.getCollectionEntry(cardId)?.quantity ?: 0
-        if (current == 0) {
-            dao.setCardQuantity(cardId, 1)
-        } else {
-            dao.adjustCardQuantity(cardId, 1)
-        }
-    }
-
     /** With a [kind], changes the foil copies or the others; otherwise foil ones go last. */
     suspend fun adjustCardQuantity(cardId: String, delta: Int, kind: CopyKind? = null) {
         dao.changeCopies(cardId, delta, foil = if (kind == CopyKind.FOIL) delta else 0)

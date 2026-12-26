@@ -42,6 +42,10 @@ class FriendsViewModel(private val syncManager: SyncManager, private val api: Ap
     /** While a request is answered or sent. */
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
+    private val _page = MutableStateFlow<Load<PublicPage>>(Load.Loading)
+    /** The user's page on the web. */
+    val page: StateFlow<Load<PublicPage>> = _page.asStateFlow()
+
     init {
         viewModelScope.launch {
             syncManager.account.collect {
@@ -56,10 +60,6 @@ class FriendsViewModel(private val syncManager: SyncManager, private val api: Ap
             }
         }
     }
-
-    private val _page = MutableStateFlow<Load<PublicPage>>(Load.Loading)
-    /** The user's page on the web. */
-    val page: StateFlow<Load<PublicPage>> = _page.asStateFlow()
 
     fun loadPage() {
         viewModelScope.launch {

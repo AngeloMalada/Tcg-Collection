@@ -51,11 +51,8 @@ import com.banishd.app.data.local.model.PreconWithSummary
 import com.banishd.app.data.local.model.SetWithProgress
 import com.banishd.app.data.model.SetCategoryClassifier
 import com.banishd.app.data.model.TcgGame
-import com.banishd.app.data.model.magicArchetype
 import com.banishd.app.data.model.TradeMatcher
 import com.banishd.app.data.remote.FoundCard
-import com.banishd.app.data.remote.MagicFormat
-import com.banishd.app.data.remote.MetaRanking
 import com.banishd.app.data.repository.CardSearch
 import com.banishd.app.ui.components.FavoriteStarButton
 import com.banishd.app.ui.components.VaultSearchBar
@@ -71,7 +68,6 @@ import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.theme.VaultSurfaceElevated
 import com.banishd.app.ui.tourTarget
-import com.banishd.app.ui.viewmodel.Load
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -101,18 +97,8 @@ fun SetsScreen(
     onDeleteCustomPrecon: (String) -> Unit,
     onToggleSetFavorite: (String) -> Unit,
     onTogglePreconFavorite: (String) -> Unit,
-    ranking: Load<MetaRanking>,
-    /** The formats of Magic there are tournament decks for, and the one [ranking] is of. */
-    formats: List<MagicFormat>,
-    selectedFormat: String?,
-    onSelectFormat: (String) -> Unit,
-    onLoadRanking: () -> Unit,
-    onOpenArchetype: (String) -> Unit,
     bottomContentPadding: Dp = 24.dp
 ) {
-    val hasMeta = selectedGame == TcgGame.YUGIOH || formats.isNotEmpty()
-    val isMeta = hasMeta && selectedCategory == SetCategoryClassifier.META_CATEGORY
-    LaunchedEffect(isMeta, selectedGame) { if (isMeta) onLoadRanking() }
     var inspectedPrecon by remember { mutableStateOf<PreconWithSummary?>(null) }
     var showCreatePreconDialog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -170,7 +156,7 @@ fun SetsScreen(
 
     val isCards = selectedCategory == SetCategoryClassifier.CARDS_CATEGORY
     // Below the sets with the same name, wherever sets are shown.
-    val showsCards = !isMeta && selectedCategory != SetCategoryClassifier.PRECONS_CATEGORY
+    val showsCards = selectedCategory != SetCategoryClassifier.PRECONS_CATEGORY
     val visibleCards = if (showsCards) cardSearch.cards else emptyList()
 
     Column(
@@ -195,7 +181,7 @@ fun SetsScreen(
             }
         }
 
-        if (groupedSets.isNotEmpty() || precons.isNotEmpty() || isMeta || isCards || query.isNotBlank()) {
+        if (groupedSets.isNotEmpty() || precons.isNotEmpty() || isCards || query.isNotBlank()) {
             Spacer(modifier = Modifier.height(10.dp))
             val pills = rememberLazyListState()
             // The chosen pill may be past the edge of the screen.
@@ -208,7 +194,6 @@ fun SetsScreen(
                     groupedSets.forEach { add(it.first) }
                     if (selectedGame == TcgGame.MTG) add(SetCategoryClassifier.UNIVERSES_BEYOND_CATEGORY)
                     add(SetCategoryClassifier.PRECONS_CATEGORY)
-                    if (hasMeta) add(SetCategoryClassifier.META_CATEGORY)
                     add(null)
                 }
                 val index = categories.indexOf(selectedCategory)
@@ -259,17 +244,6 @@ fun SetsScreen(
                     )
                 }
 
-                if (hasMeta) {
-                    item(key = SetCategoryClassifier.META_CATEGORY) {
-                        CategoryPill(
-                            label = "Meta",
-                            count = (ranking as? Load.Ready)?.value?.archetypes?.size,
-                            selected = isMeta,
-                            onClick = { onSelectCategory(SetCategoryClassifier.META_CATEGORY) }
-                        )
-                    }
-                }
-
                 item(key = "ALL") {
                     CategoryPill(
                         label = "All",
@@ -283,28 +257,7 @@ fun SetsScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        if (isMeta) {
-            if (selectedGame == TcgGame.MTG) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp)
-                ) {
-                    items(formats, key = { it.id }) { format ->
-                        CategoryPill(format.name, count = null, format.id == selectedFormat) { onSelectFormat(format.id) }
-                    }
-                }
-            }
-            MetaRankingList(
-                game = selectedGame,
-                ranking = ranking,
-                query = query,
-                onOpen = { onOpenArchetype(if (selectedGame == TcgGame.MTG) magicArchetype(selectedFormat.orEmpty(), it) else it) },
-                onRetry = onLoadRanking,
-                bottomContentPadding = bottomContentPadding
-            )
-        } else if (!showPreconsSection && visibleSetGroups.isEmpty() && visibleCards.isEmpty()) {
+        if (!showPreconsSection && visibleSetGroups.isEmpty() && visibleCards.isEmpty()) {
             val (title, note) = emptyMessage(selectedGame, isCards, showsCards, query, cardSearch, isSyncing)
             Surface(
                 color = VaultSurface,
@@ -614,7 +567,7 @@ private fun CategoryPill(
 }
 
 @Composable
-private fun SetListCard(
+internal fun SetListCard(
     item: SetWithProgress,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
