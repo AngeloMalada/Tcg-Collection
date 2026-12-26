@@ -165,7 +165,7 @@ function useRename(shown: string) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
-      <h2 className="mono mb-1.5 pl-1 uppercase">{title}</h2>
+      <h2 className="mono mb-1.5 pl-1 uppercase text-accent">{title}</h2>
       <div className="panel px-3.5 py-3">{children}</div>
     </section>
   )

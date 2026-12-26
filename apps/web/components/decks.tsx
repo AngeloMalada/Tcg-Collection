@@ -39,7 +39,7 @@ export function Decks(props: {
             key={key}
             type="button"
             aria-pressed={key === section}
-            className="press h-9 flex-1 rounded-md text-sm text-dim aria-pressed:bg-raised aria-pressed:font-semibold aria-pressed:text-ink"
+            className="press h-9 flex-1 rounded-md text-sm text-dim aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-on-primary"
             onClick={() => setSection(key)}
           >
             {SECTIONS[key]}

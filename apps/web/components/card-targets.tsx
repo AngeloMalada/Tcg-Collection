@@ -101,7 +101,7 @@ export function CardTargets({ card }: { card: ShownCard }) {
           </label>
           {card.game === 'MTG' && (
             <label className="col-span-2 flex items-center gap-2 text-sm">
-              <input name="foil" type="checkbox" className="size-4 accent-(--primary)" />
+              <input name="foil" type="checkbox" className="size-4 accent-(--accent)" />
               The foil version
             </label>
           )}

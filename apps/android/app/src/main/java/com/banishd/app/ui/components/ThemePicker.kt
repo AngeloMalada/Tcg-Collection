@@ -20,29 +20,69 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.banishd.app.ui.theme.AppTheme
+import com.banishd.app.ui.theme.Look
 import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.VaultAccent
+import com.banishd.app.ui.theme.VaultPalette
 
-/** All themes next to each other. The one that is pressed is on right away. */
+/** All themes next to each other, and the accents of the one that is on. What is pressed is on right away. */
 @Composable
-fun ThemePicker(selected: AppTheme, onSelect: (AppTheme) -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (row in AppTheme.entries.chunked(3)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (theme in row) ThemeOption(theme, theme == selected, { onSelect(theme) }, Modifier.weight(1f))
+fun ThemePicker(look: Look, onChange: (Look) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (row in AppTheme.entries.chunked(3)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (theme in row) {
+                        Option(theme.label, theme == look.theme, { onChange(look.copy(theme = theme)) }, Modifier.weight(1f)) {
+                            ThemeSwatch(look.paletteOf(theme))
+                        }
+                    }
+                }
+            }
+        }
+        if (look.theme.accents.isNotEmpty()) {
+            Text("Accent", style = MaterialTheme.typography.titleMedium, color = TextPrimary, modifier = Modifier.padding(top = 4.dp))
+            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (accent in look.theme.accents) {
+                    Option(
+                        label = accent.label,
+                        isSelected = accent == look.accentOf(look.theme),
+                        onSelect = { onChange(look.copy(accents = look.accents + (look.theme to accent))) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(Modifier.size(24.dp).background(accent.color, CircleShape))
+                    }
+                }
             }
         }
     }
 }
 
+/** The colours of a theme, whichever one is on. */
 @Composable
-private fun ThemeOption(theme: AppTheme, isSelected: Boolean, onSelect: () -> Unit, modifier: Modifier) {
+private fun ThemeSwatch(palette: VaultPalette) = Box(
+    modifier = Modifier
+        .size(24.dp)
+        .background(palette.background, CircleShape)
+        .border(1.dp, palette.textMuted, CircleShape),
+    contentAlignment = Alignment.Center
+) {
+    Box(
+        Modifier
+            .size(14.dp)
+            .background(Brush.horizontalGradient(0.5f to palette.primary, 0.5f to palette.accent), CircleShape)
+    )
+}
+
+@Composable
+private fun Option(label: String, isSelected: Boolean, onSelect: () -> Unit, modifier: Modifier, swatch: @Composable () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Surface(
         modifier = modifier
@@ -58,19 +98,9 @@ private fun ThemeOption(theme: AppTheme, isSelected: Boolean, onSelect: () -> Un
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            // The colours of this theme, whichever one is on.
-            val palette = theme.palette
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .background(palette.background, CircleShape)
-                    .border(1.dp, palette.textMuted, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(Modifier.size(12.dp).background(palette.primary, CircleShape))
-            }
+            swatch()
             Text(
-                text = theme.label,
+                text = label,
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextPrimary,
                 maxLines = 1,

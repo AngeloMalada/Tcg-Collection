@@ -31,6 +31,7 @@ data class VaultPalette(
     val primary: Color,
     val onPrimary: Color,
     val accent: Color,
+    val onAccent: Color,
     val highlight: Color,
     /** Collected state & completion. */
     val emerald: Color,
@@ -40,13 +41,30 @@ data class VaultPalette(
     val subtleBorder: Color
 )
 
+/** The accents, which contrast with the main colour of the themes that offer them. The web app has the same ones. */
+enum class Accent(val key: String, val label: String, val color: Color) {
+    YELLOW("yellow", "Yellow", Color(0xFFFDE047)),
+    MINT("mint", "Mint", Color(0xFF5EEAD4)),
+    PINK("pink", "Pink", Color(0xFFFF8FD0)),
+    PEACH("peach", "Peach", Color(0xFFFFB38A)),
+    SKY("sky", "Sky", Color(0xFF38BDF8)),
+    TEAL("teal", "Teal", Color(0xFF2DD4BF)),
+    CREAM("cream", "Cream", Color(0xFFFDE9B0)),
+    LILAC("lilac", "Lilac", Color(0xFFC4B5FD)),
+    ORANGE("orange", "Orange", Color(0xFFFB923C)),
+    ROSE("rose", "Rose", Color(0xFFFF8FA3)),
+    RED("red", "Red", Color(0xFFFF6B6B)),
+    GOLD("gold", "Gold", Color(0xFFFCD34D))
+}
+
 /**
  * The colour themes, in the order they are offered. The web app has the same ones, see its globals.css.
- * [key] is what is saved.
+ * [key] is what is saved. [palette] has the first of the [accents]; white and black have only their own.
  */
-enum class AppTheme(val key: String, val label: String, val palette: VaultPalette) {
+enum class AppTheme(val key: String, val label: String, val accents: List<Accent>, val palette: VaultPalette) {
     PURPLE(
         "purple", "Purple",
+        listOf(Accent.YELLOW, Accent.MINT, Accent.PINK, Accent.PEACH),
         VaultPalette(
             isLight = false,
             background = Color(0xFF0D0818),
@@ -55,8 +73,9 @@ enum class AppTheme(val key: String, val label: String, val palette: VaultPalett
             gold = Color(0xFFF59E0B),
             primary = Color(0xFF7B3FF2),
             onPrimary = Color(0xFFFFFFFF),
-            accent = Color(0xFFA97CFF),
-            highlight = Color(0xFFA97CFF),
+            accent = Accent.YELLOW.color,
+            onAccent = Color(0xFF0D0818),
+            highlight = Accent.YELLOW.color,
             emerald = Color(0xFF22C55E),
             textPrimary = Color(0xFFF6F2FF),
             textSecondary = Color(0xFFB6AAD0),
@@ -66,6 +85,7 @@ enum class AppTheme(val key: String, val label: String, val palette: VaultPalett
     ),
     ORANGE(
         "orange", "Orange",
+        listOf(Accent.SKY, Accent.TEAL, Accent.CREAM, Accent.LILAC),
         VaultPalette(
             isLight = false,
             background = Color(0xFF140C06),
@@ -74,8 +94,9 @@ enum class AppTheme(val key: String, val label: String, val palette: VaultPalett
             gold = Color(0xFFFACC15),
             primary = Color(0xFFC2410C),
             onPrimary = Color(0xFFFFFFFF),
-            accent = Color(0xFFFB923C),
-            highlight = Color(0xFFFB923C),
+            accent = Accent.SKY.color,
+            onAccent = Color(0xFF140C06),
+            highlight = Accent.SKY.color,
             emerald = Color(0xFF22C55E),
             textPrimary = Color(0xFFFFF6EF),
             textSecondary = Color(0xFFD0B8A5),
@@ -85,16 +106,18 @@ enum class AppTheme(val key: String, val label: String, val palette: VaultPalett
     ),
     BLUE(
         "blue", "Blue",
+        listOf(Accent.ORANGE, Accent.YELLOW, Accent.ROSE, Accent.MINT),
         VaultPalette(
             isLight = false,
             background = Color(0xFF070D1A),
             surface = Color(0xFF0D1628),
             surfaceElevated = Color(0xFF15223B),
-            gold = Color(0xFFF59E0B),
+            gold = Color(0xFFFACC15),
             primary = Color(0xFF2563EB),
             onPrimary = Color(0xFFFFFFFF),
-            accent = Color(0xFF60A5FA),
-            highlight = Color(0xFF60A5FA),
+            accent = Accent.ORANGE.color,
+            onAccent = Color(0xFF070D1A),
+            highlight = Accent.ORANGE.color,
             emerald = Color(0xFF22C55E),
             textPrimary = Color(0xFFF1F6FF),
             textSecondary = Color(0xFFA9B9D4),
@@ -104,6 +127,7 @@ enum class AppTheme(val key: String, val label: String, val palette: VaultPalett
     ),
     GREEN(
         "green", "Green",
+        listOf(Accent.RED, Accent.GOLD, Accent.PEACH, Accent.LILAC),
         VaultPalette(
             isLight = false,
             background = Color(0xFF07130C),
@@ -112,8 +136,9 @@ enum class AppTheme(val key: String, val label: String, val palette: VaultPalett
             gold = Color(0xFFF59E0B),
             primary = Color(0xFF15803D),
             onPrimary = Color(0xFFFFFFFF),
-            accent = Color(0xFF4ADE80),
-            highlight = Color(0xFF4ADE80),
+            accent = Accent.RED.color,
+            onAccent = Color(0xFF07130C),
+            highlight = Accent.RED.color,
             emerald = Color(0xFF22C55E),
             textPrimary = Color(0xFFF0FDF4),
             textSecondary = Color(0xFFA8C7B3),
@@ -123,6 +148,7 @@ enum class AppTheme(val key: String, val label: String, val palette: VaultPalett
     ),
     WHITE(
         "white", "White",
+        emptyList(),
         VaultPalette(
             isLight = true,
             background = Color(0xFFF6F6F6),
@@ -132,6 +158,7 @@ enum class AppTheme(val key: String, val label: String, val palette: VaultPalett
             primary = Color(0xFF111111),
             onPrimary = Color(0xFFFFFFFF),
             accent = Color(0xFF111111),
+            onAccent = Color(0xFFFFFFFF),
             highlight = Color(0xFFFFFFFF),
             emerald = Color(0xFF137638),
             textPrimary = Color(0xFF111111),
@@ -142,6 +169,7 @@ enum class AppTheme(val key: String, val label: String, val palette: VaultPalett
     ),
     BLACK(
         "black", "Black",
+        emptyList(),
         VaultPalette(
             isLight = false,
             background = Color(0xFF000000),
@@ -151,6 +179,7 @@ enum class AppTheme(val key: String, val label: String, val palette: VaultPalett
             primary = Color(0xFFFFFFFF),
             onPrimary = Color(0xFF000000),
             accent = Color(0xFFFFFFFF),
+            onAccent = Color(0xFF000000),
             highlight = Color(0xFFFFFFFF),
             emerald = Color(0xFF22C55E),
             textPrimary = Color(0xFFFFFFFF),
@@ -165,6 +194,19 @@ enum class AppTheme(val key: String, val label: String, val palette: VaultPalett
     }
 }
 
+/** The theme that is on, and the accent chosen for each theme. */
+@Immutable
+data class Look(val theme: AppTheme, val accents: Map<AppTheme, Accent> = emptyMap()) {
+    val palette: VaultPalette get() = paletteOf(theme)
+
+    fun accentOf(theme: AppTheme): Accent? = accents[theme]?.takeIf { it in theme.accents } ?: theme.accents.firstOrNull()
+
+    fun paletteOf(theme: AppTheme): VaultPalette {
+        val accent = accentOf(theme) ?: return theme.palette
+        return theme.palette.copy(accent = accent.color, highlight = accent.color)
+    }
+}
+
 val LocalVaultPalette = staticCompositionLocalOf { AppTheme.PURPLE.palette }
 
 val VaultBackground: Color
@@ -175,14 +217,17 @@ val VaultSurfaceElevated: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.surfaceElevated
 val VaultGold: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.gold
-/** Behind [VaultOnPrimary]: main buttons, chosen filters, the scan button. */
+/** Behind [VaultOnPrimary]: main buttons, chosen filters. */
 val VaultPrimary: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.primary
 val VaultOnPrimary: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.onPrimary
-/** The same colour as a line, an icon or text. */
+/** A contrasting colour, for lines, icons, text and what should stand out. */
 val VaultAccent: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.accent
+/** On something filled with [VaultAccent]: the scan button, and how much is new. */
+val VaultOnAccent: Color
+    @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.onAccent
 /** The accent on something dark whatever the theme: the camera, and the tour's shade. */
 val VaultHighlight: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.highlight
@@ -201,8 +246,10 @@ val MonoFont = FontFamily.Monospace
 
 private fun colorSchemeFor(p: VaultPalette) = if (p.isLight) {
     lightColorScheme(
-        primary = p.primary,
-        onPrimary = p.onPrimary,
+        // What Material colours by itself: text buttons, checkboxes, spinners. Big buttons name the main colour.
+        primary = p.accent,
+        onPrimary = p.onAccent,
+        surfaceTint = p.primary,
         secondary = p.textSecondary,
         onSecondary = p.surface,
         tertiary = p.emerald,
@@ -217,8 +264,10 @@ private fun colorSchemeFor(p: VaultPalette) = if (p.isLight) {
     )
 } else {
     darkColorScheme(
-        primary = p.primary,
-        onPrimary = p.onPrimary,
+        // What Material colours by itself: text buttons, checkboxes, spinners. Big buttons name the main colour.
+        primary = p.accent,
+        onPrimary = p.onAccent,
+        surfaceTint = p.primary,
         secondary = p.textSecondary,
         onSecondary = p.background,
         tertiary = p.emerald,
@@ -265,8 +314,8 @@ private val VaultTypography = Typography(
 )
 
 @Composable
-fun BanishdTheme(theme: AppTheme, content: @Composable () -> Unit) {
-    val palette = theme.palette
+fun BanishdTheme(look: Look, content: @Composable () -> Unit) {
+    val palette = look.palette
     CompositionLocalProvider(LocalVaultPalette provides palette) {
         MaterialTheme(
             colorScheme = colorSchemeFor(palette),

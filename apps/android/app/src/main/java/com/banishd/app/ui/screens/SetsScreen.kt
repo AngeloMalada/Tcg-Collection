@@ -61,10 +61,10 @@ import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
+import com.banishd.app.ui.theme.VaultOnAccent
+import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultEmerald
 import com.banishd.app.ui.theme.VaultGold
-import com.banishd.app.ui.theme.VaultOnPrimary
-import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.theme.VaultSurfaceElevated
 import com.banishd.app.ui.tourTarget
@@ -304,7 +304,7 @@ fun SetsScreen(
                                 fontFamily = MonoFont,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = TextMuted
+                                color = VaultAccent
                             )
                             Text(
                                 text = "${categorySets.size}",
@@ -342,7 +342,7 @@ fun SetsScreen(
                                 fontFamily = MonoFont,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = TextMuted
+                                color = VaultAccent
                             )
                             Surface(
                                 modifier = Modifier
@@ -484,7 +484,7 @@ private fun CardsHeader(count: Int, offline: Boolean) {
             fontFamily = MonoFont,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = TextMuted
+            color = VaultAccent
         )
         Text("$count", fontFamily = MonoFont, style = MaterialTheme.typography.labelMedium, color = TextMuted)
     }
@@ -520,17 +520,17 @@ private fun CategoryPill(
     onClick: () -> Unit
 ) {
     val bgColor by animateColorAsState(
-        targetValue = if (selected) VaultPrimary else VaultSurface,
+        targetValue = if (selected) VaultAccent else VaultSurface,
         animationSpec = tween(180),
         label = "catBg"
     )
     val textColor by animateColorAsState(
-        targetValue = if (selected) VaultOnPrimary else TextSecondary,
+        targetValue = if (selected) VaultOnAccent else TextSecondary,
         animationSpec = tween(180),
         label = "catText"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) VaultPrimary else SubtleBorder,
+        targetValue = if (selected) VaultAccent else SubtleBorder,
         animationSpec = tween(180),
         label = "catBorder"
     )
@@ -559,7 +559,7 @@ private fun CategoryPill(
                     text = "$count",
                     fontFamily = MonoFont,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (selected) VaultOnPrimary.copy(alpha = 0.8f) else TextMuted
+                    color = if (selected) VaultOnAccent.copy(alpha = 0.8f) else TextMuted
                 )
             }
         }

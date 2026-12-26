@@ -90,7 +90,7 @@ function TradeTable({ slug, name, trade }: { slug: GameSlug; name: string; trade
 
   const column = (title: string, rows: typeof give, none: string) => (
     <section>
-      <h3 className="mono mt-5 flex justify-between font-semibold uppercase">
+      <h3 className="mono mt-5 flex justify-between font-semibold uppercase text-accent">
         {title}
         <span>{cards(countCards(rows))}</span>
       </h3>

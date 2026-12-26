@@ -21,7 +21,7 @@ export function PriceTargets({ slug, targets }: { slug: GameSlug; targets: Price
   const sorted = targets.toSorted((a, b) => Number(b.reachedPrice !== null) - Number(a.reachedPrice !== null))
   return (
     <section className="mt-5">
-      <h2 className="mono font-semibold uppercase">Target prices</h2>
+      <h2 className="mono font-semibold uppercase text-accent">Target prices</h2>
       <ul className="mt-2 grid grid-cols-1 gap-2 lg:grid-cols-2">
         {sorted.map((target) => (
           <li key={target.id} className={`panel relative flex items-center gap-2.5 px-2.5 py-2 ${target.reachedPrice !== null ? 'border-emerald/55' : ''}`}>

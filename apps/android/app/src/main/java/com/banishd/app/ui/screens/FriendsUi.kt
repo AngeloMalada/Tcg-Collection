@@ -64,6 +64,8 @@ import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.VaultEmerald
+import com.banishd.app.ui.theme.VaultAccent
+import com.banishd.app.ui.theme.VaultOnAccent
 import com.banishd.app.ui.theme.VaultOnPrimary
 import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
@@ -93,7 +95,7 @@ fun ListsOrFriends(showsFriends: Boolean, news: Int, onSelect: (friends: Boolean
                         .weight(1f)
                         .clip(RoundedCornerShape(6.dp))
                         .selectable(selected, role = Role.Tab) { onSelect(isFriends) },
-                    color = if (selected) VaultSurfaceElevated else VaultSurface
+                    color = if (selected) VaultPrimary else VaultSurface
                 ) {
                     Row(
                         modifier = Modifier.padding(vertical = 9.dp),
@@ -103,18 +105,18 @@ fun ListsOrFriends(showsFriends: Boolean, news: Int, onSelect: (friends: Boolean
                         Text(
                             text = if (isFriends) "Friends" else "Lists",
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) TextPrimary else TextMuted
+                            color = if (selected) VaultOnPrimary else TextMuted
                         )
                         if (isFriends && news > 0) {
                             Surface(
-                                color = VaultPrimary,
+                                color = VaultAccent,
                                 shape = CircleShape,
                                 modifier = Modifier.semantics { contentDescription = "$news unread messages and requests" }
                             ) {
                                 Text(
                                     text = "$news",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = VaultOnPrimary,
+                                    color = VaultOnAccent,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
                                 )
                             }
@@ -266,8 +268,8 @@ private fun Person(name: String, details: String? = null, onClick: (() -> Unit)?
 @Composable
 private fun ChatButton(name: String, unread: Int, onClick: () -> Unit) = Surface(
     onClick = onClick,
-    color = if (unread > 0) VaultPrimary else VaultSurfaceElevated,
-    contentColor = if (unread > 0) VaultOnPrimary else TextPrimary,
+    color = if (unread > 0) VaultAccent else VaultSurfaceElevated,
+    contentColor = if (unread > 0) VaultOnAccent else TextPrimary,
     shape = RoundedCornerShape(8.dp),
     border = if (unread > 0) null else BorderStroke(1.dp, SubtleBorder),
     modifier = Modifier.semantics { contentDescription = "Chat with $name" + if (unread > 0) ", $unread unread" else "" }

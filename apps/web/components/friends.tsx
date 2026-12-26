@@ -21,11 +21,11 @@ export function ListsOrFriends({ slug, open, news }: { slug: GameSlug; open: 'li
           key={key}
           href={`/app/${slug}/${key}`}
           aria-current={key === open ? 'page' : undefined}
-          className="press flex h-9 flex-1 items-center justify-center gap-2 rounded-md text-sm text-dim aria-[current]:bg-raised aria-[current]:font-semibold aria-[current]:text-ink"
+          className="press flex h-9 flex-1 items-center justify-center gap-2 rounded-md text-sm text-dim aria-[current]:bg-primary aria-[current]:font-semibold aria-[current]:text-on-primary"
         >
           {key === 'lists' ? 'Lists' : 'Friends'}
           {key === 'friends' && news > 0 && (
-            <span className="rounded-full bg-primary px-1.5 text-xs font-semibold text-on-primary">
+            <span className="rounded-full bg-accent px-1.5 text-xs font-semibold text-on-accent">
               {news}
               <span className="sr-only"> unread messages and requests</span>
             </span>
@@ -139,7 +139,7 @@ export function Friends({ slug, friends, received, sent, chats, blocked }: { slu
                 <Link
                   href={`${friendHref(slug, name)}/chat`}
                   aria-label={`Chat with ${name}${unread ? `, ${unread} unread` : ''}`}
-                  className={`relative z-1 press flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold ${unread ? 'bg-primary text-on-primary' : 'border border-border bg-raised'}`}
+                  className={`relative z-1 press flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold ${unread ? 'bg-accent text-on-accent' : 'border border-border bg-raised'}`}
                 >
                   <Icon name="chat" className="size-[18px]" />
                   {unread > 0 && unread}

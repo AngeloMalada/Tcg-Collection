@@ -98,7 +98,7 @@ export function Collection(props: {
         ] as const).map(([label, value]) => (
           <div key={label}>
             <dt className="text-xs text-muted uppercase">{label}</dt>
-            <dd className="mt-0.5 text-xl font-semibold"><Rolling value={value} /></dd>
+            <dd className="mt-0.5 text-xl font-semibold text-accent"><Rolling value={value} /></dd>
           </div>
         ))}
       </dl>
@@ -192,7 +192,7 @@ function OwnedRow(props: {
       ) : (
         <>
           <span className="font-mono text-sm text-emerald">{quantity}</span>
-          <input type="checkbox" checked={chosen} onChange={onOpen} aria-label={`Choose ${card.name}`} className="size-5 accent-(--primary)" />
+          <input type="checkbox" checked={chosen} onChange={onOpen} aria-label={`Choose ${card.name}`} className="size-5 accent-(--accent)" />
         </>
       )}
     </CardRow>

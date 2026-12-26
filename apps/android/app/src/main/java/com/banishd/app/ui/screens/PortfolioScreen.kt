@@ -71,10 +71,9 @@ import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
+import com.banishd.app.ui.theme.VaultOnAccent
 import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultEmerald
-import com.banishd.app.ui.theme.VaultOnPrimary
-import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.viewmodel.Load
 import java.util.Locale
@@ -305,7 +304,7 @@ internal fun SectionTitle(text: String) = Text(
     fontFamily = MonoFont,
     style = MaterialTheme.typography.labelMedium,
     fontWeight = FontWeight.SemiBold,
-    color = TextMuted,
+    color = VaultAccent,
     modifier = Modifier.padding(top = 10.dp)
 )
 
@@ -359,16 +358,16 @@ internal fun RangePills(ranges: List<PortfolioRange>, selected: PortfolioRange, 
             val shape = RoundedCornerShape(8.dp)
             Surface(
                 modifier = Modifier.weight(1f).clip(shape).clickable { onSelect(range) },
-                color = if (isSelected) VaultPrimary else VaultSurface,
+                color = if (isSelected) VaultAccent else VaultSurface,
                 shape = shape,
-                border = BorderStroke(1.dp, if (isSelected) VaultPrimary else SubtleBorder)
+                border = BorderStroke(1.dp, if (isSelected) VaultAccent else SubtleBorder)
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
                     Text(
                         text = range.label,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isSelected) VaultOnPrimary else TextSecondary
+                        color = if (isSelected) VaultOnAccent else TextSecondary
                     )
                 }
             }

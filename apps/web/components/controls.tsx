@@ -49,7 +49,7 @@ export function StepButton(props: {
   primary?: boolean
   disabled?: boolean
 }) {
-  const colors = props.primary ? 'bg-primary text-on-primary' : 'border border-border bg-raised disabled:opacity-40'
+  const colors = props.primary ? 'bg-accent text-on-accent' : 'border border-border bg-raised disabled:opacity-40'
   return (
     <button
       type="button"
@@ -158,7 +158,7 @@ export function Switch(props: { label: string; description?: string; checked: bo
         role="switch"
         checked={props.checked}
         onChange={(e) => props.onChange(e.target.checked)}
-        className="relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full border border-border bg-raised transition-colors before:absolute before:top-1 before:left-1 before:size-[18px] before:rounded-full before:bg-muted before:transition-transform checked:border-primary checked:bg-primary checked:before:translate-x-5 checked:before:bg-on-primary"
+        className="relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full border border-border bg-raised transition-colors before:absolute before:top-1 before:left-1 before:size-[18px] before:rounded-full before:bg-muted before:transition-transform checked:border-accent checked:bg-accent checked:before:translate-x-5 checked:before:bg-on-accent"
       />
     </label>
   )

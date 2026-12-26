@@ -202,7 +202,7 @@ function Cards<T extends { card: CollectedCard; from?: number; to?: number }>(pr
   if (props.cards.length === 0) return null
   return (
     <section className="mt-5">
-      <h2 className="mono font-semibold uppercase">{props.title}</h2>
+      <h2 className="mono font-semibold uppercase text-accent">{props.title}</h2>
       <ul className="mt-2 grid grid-cols-1 gap-2 lg:grid-cols-2">
         {props.cards.map((entry) => {
           const { card, from, to } = entry

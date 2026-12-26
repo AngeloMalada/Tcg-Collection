@@ -137,7 +137,7 @@ export function DeckView({ slug, deck, signedIn }: { slug: GameSlug; deck: Built
           return (
             shown.length > 0 && (
               <section key={section}>
-                <h2 className="mono mt-5 flex justify-between font-semibold uppercase">
+                <h2 className="mono mt-5 flex justify-between font-semibold uppercase text-accent">
                   {SECTIONS[section]}
                   <span>{countCards(shown)}</span>
                 </h2>

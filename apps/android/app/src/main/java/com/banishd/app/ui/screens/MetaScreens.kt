@@ -276,8 +276,8 @@ private fun DeckCards(
                         .padding(top = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Mono(section.label.uppercase(), TextMuted)
-                    Mono("${cards.sumOf { it.card.quantity }}", TextMuted)
+                    Mono(section.label.uppercase(), VaultAccent)
+                    Mono("${cards.sumOf { it.card.quantity }}", VaultAccent)
                 }
             }
             items(cards, key = { "$section|${it.card.name}" }) { item ->

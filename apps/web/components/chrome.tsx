@@ -81,7 +81,7 @@ export function DuelLink({ slug }: { slug: GameSlug }) {
       aria-label="Duel mode"
       className="press flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface text-sm font-semibold sm:px-2.5"
     >
-      <Icon name="dice" className="size-[18px] text-dim" />
+      <Icon name="dice" className="size-[18px] text-accent" />
       <span className="max-sm:hidden">Duel mode</span>
     </Link>
   )
@@ -146,11 +146,11 @@ export function NotificationsLink({ slug }: { slug: GameSlug }) {
       data-tour="notifications"
       aria-label={count > 0 ? `Notifications, ${count} new` : 'Notifications'}
       aria-current={useTab() === 'notifications' ? 'page' : undefined}
-      className="press relative flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-dim aria-[current]:border-accent aria-[current]:text-accent"
+      className="press relative flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-accent aria-[current]:border-accent aria-[current]:bg-accent/16"
     >
       <Icon name="bell" className="size-[18px]" />
       {count > 0 && (
-        <span className="badge absolute -top-1.5 -right-1.5 min-w-[18px] rounded-full bg-primary px-1 text-center font-mono text-[11px] leading-[18px] font-semibold text-on-primary">
+        <span className="badge absolute -top-1.5 -right-1.5 min-w-[18px] rounded-full bg-accent px-1 text-center font-mono text-[11px] leading-[18px] font-semibold text-on-accent">
           {count > 99 ? '99+' : count}
         </span>
       )}
@@ -178,7 +178,7 @@ export function NavBar({ slug }: { slug: GameSlug }) {
           aria-current={key === tab ? 'page' : undefined}
           className={`press relative flex h-12 flex-1 items-center justify-center rounded-full ${
             key === 'scan'
-              ? 'bg-primary text-on-primary'
+              ? 'bg-accent text-on-accent'
               : 'text-muted hover:text-ink aria-[current]:bg-accent/16 aria-[current]:text-accent'
           }`}
         >

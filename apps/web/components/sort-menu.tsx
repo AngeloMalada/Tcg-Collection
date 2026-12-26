@@ -21,7 +21,7 @@ export function SortMenu<K extends string>(props: {
         onSelect: () => props.onChange(key),
       }))}
     >
-      <Icon name="sort" className="size-3.5 text-dim" />
+      <Icon name="sort" className="size-3.5 text-accent" />
       {sorts[value].short}
     </Menu>
   )

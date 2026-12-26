@@ -13,7 +13,9 @@ import com.banishd.app.data.remote.ownPicture
 import com.banishd.app.data.repository.TcgRepository
 import com.banishd.app.data.sync.NewsNotifier
 import com.banishd.app.data.sync.SyncManager
+import com.banishd.app.ui.theme.Accent
 import com.banishd.app.ui.theme.AppTheme
+import com.banishd.app.ui.theme.Look
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -54,11 +56,22 @@ class BanishdApp : Application(), ImageLoaderFactory {
     }
 
     /** Those who chose light mode, before there were themes, get the white one. */
-    fun getSavedTheme(): AppTheme = AppTheme.of(prefs.getString("theme", null))
-        ?: if (prefs.getBoolean("light_mode", false)) AppTheme.WHITE else AppTheme.PURPLE
+    fun getSavedLook(): Look {
+        val theme = AppTheme.of(prefs.getString("theme", null))
+            ?: if (prefs.getBoolean("light_mode", false)) AppTheme.WHITE else AppTheme.PURPLE
+        val accents = buildMap {
+            for (each in AppTheme.entries) {
+                val saved = prefs.getString("accent_${each.key}", null)
+                Accent.entries.find { it.key == saved }?.let { put(each, it) }
+            }
+        }
+        return Look(theme, accents)
+    }
 
-    fun saveTheme(theme: AppTheme) {
-        prefs.edit().putString("theme", theme.key).apply()
+    fun saveLook(look: Look) {
+        val edit = prefs.edit().putString("theme", look.theme.key)
+        for ((theme, accent) in look.accents) edit.putString("accent_${theme.key}", accent.key)
+        edit.apply()
     }
 
     fun isUniqueCardsOnly(): Boolean = prefs.getBoolean("unique_cards_only", false)

@@ -30,8 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.banishd.app.ui.theme.SubtleBorder
-import com.banishd.app.ui.theme.VaultOnPrimary
-import com.banishd.app.ui.theme.VaultPrimary
+import com.banishd.app.ui.theme.VaultOnAccent
 import com.banishd.app.ui.tourTarget
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.VaultSurfaceElevated
@@ -103,7 +102,7 @@ private fun FloatingNavTab(
 ) {
     val background by animateColorAsState(
         targetValue = when {
-            item.prominent -> VaultPrimary
+            item.prominent -> accent
             selected -> accent.copy(alpha = 0.16f)
             else -> Color.Transparent
         },
@@ -112,7 +111,7 @@ private fun FloatingNavTab(
     )
     val tint by animateColorAsState(
         targetValue = when {
-            item.prominent -> VaultOnPrimary
+            item.prominent -> VaultOnAccent
             selected -> accent
             else -> TextMuted
         },

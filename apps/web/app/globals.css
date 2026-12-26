@@ -14,13 +14,15 @@
   --ink: #f6f2ff;
   --dim: #b6aad0;
   --muted: #9a8db8;
-  /* Behind on-primary: main buttons, chosen filters, the scan button. */
+  /* Behind on-primary: main buttons, chosen filters. */
   --primary: #7b3ff2;
   --on-primary: #ffffff;
-  /* The same colour as a line, an icon or text. */
-  --accent: #a97cff;
+  /* A contrasting colour, for lines, icons, text and what should stand out. */
+  --accent: #fde047;
+  /* On something filled with the accent: chosen pills, plus buttons, the scan button. */
+  --on-accent: #0d0818;
   /* The accent on something dark whatever the theme: the camera, and the tour’s shade. */
-  --highlight: #a97cff;
+  --highlight: #fde047;
   --gold: #f59e0b;
   --emerald: #22c55e;
   --danger: #f87171;
@@ -36,8 +38,9 @@
   --muted: #b39a86;
   --primary: #c2410c;
   --on-primary: #ffffff;
-  --accent: #fb923c;
-  --highlight: #fb923c;
+  --accent: #38bdf8;
+  --on-accent: #140c06;
+  --highlight: #38bdf8;
   --gold: #facc15;
   --emerald: #22c55e;
   --danger: #f87171;
@@ -53,9 +56,10 @@
   --muted: #8c9dbb;
   --primary: #2563eb;
   --on-primary: #ffffff;
-  --accent: #60a5fa;
-  --highlight: #60a5fa;
-  --gold: #f59e0b;
+  --accent: #fb923c;
+  --on-accent: #070d1a;
+  --highlight: #fb923c;
+  --gold: #facc15;
   --emerald: #22c55e;
   --danger: #f87171;
 }
@@ -70,8 +74,9 @@
   --muted: #8aab96;
   --primary: #15803d;
   --on-primary: #ffffff;
-  --accent: #4ade80;
-  --highlight: #4ade80;
+  --accent: #ff6b6b;
+  --on-accent: #07130c;
+  --highlight: #ff6b6b;
   --gold: #f59e0b;
   --emerald: #22c55e;
   --danger: #f87171;
@@ -88,6 +93,7 @@
   --primary: #111111;
   --on-primary: #ffffff;
   --accent: #111111;
+  --on-accent: #ffffff;
   --highlight: #ffffff;
   --gold: #a84d08;
   --emerald: #137638;
@@ -105,10 +111,52 @@
   --primary: #ffffff;
   --on-primary: #000000;
   --accent: #ffffff;
+  --on-accent: #000000;
   --highlight: #ffffff;
   --gold: #f59e0b;
   --emerald: #22c55e;
   --danger: #f87171;
+}
+
+/* Another accent for a coloured theme, see lib/themes.ts. */
+[data-accent] {
+  --highlight: var(--accent);
+}
+[data-accent='yellow'] {
+  --accent: #fde047;
+}
+[data-accent='mint'] {
+  --accent: #5eead4;
+}
+[data-accent='pink'] {
+  --accent: #ff8fd0;
+}
+[data-accent='peach'] {
+  --accent: #ffb38a;
+}
+[data-accent='sky'] {
+  --accent: #38bdf8;
+}
+[data-accent='teal'] {
+  --accent: #2dd4bf;
+}
+[data-accent='cream'] {
+  --accent: #fde9b0;
+}
+[data-accent='lilac'] {
+  --accent: #c4b5fd;
+}
+[data-accent='orange'] {
+  --accent: #fb923c;
+}
+[data-accent='rose'] {
+  --accent: #ff8fa3;
+}
+[data-accent='red'] {
+  --accent: #ff6b6b;
+}
+[data-accent='gold'] {
+  --accent: #fcd34d;
 }
 
 @theme inline {
@@ -125,6 +173,7 @@
   --color-emerald: var(--emerald);
   --color-danger: var(--danger);
   --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
   --color-highlight: var(--highlight);
 }
 
@@ -163,7 +212,7 @@
   @apply -mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0;
 }
 @utility pill {
-  @apply press flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-dim aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-on-primary;
+  @apply press flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-dim aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-on-accent;
 }
 
 /* Something to press, which gives way a little. */

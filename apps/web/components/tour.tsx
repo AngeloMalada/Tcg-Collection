@@ -52,7 +52,7 @@ export function TourButton({ isNew }: { isNew: boolean }) {
       type="button"
       data-tour="help"
       aria-label="Guided tour"
-      className="press flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-dim"
+      className="press flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-accent"
       onClick={start}
     >
       <Icon name="help" className="size-[18px]" />

@@ -40,8 +40,8 @@ import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
-import com.banishd.app.ui.theme.VaultOnPrimary
-import com.banishd.app.ui.theme.VaultPrimary
+import com.banishd.app.ui.theme.VaultOnAccent
+import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.theme.VaultSurfaceElevated
 
@@ -61,15 +61,15 @@ fun <T> ChoicePills(options: List<Pair<T, String>>, selected: T, onSelect: (T) -
                 modifier = Modifier
                     .clip(shape)
                     .selectable(isSelected, role = Role.Tab) { onSelect(value) },
-                color = if (isSelected) VaultPrimary else VaultSurface,
+                color = if (isSelected) VaultAccent else VaultSurface,
                 shape = shape,
-                border = BorderStroke(1.dp, if (isSelected) VaultPrimary else SubtleBorder)
+                border = BorderStroke(1.dp, if (isSelected) VaultAccent else SubtleBorder)
             ) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isSelected) VaultOnPrimary else TextSecondary,
+                    color = if (isSelected) VaultOnAccent else TextSecondary,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }

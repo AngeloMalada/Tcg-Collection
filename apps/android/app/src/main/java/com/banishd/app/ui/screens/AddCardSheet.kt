@@ -67,6 +67,7 @@ import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
+import com.banishd.app.ui.theme.VaultOnAccent
 import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultEmerald
 import com.banishd.app.ui.theme.VaultOnPrimary
@@ -262,8 +263,8 @@ private fun VersionStep(
             checked = foil,
             onCheckedChange = { foil = it },
             colors = SwitchDefaults.colors(
-                checkedThumbColor = VaultOnPrimary,
-                checkedTrackColor = VaultPrimary
+                checkedThumbColor = VaultOnAccent,
+                checkedTrackColor = VaultAccent
             )
         )
     }
