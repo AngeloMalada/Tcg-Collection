@@ -27,48 +27,48 @@ data class VaultPalette(
     val surface: Color,
     val surfaceElevated: Color,
     val gold: Color,
-    val accentInk: Color,
+    val primary: Color,
+    val onPrimary: Color,
+    val accent: Color,
     val emerald: Color,
-    val yugiohAccent: Color,
-    val mtgAccent: Color,
     val textPrimary: Color,
     val textSecondary: Color,
     val textMuted: Color,
     val subtleBorder: Color
 )
 
-// True OLED Graphite Minimal palette — neutral zinc/obsidian, zero blue/purple tint
+// Near-black purple, the same colours as the web app's globals.css
 val DarkVaultPalette = VaultPalette(
     isLight = false,
-    background = Color(0xFF09090B),
-    surface = Color(0xFF111114),
-    surfaceElevated = Color(0xFF1A1A1F),
+    background = Color(0xFF0D0818),
+    surface = Color(0xFF150E25),
+    surfaceElevated = Color(0xFF201637),
     gold = Color(0xFFF59E0B),         // Used strictly for favorite stars & highlights
-    accentInk = Color(0xFFFAFAFA),    // Primary high-contrast ink & primary CTA
+    primary = Color(0xFF7B3FF2),
+    onPrimary = Color(0xFFFFFFFF),
+    accent = Color(0xFFA97CFF),
     emerald = Color(0xFF22C55E),      // Collected state & completion
-    yugiohAccent = Color(0xFFEAB308), // Subtle Millennium gold for YGO
-    mtgAccent = Color(0xFFF97316),    // Subtle Planeswalker ember for MTG
-    textPrimary = Color(0xFFFAFAFA),
-    textSecondary = Color(0xFFA1A1AA),
-    textMuted = Color(0xFF71717A),
-    subtleBorder = Color(0xFF26262B)
+    textPrimary = Color(0xFFF6F2FF),
+    textSecondary = Color(0xFFB6AAD0),
+    textMuted = Color(0xFF9A8DB8),
+    subtleBorder = Color(0xFF33264F)
 )
 
-// Light counterpart: same zinc family, accents deepened for contrast on white
+// Light counterpart: a hint of the same purple, accents deepened for contrast on white
 val LightVaultPalette = VaultPalette(
     isLight = true,
-    background = Color(0xFFF4F4F5),
+    background = Color(0xFFF6F3FC),
     surface = Color(0xFFFFFFFF),
-    surfaceElevated = Color(0xFFF4F4F5),
-    gold = Color(0xFFD97706),
-    accentInk = Color(0xFF18181B),
-    emerald = Color(0xFF16A34A),
-    yugiohAccent = Color(0xFFCA8A04),
-    mtgAccent = Color(0xFFEA580C),
-    textPrimary = Color(0xFF18181B),
-    textSecondary = Color(0xFF52525B),
-    textMuted = Color(0xFF71717A),
-    subtleBorder = Color(0xFFE4E4E7)
+    surfaceElevated = Color(0xFFF1EBFB),
+    gold = Color(0xFFA84D08),
+    primary = Color(0xFF6B2FDC),
+    onPrimary = Color(0xFFFFFFFF),
+    accent = Color(0xFF6B2FDC),
+    emerald = Color(0xFF137638),
+    textPrimary = Color(0xFF1C1131),
+    textSecondary = Color(0xFF564A6E),
+    textMuted = Color(0xFF6A5D84),
+    subtleBorder = Color(0xFFE1D7F2)
 )
 
 val LocalVaultPalette = staticCompositionLocalOf { DarkVaultPalette }
@@ -81,15 +81,16 @@ val VaultSurfaceElevated: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.surfaceElevated
 val VaultGold: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.gold
-/** Primary high-contrast ink: near-white in dark mode, near-black in light mode. */
-val VaultAccentWhite: Color
-    @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.accentInk
+/** Behind [VaultOnPrimary]: main buttons, chosen filters, the scan button. */
+val VaultPrimary: Color
+    @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.primary
+val VaultOnPrimary: Color
+    @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.onPrimary
+/** The same purple as a line, an icon or text. */
+val VaultAccent: Color
+    @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.accent
 val VaultEmerald: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.emerald
-val YugiohAccent: Color
-    @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.yugiohAccent
-val MtgAccent: Color
-    @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.mtgAccent
 val TextPrimary: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.textPrimary
 val TextSecondary: Color
@@ -103,8 +104,8 @@ val MonoFont = FontFamily.Monospace
 
 private fun colorSchemeFor(p: VaultPalette) = if (p.isLight) {
     lightColorScheme(
-        primary = p.accentInk,
-        onPrimary = p.surface,
+        primary = p.primary,
+        onPrimary = p.onPrimary,
         secondary = p.textSecondary,
         onSecondary = p.surface,
         tertiary = p.emerald,
@@ -119,8 +120,8 @@ private fun colorSchemeFor(p: VaultPalette) = if (p.isLight) {
     )
 } else {
     darkColorScheme(
-        primary = p.accentInk,
-        onPrimary = p.background,
+        primary = p.primary,
+        onPrimary = p.onPrimary,
         secondary = p.textSecondary,
         onSecondary = p.background,
         tertiary = p.emerald,

@@ -51,12 +51,12 @@ import com.banishd.app.data.remote.CardPurchases
 import com.banishd.app.data.remote.PriceAlert
 import com.banishd.app.data.remote.PriceAlerts
 import com.banishd.app.ui.components.euros
-import com.banishd.app.ui.components.gameAccentColor
 import com.banishd.app.ui.components.signedEuros
 import com.banishd.app.ui.theme.MonoFont
 import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
+import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.viewmodel.Load
 
 /** In a card's details: what it costs, and cost before. */
@@ -93,7 +93,7 @@ fun CardPriceSection(game: TcgGame, state: Load<CardPriceHistory>) {
             if (averages.isNotEmpty()) Note("Sold on average for ${averages.joinToString()}")
         }
         if (prices.history.size > 31) RangePills(PortfolioRange.entries - PortfolioRange.WEEK, range) { range = it }
-        if (history.size > 1) ValueChart(history, gameAccentColor(game))
+        if (history.size > 1) ValueChart(history, VaultAccent)
         else Note("The chart starts tomorrow: this card's price is recorded daily from today.")
     }
 }

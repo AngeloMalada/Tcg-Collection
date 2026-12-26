@@ -216,7 +216,7 @@ function Version(props: {
       role={props.selected === undefined ? undefined : 'radio'}
       aria-checked={props.selected}
       onClick={props.onSelect}
-      className="flex items-center gap-2.5 rounded-lg border-2 border-border transition-colors hover:border-muted px-2.5 py-1.5 text-left aria-checked:border-ink aria-checked:bg-raised"
+      className="flex items-center gap-2.5 rounded-lg border-2 border-border transition-colors hover:border-muted px-2.5 py-1.5 text-left aria-checked:border-accent aria-checked:bg-raised"
     >
       <CardImage src={props.imageUrl} className="w-9 rounded" fallback={<GameBadge game={GAMES[props.slug].game} />} />
       <span className="min-w-0 flex-1">

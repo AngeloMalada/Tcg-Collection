@@ -45,7 +45,7 @@ export default async function LandingPage() {
   )
 
   return (
-    <div className="overflow-x-clip [--accent:var(--gold)]">
+    <div className="overflow-x-clip">
       <SiteHeader />
 
       <main>
@@ -59,7 +59,7 @@ export default async function LandingPage() {
               camera, and find trades with friends.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              <a href="/app" className={`${button} bg-ink text-bg`}>
+              <a href="/app" className={`${button} bg-primary text-white`}>
                 Open web app
               </a>
               {download}
@@ -173,7 +173,7 @@ export default async function LandingPage() {
                   Works in any browser, on a computer, iPhone or Android phone. Sign in with Google, Discord or Microsoft
                   and start adding cards. On an iPhone, tap the share button and “Add to Home Screen” to have it as an app.
                 </p>
-                <a href="/app" className={`${button} mt-auto bg-ink text-bg max-sm:w-full`}>
+                <a href="/app" className={`${button} mt-auto bg-primary text-white max-sm:w-full`}>
                   Open web app
                 </a>
               </div>
@@ -228,7 +228,7 @@ function Phone({ src, alt }: { src: string; alt: string }) {
       alt={alt}
       width={780}
       height={1560}
-      className="h-auto w-[270px] rounded-[2.25rem] border-[7px] border-[#26262b] bg-[#09090b] lg:w-[300px]"
+      className="h-auto w-[270px] rounded-[2.25rem] border-[7px] border-[#33264f] bg-[#0d0818] lg:w-[300px]"
     />
   )
 }

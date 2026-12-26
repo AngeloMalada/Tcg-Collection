@@ -8,9 +8,9 @@ export async function WithNav({ slug, children }: { slug?: GameSlug; children: R
   const last = await setting('game')
   const game = slug ?? (isGameSlug(last) ? last : DEFAULT_GAME)
   return (
-    <div style={{ '--accent': `var(--${game})` } as React.CSSProperties}>
+    <>
       {children}
       <NavBar slug={game} />
-    </div>
+    </>
   )
 }

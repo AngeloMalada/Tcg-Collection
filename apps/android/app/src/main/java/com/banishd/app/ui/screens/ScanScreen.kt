@@ -96,15 +96,15 @@ import com.banishd.app.data.local.model.CardWithCollection
 import com.banishd.app.data.remote.ApiPrinting
 import com.banishd.app.ui.components.AnimatedCounterText
 import com.banishd.app.ui.components.QuantityStepButton
-import com.banishd.app.ui.components.gameAccentColor
 import com.banishd.app.ui.components.rarityColor
 import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
-import com.banishd.app.ui.theme.VaultAccentWhite
-import com.banishd.app.ui.theme.VaultBackground
+import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultEmerald
+import com.banishd.app.ui.theme.VaultOnPrimary
+import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.theme.VaultSurfaceElevated
 import com.banishd.app.ui.viewmodel.ScanState
@@ -214,7 +214,7 @@ fun EnglishCardScanner(
                 .fillMaxWidth()
                 .heightIn(min = 46.dp),
             shape = RoundedCornerShape(8.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = VaultAccentWhite, contentColor = VaultBackground)
+            colors = ButtonDefaults.buttonColors(containerColor = VaultPrimary, contentColor = VaultOnPrimary)
         ) { Text("Scan another card") }
     }
 }
@@ -390,7 +390,7 @@ private fun CameraPanel(
                         },
                         modifier = Modifier.matchParentSize()
                     )
-                    CodeFrame(if (state.isLooking) gameAccentColor(game) else Color.White.copy(alpha = 0.7f))
+                    CodeFrame(if (state.isLooking) VaultAccent else Color.White.copy(alpha = 0.7f))
                 }
             } else {
                 Column(
@@ -456,7 +456,7 @@ private fun CameraPanel(
                     Text("Photo", color = TextSecondary)
                 }
                 if (showCamera) {
-                    ScanButton(gameAccentColor(game), state.isLooking, onClick = if (state.isLooking) onStop else onStart)
+                    ScanButton(VaultAccent, state.isLooking, onClick = if (state.isLooking) onStop else onStart)
                     if (hasFlashlight) {
                         IconToggleButton(
                             checked = isLit,
@@ -464,8 +464,8 @@ private fun CameraPanel(
                             modifier = Modifier.align(Alignment.CenterEnd),
                             colors = IconButtonDefaults.iconToggleButtonColors(
                                 contentColor = TextSecondary,
-                                checkedContainerColor = VaultAccentWhite,
-                                checkedContentColor = VaultBackground
+                                checkedContainerColor = VaultPrimary,
+                                checkedContentColor = VaultOnPrimary
                             )
                         ) {
                             Icon(
@@ -507,7 +507,7 @@ private fun ScanButton(accent: Color, isLooking: Boolean, onClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .size(if (isLooking) 24.dp else 48.dp)
-                .background(VaultAccentWhite, if (isLooking) RoundedCornerShape(4.dp) else CircleShape)
+                .background(TextPrimary, if (isLooking) RoundedCornerShape(4.dp) else CircleShape)
         )
     }
 }

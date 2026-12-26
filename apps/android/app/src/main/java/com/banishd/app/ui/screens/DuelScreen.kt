@@ -91,8 +91,9 @@ import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
-import com.banishd.app.ui.theme.VaultAccentWhite
 import com.banishd.app.ui.theme.VaultBackground
+import com.banishd.app.ui.theme.VaultOnPrimary
+import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.theme.VaultSurfaceElevated
 import kotlinx.coroutines.Job
@@ -604,14 +605,14 @@ private fun SheetButton(label: String, modifier: Modifier, selected: Boolean = f
     modifier
         .height(48.dp)
         .clip(RoundedCornerShape(8.dp))
-        .background(if (selected) VaultAccentWhite else VaultSurfaceElevated)
-        .border(1.dp, if (selected) VaultAccentWhite else SubtleBorder, RoundedCornerShape(8.dp))
+        .background(if (selected) VaultPrimary else VaultSurfaceElevated)
+        .border(1.dp, if (selected) VaultPrimary else SubtleBorder, RoundedCornerShape(8.dp))
         .clickable(role = Role.Button, onClick = onClick),
     contentAlignment = Alignment.Center
 ) {
     Text(
         label,
-        color = if (selected) VaultBackground else TextPrimary,
+        color = if (selected) VaultOnPrimary else TextPrimary,
         fontWeight = FontWeight.SemiBold,
         style = MaterialTheme.typography.bodyMedium
     )

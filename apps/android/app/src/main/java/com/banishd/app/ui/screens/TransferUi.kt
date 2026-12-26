@@ -29,7 +29,7 @@ import com.banishd.app.data.remote.CardsInFile
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
-import com.banishd.app.ui.theme.VaultAccentWhite
+import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.viewmodel.ImportPreview
 import com.banishd.app.ui.viewmodel.Load
@@ -70,7 +70,7 @@ fun ImportDialog(preview: ImportPreview, onImport: (replace: Boolean) -> Unit, o
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    CircularProgressIndicator(color = VaultAccentWhite)
+                    CircularProgressIndicator(color = VaultAccent)
                     Text("Reading the file…", color = TextSecondary)
                 }
                 is Load.Failed -> Text(cards.message, color = TextSecondary)

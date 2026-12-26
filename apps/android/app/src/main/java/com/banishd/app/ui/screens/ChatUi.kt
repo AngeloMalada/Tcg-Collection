@@ -65,8 +65,8 @@ import com.banishd.app.data.remote.linksIn
 import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
-import com.banishd.app.ui.theme.VaultAccentWhite
-import com.banishd.app.ui.theme.VaultBackground
+import com.banishd.app.ui.theme.VaultOnPrimary
+import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.viewmodel.Load
 import com.banishd.app.ui.viewmodel.OpenChat
@@ -126,7 +126,7 @@ fun ChatScreen(
                 onClick = onSend,
                 enabled = draft.isNotBlank() && page != null && !chat.isBusy,
                 shape = RoundedCornerShape(12.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = VaultAccentWhite, contentColor = VaultBackground),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = VaultPrimary, contentColor = VaultOnPrimary),
                 modifier = Modifier
                     .padding(bottom = 4.dp)
                     .size(48.dp)

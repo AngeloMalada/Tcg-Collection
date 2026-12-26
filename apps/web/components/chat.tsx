@@ -191,7 +191,7 @@ export function Chat({ slug, name, latest }: { slug: GameSlug; name: string; lat
             type="submit"
             aria-label="Send"
             disabled={!text.trim() || sending}
-            className="press flex size-11 shrink-0 items-center justify-center rounded-lg bg-ink text-bg disabled:opacity-40"
+            className="press flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary text-white disabled:opacity-40"
           >
             <Icon name="send" className="size-5" />
           </button>

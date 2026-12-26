@@ -30,7 +30,6 @@ import com.banishd.app.ui.components.FloatingNavBar
 import com.banishd.app.ui.components.FloatingNavBarBottomMargin
 import com.banishd.app.ui.components.FloatingNavBarHeight
 import com.banishd.app.ui.components.FloatingNavItem
-import com.banishd.app.ui.components.gameAccentColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -145,6 +144,9 @@ import com.banishd.app.ui.LocalTourTargets
 import com.banishd.app.ui.TOUR
 import com.banishd.app.ui.TourOverlay
 import com.banishd.app.ui.openTab
+import com.banishd.app.ui.theme.VaultAccent
+import com.banishd.app.ui.theme.VaultOnPrimary
+import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.tourTarget
 import com.banishd.app.ui.theme.MonoFont
 import com.banishd.app.ui.theme.SubtleBorder
@@ -152,7 +154,6 @@ import com.banishd.app.ui.theme.BanishdTheme
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
-import com.banishd.app.ui.theme.VaultAccentWhite
 import com.banishd.app.ui.theme.VaultBackground
 import com.banishd.app.ui.theme.VaultEmerald
 import com.banishd.app.ui.theme.VaultSurface
@@ -578,7 +579,7 @@ private fun BanishdRoot(
                                     AccountPicture(
                                         size = 32.dp,
                                         contentDescription = "Account and settings",
-                                        ring = if (currentRoute == TopLevelTab.SETTINGS.route) gameAccentColor(selectedGame) else SubtleBorder
+                                        ring = if (currentRoute == TopLevelTab.SETTINGS.route) VaultAccent else SubtleBorder
                                     )
                                 }
                             }
@@ -908,7 +909,7 @@ private fun BanishdRoot(
                     ChatScreen(
                         chat = chat?.takeIf { it.name == name } ?: OpenChat(name),
                         draft = drafts[name].orEmpty(),
-                        accent = gameAccentColor(selectedGame),
+                        accent = VaultAccent,
                         onBack = { navController.popBackStack() },
                         onWrite = { chatViewModel.write(name, it) },
                         onSend = { chatViewModel.send(name, viewModel::showBanner) },
@@ -1040,7 +1041,7 @@ private fun BanishdRoot(
                     FloatingNavBar(
                         items = navItems,
                         selectedKey = TopLevelTab.of(currentRoute).route,
-                        accent = gameAccentColor(selectedGame),
+                        accent = VaultAccent,
                         onSelect = { navController.openTab(it.key, TopLevelTab.SETS.route, atTab = isTopLevel) }
                     )
                 }
@@ -1097,7 +1098,7 @@ private fun BanishdRoot(
     tourStep?.let { index ->
         TourOverlay(
             index = index,
-            accent = gameAccentColor(selectedGame),
+            accent = VaultAccent,
             onGoTo = ::showTourStep,
             onEnd = {
                 tourStep = null
@@ -1209,8 +1210,8 @@ private fun BanishdRoot(
                     },
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = VaultAccentWhite,
-                        contentColor = VaultBackground
+                        containerColor = VaultPrimary,
+                        contentColor = VaultOnPrimary
                     )
                 ) {
                     Text(

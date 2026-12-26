@@ -59,10 +59,11 @@ import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
-import com.banishd.app.ui.theme.VaultAccentWhite
-import com.banishd.app.ui.theme.VaultBackground
+import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultEmerald
 import com.banishd.app.ui.theme.VaultGold
+import com.banishd.app.ui.theme.VaultOnPrimary
+import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.theme.VaultSurfaceElevated
 
@@ -116,15 +117,15 @@ fun PreconDetailBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = VaultAccentWhite,
-                    contentColor = VaultBackground
+                    containerColor = VaultPrimary,
+                    contentColor = VaultOnPrimary
                 )
             ) {
                 if (isAdding) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
                         strokeWidth = 2.dp,
-                        color = VaultBackground
+                        color = VaultOnPrimary
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Adding decklist…", fontWeight = FontWeight.SemiBold)
@@ -159,7 +160,7 @@ fun PreconDetailBottomSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = VaultAccentWhite, strokeWidth = 2.dp)
+                            CircularProgressIndicator(color = VaultAccent, strokeWidth = 2.dp)
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = "Loading decklist…",
@@ -392,7 +393,7 @@ fun PreconCard(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .clickable(enabled = !isAdding, onClick = onAdd),
-                        color = VaultAccentWhite,
+                        color = VaultPrimary,
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Row(
@@ -404,19 +405,19 @@ fun PreconCard(
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(13.dp),
                                     strokeWidth = 1.8.dp,
-                                    color = VaultBackground
+                                    color = VaultOnPrimary
                                 )
                             } else {
                                 Icon(
                                     Icons.Default.Add,
                                     contentDescription = null,
-                                    tint = VaultBackground,
+                                    tint = VaultOnPrimary,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     text = if (owned) "+1" else "Add",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = VaultBackground,
+                                    color = VaultOnPrimary,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -517,8 +518,8 @@ fun CreateCustomPreconDialog(
                 enabled = name.isNotBlank(),
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = VaultAccentWhite,
-                    contentColor = VaultBackground
+                    containerColor = VaultPrimary,
+                    contentColor = VaultOnPrimary
                 )
             ) {
                 Text("Save", fontWeight = FontWeight.SemiBold)

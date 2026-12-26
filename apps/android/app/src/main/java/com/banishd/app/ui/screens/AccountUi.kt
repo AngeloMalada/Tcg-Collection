@@ -38,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.banishd.app.ui.theme.VaultAccent
+import com.banishd.app.ui.theme.VaultOnPrimary
+import com.banishd.app.ui.theme.VaultPrimary
 import com.clerk.api.Clerk
 import com.clerk.api.ui.ClerkColors
 import com.clerk.api.ui.ClerkTheme
@@ -49,7 +52,6 @@ import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
-import com.banishd.app.ui.theme.VaultAccentWhite
 import com.banishd.app.ui.theme.VaultBackground
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.theme.VaultSurfaceElevated
@@ -182,7 +184,7 @@ fun SignInScreen(
     ClerkWindow(onDismiss) {
         when {
             form.error != null -> AccountProblem(form.error, "Try again", onRetry, onDismiss)
-            form.isBusy -> CircularProgressIndicator(color = VaultAccentWhite)
+            form.isBusy -> CircularProgressIndicator(color = VaultAccent)
             else -> AuthView(
                 clerkTheme = clerkTheme(),
                 logo = {
@@ -228,7 +230,7 @@ private fun ClerkWindow(onDismiss: () -> Unit, content: @Composable () -> Unit) 
                 isReady -> content()
                 startProblem != null ->
                     AccountProblem("Could not reach the server. Check your connection.", null, {}, onDismiss)
-                else -> CircularProgressIndicator(color = VaultAccentWhite)
+                else -> CircularProgressIndicator(color = VaultAccent)
             }
         }
     }
@@ -250,8 +252,8 @@ private fun AccountProblem(message: String, action: String?, onAction: () -> Uni
 @Composable
 private fun clerkTheme() = ClerkTheme(
     colors = ClerkColors(
-        primary = VaultAccentWhite,
-        primaryForeground = VaultBackground,
+        primary = VaultPrimary,
+        primaryForeground = VaultOnPrimary,
         background = VaultBackground,
         foreground = TextPrimary,
         mutedForeground = TextSecondary,

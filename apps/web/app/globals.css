@@ -3,18 +3,20 @@
 /* The Android app's palette (ui/theme/BanishdTheme.kt). Dark unless the light theme is chosen. */
 :root {
   color-scheme: dark;
-  --bg: light-dark(#f4f4f5, #09090b);
-  --surface: light-dark(#ffffff, #111114);
-  --raised: light-dark(#f4f4f5, #1a1a1f);
-  --border: light-dark(#e4e4e7, #26262b);
-  --ink: light-dark(#18181b, #fafafa);
-  --dim: light-dark(#52525b, #a1a1aa);
-  --muted: light-dark(#6b6b74, #8a8a94);
-  --gold: light-dark(#b45309, #f59e0b);
-  --emerald: light-dark(#15803d, #22c55e);
-  --danger: light-dark(#dc2626, #f87171);
-  --mtg: light-dark(#c2410c, #f97316);
-  --yugioh: light-dark(#a16207, #eab308);
+  --bg: light-dark(#f6f3fc, #0d0818);
+  --surface: light-dark(#ffffff, #150e25);
+  --raised: light-dark(#f1ebfb, #201637);
+  --border: light-dark(#e1d7f2, #33264f);
+  --ink: light-dark(#1c1131, #f6f2ff);
+  --dim: light-dark(#564a6e, #b6aad0);
+  --muted: light-dark(#6a5d84, #9a8db8);
+  /* Behind white text: main buttons, chosen filters, the scan button. */
+  --primary: light-dark(#6b2fdc, #7b3ff2);
+  /* The same purple as a line, an icon or text. */
+  --accent: light-dark(#6b2fdc, #a97cff);
+  --gold: light-dark(#a84d08, #f59e0b);
+  --emerald: light-dark(#137638, #22c55e);
+  --danger: light-dark(#c81e1e, #f87171);
 }
 :root[data-theme='light'] {
   color-scheme: light;
@@ -28,6 +30,7 @@
   --color-ink: var(--ink);
   --color-dim: var(--dim);
   --color-muted: var(--muted);
+  --color-primary: var(--primary);
   --color-gold: var(--gold);
   --color-emerald: var(--emerald);
   --color-danger: var(--danger);
@@ -44,7 +47,7 @@
     cursor: pointer;
   }
   :focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
 }
@@ -69,7 +72,7 @@
   @apply -mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0;
 }
 @utility pill {
-  @apply press flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-dim aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:font-semibold aria-pressed:text-bg;
+  @apply press flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-dim aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-white;
 }
 
 /* Something to press, which gives way a little. */

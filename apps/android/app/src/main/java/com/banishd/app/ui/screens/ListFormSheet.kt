@@ -48,9 +48,9 @@ import com.banishd.app.data.model.cardCount
 import com.banishd.app.ui.components.VaultSearchBar
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
-import com.banishd.app.ui.theme.VaultAccentWhite
-import com.banishd.app.ui.theme.VaultBackground
 import com.banishd.app.ui.theme.VaultEmerald
+import com.banishd.app.ui.theme.VaultOnPrimary
+import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.viewmodel.ListFormState
 
@@ -150,7 +150,7 @@ fun ListFormSheet(
                     .fillMaxWidth()
                     .heightIn(min = 46.dp),
                 shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = VaultAccentWhite, contentColor = VaultBackground)
+                colors = ButtonDefaults.buttonColors(containerColor = VaultPrimary, contentColor = VaultOnPrimary)
             ) {
                 Text(
                     text = when {
