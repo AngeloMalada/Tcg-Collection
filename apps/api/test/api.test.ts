@@ -24,6 +24,16 @@ vi.mock('web-push', async (original) => ({
   },
 }))
 
+/** What goes on after an answer. Vercel waits for it, and so does the next test. */
+const background = vi.hoisted(() => new Set<Promise<unknown>>())
+vi.mock('@vercel/functions', async (original) => ({
+  ...(await original<object>()),
+  waitUntil: (work: Promise<unknown>) => {
+    const done = work.catch(() => {}).finally(() => background.delete(done))
+    background.add(done)
+  },
+}))
+
 /** Canned answers of the card databases, by URL fragment. */
 const upstream: Record<string, unknown> = {
   'api.scryfall.com/sets': {
@@ -188,6 +198,7 @@ const client = testClient(app as AppType)
 
 beforeAll(() => migrate(db, { migrationsFolder: './migrations' }))
 beforeEach(async () => {
+  while (background.size > 0) await Promise.all(background)
   await db.execute(sql`truncate users, deleted_accounts, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages, portfolio_days, card_prices, price_watches, price_alerts, sync_batches, last_imports, blocks, reports, job_runs, rate_limits, push_subscriptions, server_keys, friendships, messages, chat_reads, purchases, pictures, binders, copies, last_edits, decks, magic_rules, trades, notifications, price_targets`)
   fetchMock.mockClear()
 })
