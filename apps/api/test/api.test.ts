@@ -98,7 +98,8 @@ const upstream: Record<string, unknown> = {
   },
   'catalog/card-names': { data: ['Cat', 'Lightning Bolt', 'Sol Ring'] },
   'cards/11111111-1111-1111-1111-111111111111': { cardmarket_id: 795556, prices: { eur: '0.25' } },
-  'cards/collection': { data: [{ id: '11111111-1111-1111-1111-111111111111', cardmarket_id: 21 }] },
+  'cards/collection': { data: [{ id: '11111111-1111-1111-1111-111111111111', cardmarket_id: 21, set: 'fdn', collector_number: '4', name: 'Cat Collector', type_line: 'Creature', legalities: { modern: 'banned', commander: 'legal' }, color_identity: ['W'] }] },
+  'banlist=tcg': { data: [{ name: 'Destiny Draw', banlist_info: { ban_tcg: 'Limited' } }, { name: 'Old Card', banlist_info: { ban_ocg: 'Forbidden' } }] },
   'products_singles_1.json': {
     products: [
       { idProduct: 21, name: 'Cat Collector', idExpansion: 5 },
@@ -187,7 +188,7 @@ const client = testClient(app as AppType)
 
 beforeAll(() => migrate(db, { migrationsFolder: './migrations' }))
 beforeEach(async () => {
-  await db.execute(sql`truncate users, deleted_accounts, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages, portfolio_days, card_prices, price_watches, price_alerts, sync_batches, last_imports, blocks, reports, job_runs, rate_limits, push_subscriptions, server_keys, friendships, messages, chat_reads, purchases, pictures`)
+  await db.execute(sql`truncate users, deleted_accounts, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages, portfolio_days, card_prices, price_watches, price_alerts, sync_batches, last_imports, blocks, reports, job_runs, rate_limits, push_subscriptions, server_keys, friendships, messages, chat_reads, purchases, pictures, binders, copies, last_edits, decks, magic_rules, trades, notifications, price_targets`)
   fetchMock.mockClear()
 })
 afterAll(() => db.$client.end())
@@ -432,8 +433,8 @@ test('a collection can be exported, and imported again or from another app', asy
   const res = await client.v1.me.export.$get({ query: { game: 'YUGIOH' } }, yugi)
   const csv = await res.text()
   expect(csv).toBe(
-    'Quantity,Name,Set code,Set name,Collector number,Rarity,Card ID,Foil\r\n' +
-      `2,Blue-Eyes White Dragon,SDBE,Structure Deck: Blue-Eyes,SDBE-EN001,Ultra Rare,${BLUE_EYES},\r\n`,
+    'Quantity,Name,Set code,Set name,Collector number,Rarity,Card ID,Foil,Condition,Language\r\n' +
+      `2,Blue-Eyes White Dragon,SDBE,Structure Deck: Blue-Eyes,SDBE-EN001,Ultra Rare,${BLUE_EYES},,Near Mint,English\r\n`,
   )
   const read = async (game: 'YUGIOH' | 'MTG', text: string) => {
     const found = await ok(await client.v1.catalog.import.$post({ json: { game, text } }))
@@ -715,7 +716,7 @@ test('friends write to each other, and only friends', async () => {
   const chats = async (as: As) => (await ok(await friends.$get({}, as))).chats
   const news = async (as: As, cursor?: string) => ok(await client.v1.me.news.$get({ query: { cursor } }, as))
   const start = await news(kaiba)
-  expect(start).toEqual({ cursor: '0.0.0', notifications: [] })
+  expect(start).toEqual({ cursor: '0.0.0.0', notifications: [] })
 
   await add(yugi, 'kaiba')
   const asked = await news(kaiba, start.cursor)
@@ -1641,7 +1642,7 @@ test('foil copies are counted, priced, exported and imported apart from the othe
   await add(2, true)
 
   const csv = await (await client.v1.me.export.$get({ query: { game: 'MTG' } }, yugi)).text()
-  expect(csv.split('\r\n').slice(1, 3).map((line) => [line[0], line.endsWith(',foil')])).toEqual([['1', false], ['2', true]])
+  expect(csv.split('\r\n').slice(1, 3).map((line) => [line[0], line.includes(',foil,')])).toEqual([['1', false], ['2', true]])
   const found = await ok(await client.v1.catalog.import.$post({ json: { game: 'MTG', text: csv } }))
   expect(found.cards).toMatchObject([{ card: { id: cat }, quantity: 3, foilQuantity: 2 }])
 })
@@ -1742,4 +1743,288 @@ test('nobody can ask for more than their share', async () => {
   } finally {
     vi.useRealTimers()
   }
+})
+
+const usual = { foil: false, condition: 'NM', language: 'EN', binderId: null } as const
+const copiesOf = async (as: As, id = CAT) => (await ok(await client.v1.me.cards[':id'].copies.$get({ param: { id } }, as))).copies
+type NewCopies = Parameters<(typeof client.v1.me.cards)[':id']['copies']['$post']>[0]['json']
+const addCopies = (as: As, json: NewCopies, id = CAT) => client.v1.me.cards[':id'].copies.$post({ param: { id }, json }, as)
+async function makeBinder(as: As, name = 'Trades') {
+  const id = randomUUID()
+  await ok(await client.v1.me.binders.$post({ json: { id, name, kind: 'BINDER' } }, as))
+  return id
+}
+
+test('copies have a condition, a language and a binder, and are near mint and English unless said otherwise', async () => {
+  const [yugi, joey] = [await signIn(), await signIn('joey')]
+  await catWithPrice()
+  await ok(await client.v1.me.collection.$post({ json: { cardId: CAT, delta: 3 } }, yugi))
+  expect(await copiesOf(yugi)).toEqual([{ ...usual, quantity: 3 }])
+  const played = { foil: false, condition: 'LP', language: 'DE', binderId: null } as const
+  await ok(await addCopies(yugi, { ...played, delta: 2 }))
+  expect(await collectionOf(yugi)).toEqual({ [CAT]: [5, 0] })
+  expect(await copiesOf(yugi)).toEqual([{ ...usual, quantity: 3 }, { ...played, quantity: 2 }])
+
+  const binderId = await makeBinder(yugi)
+  const move = (as: As, to: string) =>
+    client.v1.me.cards[':id'].copies.move.$post({ param: { id: CAT }, json: { from: played, to: { ...played, binderId: to }, quantity: 1 } }, as)
+  await ok(await move(yugi, binderId))
+  expect((await move(yugi, await makeBinder(joey))).status).toBe(404)
+  expect(await copiesOf(yugi)).toEqual([{ ...usual, quantity: 3 }, { ...played, quantity: 1 }, { ...played, binderId, quantity: 1 }])
+  expect((await ok(await client.v1.me.binders.$get({ query: { game: 'MTG' } }, yugi))).binders).toMatchObject([{ id: binderId, copies: 1, worth: 0.25 }])
+  expect(await copiesOf(joey)).toEqual([])
+
+  // A phone that knows nothing of all this takes copies away: the usual ones first.
+  await sync(yugi, { since: 0, changes: [{ kind: 'collection', key: CAT, data: entry(4) }] })
+  expect((await copiesOf(yugi)).map((g) => g.quantity)).toEqual([2, 1, 1])
+  await ok(await client.v1.me.collection.$post({ json: { cardId: CAT, delta: -3 } }, yugi))
+  expect(await copiesOf(yugi)).toEqual([{ ...played, quantity: 1 }])
+
+  // The cards of a deleted binder stay.
+  await ok(await addCopies(yugi, { ...usual, binderId, delta: 2 }))
+  await client.v1.me.binders[':id'].$delete({ param: { id: binderId } }, joey)
+  expect(await copiesOf(yugi)).toHaveLength(2)
+  await ok(await client.v1.me.binders[':id'].$delete({ param: { id: binderId } }, yugi))
+  expect(await copiesOf(yugi)).toEqual([{ ...usual, quantity: 2 }, { ...played, quantity: 1 }])
+  expect(await collectionOf(yugi)).toEqual({ [CAT]: [3, 0] })
+})
+
+test('many cards are changed at once, and changed back', async () => {
+  const yugi = await signIn()
+  await catWithPrice()
+  const dog = 'mtg:fdn:dog'
+  await sync(yugi, { since: 0, changes: [{ kind: 'collection', key: CAT, data: { ...entry(3), foilQuantity: 1 } }, { kind: 'collection', key: dog, data: entry(1) }] })
+  type Action = Parameters<typeof client.v1.me.collection.bulk.$post>[0]['json']['action']
+  const edit = async (action: Action) => ok(await client.v1.me.collection.bulk.$post({ json: { cardIds: [CAT, dog, 'mtg:fdn:unowned'], action } }, yugi))
+  const undo = () => client.v1.me.collection.bulk.undo.$post({}, yugi)
+
+  await edit({ type: 'remove' })
+  expect(await collectionOf(yugi)).toEqual({})
+  await ok(await undo())
+  expect(await collectionOf(yugi)).toEqual({ [CAT]: [3, 1], [dog]: [1, 0] })
+  expect((await undo()).status).toBe(404)
+
+  await edit({ type: 'condition', condition: 'PL' })
+  expect(await copiesOf(yugi)).toEqual([{ ...usual, condition: 'PL', quantity: 2 }, { ...usual, foil: true, condition: 'PL', quantity: 1 }])
+  expect(await collectionOf(yugi)).toEqual({ [CAT]: [3, 1], [dog]: [1, 0] })
+  await ok(await client.v1.me.collection.$post({ json: { cardId: dog, delta: -1 } }, yugi)) // gone since
+  await ok(await undo())
+  expect(await copiesOf(yugi)).toEqual([{ ...usual, quantity: 2 }, { ...usual, foil: true, quantity: 1 }])
+  expect(await collectionOf(yugi)).toEqual({ [CAT]: [3, 1] })
+  await edit({ type: 'add', copies: 2 })
+  expect(await collectionOf(yugi)).toEqual({ [CAT]: [5, 1] })
+})
+
+test('conditions and languages survive an export and an import, and its undoing', async () => {
+  const yugi = await signIn()
+  await catWithPrice()
+  await ok(await client.v1.me.collection.$post({ json: { cardId: CAT, delta: 1 } }, yugi))
+  await ok(await addCopies(yugi, { foil: true, condition: 'GD', language: 'JA', delta: 2 }))
+  const before = await copiesOf(yugi)
+  const text = await (await client.v1.me.export.$get({ query: { game: 'MTG' } }, yugi)).text()
+  expect(text).toContain('foil,Good,Japanese')
+  const read = await ok(await client.v1.catalog.import.$post({ json: { game: 'MTG', text } }))
+  const cards = read.cards.map(({ card, quantity, foilQuantity, kinds }) => ({ id: card.id, quantity, foilQuantity, kinds }))
+  await ok(await client.v1.me.import.$post({ json: { cards, replace: false } }, yugi))
+  expect((await copiesOf(yugi)).map((g) => [g.condition, g.quantity])).toEqual([['NM', 2], ['GD', 4]])
+  await ok(await client.v1.me.import.undo.$post({}, yugi))
+  expect(await copiesOf(yugi)).toEqual(before)
+  await ok(await client.v1.me.import.$post({ json: { cards: [{ id: CAT, quantity: 4 }], replace: true } }, yugi))
+  expect((await copiesOf(yugi)).map((g) => [g.condition, g.quantity])).toEqual([['NM', 2], ['GD', 2]])
+})
+
+test('the missing cards of a set go on a want list, once', async () => {
+  const yugi = await signIn()
+  await ok(await client.v1.catalog.sets.$get({ query: {} }))
+  await ok(await client.v1.me.collection.$post({ json: { cardId: 'mtg:fdn:cat', delta: 1 } }, yugi))
+  const listId = randomUUID()
+  const add = (id: string = listId) => client.v1.me.sets[':id'].missing.$post({ param: { id: 'mtg:fdn' }, json: { listId: id, unique: false } }, yugi)
+  expect(await ok(await add())).toEqual({ added: 1 })
+  expect(await ok(await add())).toEqual({ added: 0 })
+  const { list, entries } = await ok(await open(listId, yugi))
+  expect(list).toMatchObject({ name: 'Missing from Foundations', type: 'WANT', public: false })
+  expect(entries).toMatchObject([{ cardId: 'mtg:fdn:dog', quantity: 1 }])
+  expect((await add(await makeList(yugi, { type: 'TRADE' }))).status).toBe(400)
+})
+
+const built = client.v1.me['built-decks']
+async function makeDeck(as: As, json: Partial<Parameters<typeof built.$post>[0]['json']> = {}) {
+  const id = json.id ?? randomUUID()
+  const { unknown } = await ok(await built.$post({ json: { id, game: 'YUGIOH', name: 'Heroes', format: 'TCG', public: false, ...json } }, as))
+  return { id, unknown }
+}
+
+test('decks are built, checked against the rules and compared with the collection', async () => {
+  const [yugi, joey] = [await signIn(), await signIn('joey')]
+  await ok(await client.v1.catalog.sets.$get({ query: {} }))
+  const get = async (id: string, as = yugi) => ok(await built[':id'].$get({ param: { id } }, as))
+  const { id } = await makeDeck(yugi)
+  const change = (name: string, delta: number, section: 'main' | 'side' | null = null, as = yugi) =>
+    built[':id'].cards.$post({ param: { id }, json: { section, name, delta } }, as)
+  await ok(await change('Destiny Draw', 2))
+  await ok(await change('Destiny Draw', 1, 'side'))
+  await ok(await change('Destiny HERO - Unprinted', 1).then(async (r) => (r.ok ? r : change('Destiny Draw', 0))))
+  expect((await change('Nobody', 1)).status).toBe(404)
+  expect((await change('Destiny Draw', 1, null, joey)).status).toBe(404)
+  const deck = await get(id)
+  expect(deck.cards.filter((c) => c.name === 'Destiny Draw')).toMatchObject([
+    { section: 'main', cardType: 'Spell Card', quantity: 2, owned: 0 },
+    { section: 'side', quantity: 1 },
+  ])
+  expect(deck.problems).toEqual(expect.arrayContaining([
+    { text: expect.stringContaining('at least 40'), cards: [] },
+    { text: 'Limited to one copy', cards: ['Destiny Draw'] },
+  ]))
+  await ok(await client.v1.me.collection.$post({ json: { cardId: 'ygo:SDBE:45809008', delta: 2 } }, yugi))
+  expect((await get(id)).cards.find((c) => c.section === 'main' && c.name === 'Destiny Draw')).toMatchObject({ owned: 2 })
+  await ok(await change('Destiny Draw', -1, 'side'))
+  expect((await get(id)).cards.some((c) => c.section === 'side')).toBe(false)
+
+  // Private until its owner makes it public.
+  expect((await built[':id'].$get({ param: { id } }, joey)).status).toBe(404)
+  expect((await client.v1.people.decks[':id'].$get({ param: { id } })).status).toBe(404)
+  await ok(await built[':id'].$patch({ param: { id }, json: { public: true } }, yugi))
+  expect((await ok(await built.$get({ query: { game: 'YUGIOH' } }, joey))).community).toMatchObject([{ id, owner: 'yugi', owned: 0 }])
+  expect(await ok(await client.v1.people.decks[':id'].$get({ param: { id } }))).toMatchObject({ mine: false, signedIn: false })
+  expect((await built[':id'].$patch({ param: { id }, json: { name: 'Mine' } }, joey)).status).toBe(404)
+  const copy = await makeDeck(joey, { copyOf: id, name: 'Copy' })
+  expect((await get(copy.id, joey)).cards).toHaveLength((await get(id)).cards.length)
+
+  // What is missing goes on a list, as for tournament decks.
+  const listId = await makeList(joey, { game: 'YUGIOH', deck: { id, missingOnly: true } })
+  expect((await ok(await open(listId, joey))).entries).toMatchObject([{ cardName: 'Destiny Draw', quantity: 2 }])
+  await built[':id'].$delete({ param: { id } }, joey)
+  expect((await ok(await built.$get({ query: { game: 'YUGIOH' } }, yugi))).own).toHaveLength(1)
+  await ok(await built[':id'].$delete({ param: { id } }, yugi))
+  expect((await ok(await built.$get({ query: { game: 'YUGIOH' } }, yugi))).own).toEqual([])
+})
+
+test('a pasted decklist knows its sections, and Magic has rules of its own', async () => {
+  const yugi = await signIn()
+  await catWithPrice()
+  const { id, unknown } = await makeDeck(yugi, {
+    game: 'MTG', format: 'modern', name: 'Cats', text: 'Deck\n5 Cat Collector (FDN) 4\n\nSideboard:\n1x Cat Collector\n2 No Such Card',
+  })
+  expect(unknown).toEqual(['No Such Card'])
+  const deck = await ok(await built[':id'].$get({ param: { id } }, yugi))
+  expect(deck.cards).toMatchObject([{ section: 'main', quantity: 5 }, { section: 'side', quantity: 1 }])
+  expect(deck.problems?.map((p) => p.text)).toEqual(['The main deck needs at least 60 cards and has 5.', 'Banned in Modern', 'No more than four copies of a card'])
+  await ok(await built[':id'].$patch({ param: { id }, json: { format: 'CASUAL' } }, yugi))
+  expect((await ok(await built[':id'].$get({ param: { id } }, yugi))).problems).toEqual([])
+  expect((await built[':id'].$patch({ param: { id }, json: { format: 'TCG' } }, yugi)).status).toBe(400)
+})
+
+test('a trade changes the collection and tells later how it turned out', async () => {
+  const yugi = await signIn()
+  await catWithPrice()
+  const dog = 'mtg:fdn:22222222-2222-2222-2222-222222222222'
+  await db.execute(sql`insert into cards values (${dog}, 'mtg:fdn', 'MTG', 'Cat Collector', '005', 'Rare', '', '', '', null)`)
+  await setCatPrice(10)
+  await ok(await client.v1.me.collection.$post({ json: { cardId: CAT, delta: 3 } }, yugi))
+  await ok(await client.v1.me.cards[':id'].purchases.$post({ param: { id: CAT }, json: { copies: 2, price: 4 } }, yugi))
+  type Trade = Parameters<typeof client.v1.me.trades.$post>[0]['json']
+  const record = (json: Partial<Trade>) =>
+    client.v1.me.trades.$post({ json: { game: 'MTG', day: daysAgo(0), given: [], received: [], ...json } }, yugi)
+  const list = async () => ok(await client.v1.me.trades.$get({ query: { game: 'MTG' } }, yugi))
+
+  // Sold for two euros more than it is worth, and for eight more than it cost.
+  const { id } = await ok(await record({ partner: 'Joey', given: [{ cardId: CAT, quantity: 1 }], moneyIn: 12 }))
+  expect(await collectionOf(yugi)).toEqual({ [CAT]: [2, 0] })
+  expect((await list()).trades).toMatchObject([{ partner: 'Joey', then: { gave: 10, got: 0, result: 2 }, now: { result: 2 }, realised: 8 }])
+  await setCatPrice(15) // it would have been worth more by now
+  expect(await list()).toMatchObject({ trades: [{ then: { result: 2 }, now: { gave: 15, result: -3 }, realised: 8 }], totals: { then: 2, now: -3, realised: 8 } })
+  expect((await ok(await client.v1.me.portfolio.$get({ query: { game: 'MTG' } }, yugi))).realised).toBe(8)
+  expect((await ok(await client.v1.me.cards[':id'].purchases.$get({ param: { id: CAT } }, yugi))).purchases).toMatchObject([{ copies: 1, price: 4 }])
+
+  expect((await record({ given: [{ cardId: CAT, quantity: 9 }] })).status).toBe(400)
+  expect((await record({ moneyIn: 5 })).status).toBe(400)
+  expect(await collectionOf(yugi)).toEqual({ [CAT]: [2, 0] })
+
+  // Undone, the card and what it cost are back.
+  await ok(await client.v1.me.trades[':id'].$delete({ param: { id: String(id) }, query: { undo: 'true' } }, yugi))
+  expect(await collectionOf(yugi)).toEqual({ [CAT]: [3, 0] })
+  expect((await ok(await client.v1.me.cards[':id'].purchases.$get({ param: { id: CAT } }, yugi))).purchases).toMatchObject([{ copies: 1, price: 4 }, { copies: 1, price: 4 }])
+
+  // What comes in counts as bought, and stays so when only the record is deleted.
+  const swap = await ok(await record({ given: [{ cardId: CAT, quantity: 2 }], received: [{ cardId: dog, quantity: 1, condition: 'EX' }], moneyOut: 1 }))
+  expect((await copiesOf(yugi, dog))).toEqual([{ ...usual, condition: 'EX', quantity: 1 }])
+  await ok(await client.v1.me.trades[':id'].$delete({ param: { id: String(swap.id) }, query: { undo: 'false' } }, yugi))
+  expect(await collectionOf(yugi)).toEqual({ [CAT]: [1, 0], [dog]: [1, 0] })
+})
+
+test('everything someone is told is on their list, until they have seen it', async () => {
+  push.sent = []
+  const [yugi, joey] = [await signIn(), await signIn('joey')]
+  const get = async (as: As) => ok(await client.v1.me.notifications.$get({}, as))
+  const friend = (as: As, name: string) => client.v1.me.friends[':name'].$put({ param: { name } }, as)
+  await ok(await client.v1.me.push.$post({ json: { endpoint: 'https://fcm.googleapis.com/fcm/send/1', keys: { p256dh: 'p', auth: 'a' } } }, yugi))
+  await ok(await friend(joey, 'yugi'))
+  await vi.waitFor(async () => expect((await get(yugi)).unseen).toBe(1))
+  await vi.waitFor(() => expect(push.sent).toHaveLength(1)) // a friend request is pushed
+  const { notifications: [asked] } = await get(yugi)
+  expect(asked).toMatchObject({ title: 'joey wants to be your friend', tag: 'friend:joey', seen: false })
+  // Accepted, so it needs no attention any more; the other one is told.
+  await ok(await friend(yugi, 'joey'))
+  expect((await get(yugi)).unseen).toBe(0)
+  await vi.waitFor(async () => expect((await get(joey)).notifications).toMatchObject([{ title: 'yugi is your friend now' }]))
+  const last = (await get(joey)).notifications[0]!.id
+  await ok(await client.v1.me.notifications.seen.$put({ json: { last } }, joey))
+  expect(await get(joey)).toMatchObject({ unseen: 0, notifications: [{ seen: true }] })
+  await ok(await client.v1.me.notifications.$delete({}, joey))
+  expect((await get(joey)).notifications).toEqual([])
+
+  // Several messages are one notification, which is gone once they are read.
+  const write = async (text: string) => ok(await client.v1.me.friends[':name'].messages.$post({ param: { name: 'yugi' }, json: { text } }, joey))
+  await write('Hi')
+  await vi.waitFor(async () => expect((await get(yugi)).unseen).toBe(1))
+  const { id } = await write('Trade?')
+  await vi.waitFor(async () => expect((await get(yugi)).notifications[0]).toMatchObject({ body: 'Trade?' }))
+  expect((await get(yugi)).unseen).toBe(1)
+  await ok(await client.v1.me.friends[':name'].read.$put({ param: { name: 'joey' }, json: { last: id } }, yugi))
+  expect((await get(yugi)).unseen).toBe(0)
+})
+
+test('people are told once when a card costs what they wait for', async () => {
+  const yugi = await signIn()
+  await catWithPrice()
+  await setCatPrice(8)
+  const wait = (direction: 'BELOW' | 'ABOVE', price: number) => client.v1.me.targets.$post({ json: { cardId: CAT, direction, price } }, yugi)
+  const targets = async () => (await ok(await client.v1.me.targets.$get({ query: { game: 'MTG' } }, yugi))).targets
+  expect((await wait('BELOW', 9)).status).toBe(400) // it does already
+  await ok(await wait('BELOW', 5))
+  await ok(await wait('ABOVE', 20))
+  const { cursor } = await ok(await client.v1.me.news.$get({ query: {} }, yugi))
+  await sendAlerts()
+  expect(await targets()).toMatchObject([{ direction: 'ABOVE', now: 8, reachedPrice: null }, { direction: 'BELOW', reachedPrice: null }])
+  await setCatPrice(4.5)
+  await sendAlerts()
+  await sendAlerts()
+  const { notifications } = await ok(await client.v1.me.notifications.$get({}, yugi))
+  expect(notifications).toMatchObject([{ title: 'Cat Collector now costs €4.50', body: 'You wanted to know when it is at most €5.00.' }])
+  const told = await ok(await client.v1.me.news.$get({ query: { cursor } }, yugi))
+  expect(told.notifications).toHaveLength(1)
+  expect((await ok(await client.v1.me.news.$get({ query: { cursor: told.cursor } }, yugi))).notifications).toEqual([])
+  // Apps that were there before have a cursor without this part.
+  expect((await client.v1.me.news.$get({ query: { cursor: cursor.split('.').slice(0, 3).join('.') } }, yugi)).status).toBe(200)
+  const [above, below] = await targets()
+  expect(below).toMatchObject({ reachedPrice: 4.5, reachedOn: daysAgo(0) })
+  await ok(await client.v1.me.targets[':id'].$delete({ param: { id: String(above!.id) } }, yugi))
+  expect(await targets()).toHaveLength(1)
+})
+
+test('a public page shows public lists and decks, and only once it is turned on', async () => {
+  const [yugi, joey] = [await signIn(), await signIn('joey')]
+  await catWithPrice()
+  await makeList(yugi, { name: 'For trade', type: 'TRADE', public: true })
+  await makeList(yugi, { name: 'Secret', type: 'TRADE' })
+  await makeDeck(yugi, { game: 'MTG', format: 'CASUAL', public: true, text: '1 Cat Collector' })
+  const page = (as?: As) => client.v1.people[':name'].$get({ param: { name: 'Yugi' } }, as)
+  expect((await page()).status).toBe(404)
+  expect(await ok(await page(yugi))).toMatchObject({ mine: true, public: false })
+  await ok(await client.v1.me.profile.$put({ json: { public: true, about: ' Hello ' } }, yugi))
+  const shown = await ok(await page())
+  expect(shown).toMatchObject({ username: 'yugi', about: 'Hello', mine: false, signedIn: false, decks: [{ name: 'Heroes', cards: 1 }] })
+  expect(shown.lists.map((l) => l.name)).toEqual(['For trade'])
+  await ok(await client.v1.me.blocked[':name'].$put({ param: { name: 'joey' } }, yugi))
+  expect((await page(joey)).status).toBe(404)
 })

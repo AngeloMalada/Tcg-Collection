@@ -36,7 +36,7 @@ async function renew<T>(key: string, fetch: () => Promise<T>): Promise<T> {
 }
 
 /** What is saved under [key]. When that is older than [maxAge], it is renewed for the next time. */
-async function page<T>(key: string, maxAge: number, fetch: () => Promise<T>): Promise<T> {
+export async function page<T>(key: string, maxAge: number, fetch: () => Promise<T>): Promise<T> {
   const found = await saved<T>(key)
   if (!found) return renew(key, fetch)
   if (found.age > maxAge) {
@@ -214,7 +214,7 @@ export function withOwned<T extends { name: string; quantity: number }>(cards: T
 }
 
 /** The cards for a list made from a deck, one entry for all places a card has in it. */
-export function listFromDeck(cards: MetaCard[]) {
+export function listFromDeck(cards: Pick<MetaCard, 'name' | 'quantity'>[]) {
   const totals = countBy(cards, (c) => c.name, (c) => c.quantity)
   const names = new Map(cards.map((c) => [nameKey(c.name), c.name]))
   return [...totals].map(([key, quantity]) => ({ name: names.get(key)!, quantity }))

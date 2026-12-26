@@ -5,9 +5,12 @@ const read = (text: string) => parseFile(text).map((r) => [r.quantity, r.name, r
 
 test('what is written can be read again', () => {
   const card = { id: 'mtg:c21:1', name: 'Fire // "Ice", the', setCode: 'C21', setName: 'Commander, 2021', collectorNumber: '007', rarity: 'Rare' }
-  const file = toCsv([{ ...card, quantity: 3, foil: false }, { ...card, quantity: 1, foil: true }])
+  const file = toCsv([
+    { ...card, quantity: 3, foil: false, condition: 'NM', language: 'EN' },
+    { ...card, quantity: 1, foil: true, condition: 'LP', language: 'JA' },
+  ])
   expect(read(file)).toEqual([[3, card.name, 'C21', '007', card.id], [1, card.name, 'C21', '007', card.id]])
-  expect(parseFile(file).map((r) => r.foil)).toEqual([false, true])
+  expect(parseFile(file).map((r) => [r.foil, r.condition, r.language])).toEqual([[false, 'NM', 'EN'], [true, 'LP', 'JA']])
 })
 
 test.each([
@@ -32,4 +35,9 @@ test('knows foil cards in a decklist', () => {
   expect(rows.map((r) => [r.name, r.setCode, r.number, r.foil])).toEqual([
     ['Sol Ring', 'C21', '263', true], ['Opt', 'DOM', '60', true], ['Foil', 'UMA', '57', false],
   ])
+})
+
+test('knows conditions and languages as other apps write them', () => {
+  const rows = parseFile(['Name,Condition,Language', 'Opt,NearMint,English', 'Opt,lightly_played,jp', 'Opt,Mint (M),de', 'Opt,Moderately Played,Korean', 'Opt,Damaged,', 'Opt,,'].join('\n'))
+  expect(rows.map((r) => `${r.condition} ${r.language}`)).toEqual(['NM EN', 'LP JA', 'MT DE', 'PL KO', 'PO EN', 'NM EN'])
 })

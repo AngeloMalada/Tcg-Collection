@@ -43,7 +43,7 @@ export async function unsubscribe(userId: string, endpoint: string) {
 }
 
 /** Shows [message] in all of the user's browsers. */
-export async function notify(userId: string, message: Notification) {
+export async function pushTo(userId: string, message: Notification) {
   const targets = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId))
   if (targets.length === 0) return
   const vapidDetails = { subject: 'https://banishd.app', ...(await pushKeys()) }

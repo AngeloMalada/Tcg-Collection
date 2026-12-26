@@ -4,8 +4,10 @@ import { readItems } from './items.js'
 import { briefCardsById, cardsById, cardStates, setNames, wantedCards } from './lists.js'
 import { DAY_MS, dayOf } from './portfolio.js'
 import { findSettledPrices } from './prices.js'
-import { type Notification, notify } from './push.js'
+import { notify } from './notifications.js'
+import type { Notification } from './push.js'
 import { type AlertSource, type Game, priceAlerts, priceWatches, users } from './schema.js'
+import { checkTargets } from './targets.js'
 
 /*
  * Tells people when a card they have or want has become cheaper or dearer by a percentage of their
@@ -93,6 +95,7 @@ export async function sendAlerts() {
     const message = describe(found)
     if (message) await notify(user.id, message)
   }
+  await checkTargets()
 }
 
 const euros = (amount: number) => `€${amount.toFixed(2)}`

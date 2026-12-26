@@ -6,9 +6,10 @@ import { recordPrices } from './history.js'
 import { forgetBatches } from './items.js'
 import { forgetLimits } from './limits.js'
 import { refreshRanking } from './meta.js'
+import { forgetNotifications } from './notifications.js'
 import { recordPortfolios } from './portfolio.js'
 import { refreshMagicPrices } from './prices.js'
-import { jobRuns, lastImports, reports } from './schema.js'
+import { jobRuns, lastEdits, lastImports, reports } from './schema.js'
 
 /*
  * What is done once a day, each by a cron of its own in vercel.json, so that one that fails or takes
@@ -31,6 +32,8 @@ export const JOBS = {
   cleanup: async () => {
     await forgetBatches()
     await forgetLimits()
+    await forgetNotifications()
+    await db.delete(lastEdits).where(lt(lastEdits.editedAt, sql`now() - interval '30 days'`))
     await db.delete(reports).where(lt(reports.closedAt, sql`now() - interval '30 days'`))
     await db.delete(lastImports).where(lt(lastImports.importedAt, sql`now() - interval '30 days'`))
   },

@@ -2,6 +2,8 @@ import { and, eq, inArray, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { blockedNames, hasBlocked } from './blocks.js'
 import { db } from './db.js'
+import { friendTag } from './news.js'
+import { forgetTag } from './notifications.js'
 import { friendships, users } from './schema.js'
 
 /*
@@ -90,9 +92,10 @@ export async function addFriend(
 }
 
 /** Ends a friendship, declines a request, or takes one back. */
-export async function removeFriend(userId: string, username: string) {
+export async function removeFriend({ id: userId, username: ownName }: User, username: string) {
   const other = await findByName(username)
   if (!other) return
+  await Promise.all([forgetTag(userId, friendTag(other.username)), forgetTag(other.id, friendTag(ownName))])
   const sent = and(eq(friendships.fromId, userId), eq(friendships.toId, other.id))
   const received = and(eq(friendships.fromId, other.id), eq(friendships.toId, userId))
   await db.transaction(async (tx) => {

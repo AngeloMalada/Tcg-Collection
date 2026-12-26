@@ -8,6 +8,7 @@ import { briefCardsById, cardStates, setNames } from './lists.js'
 import { pricesPending, pricesSettled } from './prices.js'
 import { profitOf, purchasesOf } from './purchases.js'
 import { type Game, portfolioDays, userItems } from './schema.js'
+import { realisedProfit } from './trades.js'
 
 /*
  * What a collection is worth over time. Cardmarket only tells today's prices, so every day we keep
@@ -72,9 +73,10 @@ export async function recordPortfolios() {
 
 /** The value of a collection now and in the last [days], or since it was first recorded. At most [shownTop] of the cards worth most. */
 export async function portfolio(userId: string, game: Game, days?: number, shownTop = Infinity) {
-  const [now, bought, recorded] = await Promise.all([
+  const [now, bought, realised, recorded] = await Promise.all([
     valueNow(userId, game),
     purchasesOf(userId),
+    realisedProfit(userId, game),
     db
       .select({ day: portfolioDays.day, value: portfolioDays.value })
       .from(portfolioDays)
@@ -147,6 +149,8 @@ export async function portfolio(userId: string, game: Game, days?: number, shown
             cards: profits.map(({ card, ...profit }) => ({ card: full(card), ...profit })),
           }
         : null,
+    /** Gained on bought cards that are gone, in trades and sales; null if there are none. */
+    realised,
     /** How many different cards there are. */
     different: top.length,
     /** The cards by what their copies are worth; those without a price come last. */

@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { and, eq, gt, inArray, isNotNull, lt, lte, ne, or, sql } from 'drizzle-orm'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
+import { trimCopies } from './copies.js'
 import { db, type Tx } from './db.js'
 import { listFollows, listShares, syncBatches, userItems, users } from './schema.js'
 
@@ -189,6 +190,7 @@ export async function writeItems(tx: Tx, userId: string, changes: Change[]): Pro
         set: { data: sql`excluded.data`, rev: sql`excluded.rev` },
       })
   }
+  await trimCopies(tx, userId, unique.filter((c) => c.kind === 'collection') as { key: string; data: Collected | null }[])
   return rev
 }
 
