@@ -33,6 +33,15 @@ function useTab() {
   return TABS.find(([key]) => key === screen)?.[0] ?? 'sets'
 }
 
+/** The app's logo, which leads to its first screen. */
+export function HomeLink({ slug }: { slug: GameSlug }) {
+  return (
+    <Link href={`/app/${slug}/sets`} aria-label="Banishd" className="press shrink-0">
+      <img src="/icon.svg" alt="" width={36} height={36} />
+    </Link>
+  )
+}
+
 /** Picks the game, like the selector at the top left of the Android app. The choice is remembered. */
 export function GameSelector({ slug }: { slug: GameSlug }) {
   const router = useRouter()
@@ -58,7 +67,7 @@ export function GameSelector({ slug }: { slug: GameSlug }) {
     >
       <GameLogo slug={slug} />
       {/* There is little room at the top of a phone. */}
-      <span className="max-[350px]:hidden sm:hidden">{GAMES[slug].name.split(':')[0]}</span>
+      <span className="max-[430px]:sr-only sm:hidden">{GAMES[slug].name.split(':')[0]}</span>
       <span className="max-sm:hidden">{GAMES[slug].name}</span>
       <Icon name="down" className="size-4 text-dim transition-transform group-aria-expanded:rotate-180" />
     </Menu>

@@ -7,7 +7,6 @@ import './globals.css'
 export const metadata: Metadata = {
   title: { default: 'Banishd', template: '%s · Banishd' },
   description: 'Track your Magic and Yu-Gi-Oh! cards.',
-  icons: { apple: '/icons/apple-180.png' },
   appleWebApp: { title: 'Banishd' },
 }
 
