@@ -26,7 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.banishd.app.ui.components.ThemePicker
-import com.banishd.app.ui.theme.AppTheme
+import com.banishd.app.ui.theme.Look
 import com.banishd.app.ui.theme.MonoFont
 import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
@@ -40,8 +40,8 @@ import com.banishd.app.ui.theme.VaultSurfaceElevated
 fun SettingsScreen(
     uniqueCardsOnly: Boolean,
     onUniqueCardsOnlyChange: (Boolean) -> Unit,
-    theme: AppTheme,
-    onThemeChange: (AppTheme) -> Unit,
+    look: Look,
+    onLookChange: (Look) -> Unit,
     accountSettings: @Composable () -> Unit,
     notificationSettings: @Composable () -> Unit,
     alertSettings: @Composable () -> Unit,
@@ -86,7 +86,7 @@ fun SettingsScreen(
         }
         item {
             SettingsSection(title = "THEME") {
-                ThemePicker(theme, onThemeChange, Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
+                ThemePicker(look, onLookChange, Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
             }
         }
     }

@@ -50,7 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.banishd.app.data.model.SetCategoryClassifier
 import com.banishd.app.ui.components.ThemePicker
-import com.banishd.app.ui.theme.AppTheme
+import com.banishd.app.ui.theme.Look
 import com.banishd.app.ui.theme.MonoFont
 import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
@@ -174,8 +174,8 @@ fun Modifier.tourTarget(key: String): Modifier {
 @Composable
 fun TourOverlay(
     index: Int,
-    theme: AppTheme,
-    onThemeChange: (AppTheme) -> Unit,
+    look: Look,
+    onLookChange: (Look) -> Unit,
     onGoTo: (Int) -> Unit,
     onEnd: () -> Unit
 ) {
@@ -240,7 +240,7 @@ fun TourOverlay(
                     Text(step.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     Text(step.text, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 }
-                if (step.picksTheme) ThemePicker(theme, onThemeChange, Modifier.padding(top = 14.dp))
+                if (step.picksTheme) ThemePicker(look, onLookChange, Modifier.padding(top = 14.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

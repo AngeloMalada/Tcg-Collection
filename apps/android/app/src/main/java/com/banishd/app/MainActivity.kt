@@ -179,7 +179,7 @@ import com.banishd.app.ui.LocalTourTargets
 import com.banishd.app.ui.TOUR
 import com.banishd.app.ui.TourOverlay
 import com.banishd.app.ui.openTab
-import com.banishd.app.ui.theme.AppTheme
+import com.banishd.app.ui.theme.Look
 import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultOnPrimary
 import com.banishd.app.ui.theme.VaultPrimary
@@ -244,11 +244,11 @@ class MainActivity : ComponentActivity() {
             newsTarget.value = intent.newsTarget()
         }
         val app = application as BanishdApp
-        applySystemBars(app.getSavedTheme())
+        applySystemBars(app.getSavedLook())
         setContent {
-            var theme by remember { mutableStateOf(app.getSavedTheme()) }
-            LaunchedEffect(theme) { applySystemBars(theme) }
-            BanishdTheme(theme) {
+            var look by remember { mutableStateOf(app.getSavedLook()) }
+            LaunchedEffect(look.theme) { applySystemBars(look) }
+            BanishdTheme(look) {
                 val vm: TcgViewModel = viewModel(
                     factory = TcgViewModel.Factory(
                         repository = app.repository,
@@ -291,10 +291,10 @@ class MainActivity : ComponentActivity() {
                         onLinkedListOpened = { linkedListId.value = null },
                         newsTarget = newsTarget.value,
                         onNewsOpened = { newsTarget.value = null },
-                        theme = theme,
-                        onThemeChange = {
-                            theme = it
-                            app.saveTheme(it)
+                        look = look,
+                        onLookChange = {
+                            look = it
+                            app.saveLook(it)
                         },
                         takeAccountInvitation = app::takeAccountInvitation,
                         isTourSeen = app::isTourSeen,
@@ -317,8 +317,8 @@ class MainActivity : ComponentActivity() {
         if (action == Intent.ACTION_VIEW) dataString?.let(ListLink::listIdIn) else null
 
     /** Status/navigation bar icons must be dark on a light theme and light on the dark ones. */
-    private fun applySystemBars(theme: AppTheme) {
-        val style = if (theme.palette.isLight) {
+    private fun applySystemBars(look: Look) {
+        val style = if (look.palette.isLight) {
             SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         } else {
             SystemBarStyle.dark(AndroidColor.TRANSPARENT)
@@ -459,8 +459,8 @@ private fun BanishdRoot(
     onLinkedListOpened: () -> Unit,
     newsTarget: NewsTarget?,
     onNewsOpened: () -> Unit,
-    theme: AppTheme,
-    onThemeChange: (AppTheme) -> Unit,
+    look: Look,
+    onLookChange: (Look) -> Unit,
     takeAccountInvitation: () -> Boolean,
     isTourSeen: () -> Boolean,
     onTourSeen: () -> Unit
@@ -1438,8 +1438,8 @@ private fun BanishdRoot(
                     SettingsScreen(
                         uniqueCardsOnly = uniqueCardsOnly,
                         onUniqueCardsOnlyChange = viewModel::setUniqueCardsOnly,
-                        theme = theme,
-                        onThemeChange = onThemeChange,
+                        look = look,
+                        onLookChange = onLookChange,
                         accountSettings = {
                             AccountSettings(
                                 account = account,
@@ -1615,8 +1615,8 @@ private fun BanishdRoot(
     tourStep?.let { index ->
         TourOverlay(
             index = index,
-            theme = theme,
-            onThemeChange = onThemeChange,
+            look = look,
+            onLookChange = onLookChange,
             onGoTo = ::showTourStep,
             onEnd = {
                 tourStep = null
