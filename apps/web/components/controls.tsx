@@ -49,7 +49,7 @@ export function StepButton(props: {
   primary?: boolean
   disabled?: boolean
 }) {
-  const colors = props.primary ? 'bg-ink text-bg' : 'border border-border bg-raised disabled:opacity-40'
+  const colors = props.primary ? 'bg-primary text-white' : 'border border-border bg-raised disabled:opacity-40'
   return (
     <button
       type="button"
@@ -112,7 +112,7 @@ export const GameBadge = ({ game }: { game: Game }) => <CodeBadge>{GAMES[slugOf(
 /** "HOLO" for Yu-Gi-Oh! or "FOIL" for Magic. */
 export function FoilBadge({ game }: { game: Game }) {
   return (
-    <span className="rounded border border-[#a78bfa]/40 bg-[#a78bfa]/12 px-1.5 font-mono text-[11px] font-semibold text-[light-dark(#7c3aed,#c4b5fd)]">
+    <span className="rounded border border-accent/40 bg-accent/12 px-1.5 font-mono text-[11px] font-semibold text-accent">
       {GAMES[slugOf(game)].foil.toUpperCase()}
     </span>
   )
@@ -158,7 +158,7 @@ export function Switch(props: { label: string; description?: string; checked: bo
         role="switch"
         checked={props.checked}
         onChange={(e) => props.onChange(e.target.checked)}
-        className="relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full border border-border bg-raised transition-colors before:absolute before:top-1 before:left-1 before:size-[18px] before:rounded-full before:bg-muted before:transition-transform checked:border-ink checked:bg-ink checked:before:translate-x-5 checked:before:bg-bg"
+        className="relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full border border-border bg-raised transition-colors before:absolute before:top-1 before:left-1 before:size-[18px] before:rounded-full before:bg-muted before:transition-transform checked:border-primary checked:bg-primary checked:before:translate-x-5 checked:before:bg-white"
       />
     </label>
   )
@@ -244,7 +244,7 @@ export function Menu(props: {
 
 /** One of the large buttons above a list. */
 export const actionButton = (primary = false) =>
-  `press flex h-10 w-full items-center justify-center gap-1.5 rounded-lg text-sm font-medium disabled:opacity-40 ${primary ? 'bg-ink text-bg' : 'border border-border bg-surface'}`
+  `press flex h-10 w-full items-center justify-center gap-1.5 rounded-lg text-sm font-medium disabled:opacity-40 ${primary ? 'bg-primary text-white' : 'border border-border bg-surface'}`
 
 export function ActionLabel({ icon, children }: { icon: IconName; children: ReactNode }) {
   return (

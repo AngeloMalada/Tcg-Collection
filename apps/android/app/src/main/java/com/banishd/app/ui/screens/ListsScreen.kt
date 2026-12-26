@@ -45,8 +45,8 @@ import com.banishd.app.ui.theme.MonoFont
 import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
-import com.banishd.app.ui.theme.VaultAccentWhite
-import com.banishd.app.ui.theme.VaultBackground
+import com.banishd.app.ui.theme.VaultOnPrimary
+import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.viewmodel.OthersListsState
 
@@ -246,7 +246,7 @@ fun ListActionButton(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .clickable(enabled = enabled, onClick = onClick),
-        color = if (primary) VaultAccentWhite else VaultSurface,
+        color = if (primary) VaultPrimary else VaultSurface,
         shape = RoundedCornerShape(8.dp),
         border = if (primary) null else BorderStroke(1.dp, SubtleBorder)
     ) {
@@ -256,7 +256,7 @@ fun ListActionButton(
             verticalAlignment = Alignment.CenterVertically
         ) {
             val tint = when {
-                primary -> VaultBackground
+                primary -> VaultOnPrimary
                 enabled -> TextPrimary
                 else -> TextMuted.copy(alpha = 0.5f)
             }

@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export async function generateViewport(): Promise<Viewport> {
   // Up to the edges of the screen; what is fixed to one keeps clear of it with env(safe-area-inset-…).
-  return { viewportFit: 'cover', themeColor: (await setting('theme')) === 'light' ? '#f4f4f5' : '#09090b' }
+  return { viewportFit: 'cover', themeColor: (await setting('theme')) === 'light' ? '#f6f3fc' : '#0d0818' }
 }
 
 export default async function RootLayout({ children }: LayoutProps<'/'>) {

@@ -161,7 +161,7 @@ export function NavBar({ slug }: { slug: GameSlug }) {
           aria-current={key === tab ? 'page' : undefined}
           className={`press relative flex h-12 flex-1 items-center justify-center rounded-full ${
             key === 'scan'
-              ? 'bg-accent text-[light-dark(#fff,#09090b)]'
+              ? 'bg-primary text-white'
               : 'text-muted hover:text-ink aria-[current]:bg-accent/16 aria-[current]:text-accent'
           }`}
         >

@@ -132,17 +132,17 @@ export function rarityColor(game: Game, rarity: string): string {
   const has = (...words: string[]) => words.some((w) => rarity.toLowerCase().includes(w))
   const [light, dark] =
     game === 'MTG'
-      ? has('mythic') ? ['#dc4a12', '#f06428']
-        : has('uncommon') ? ['#5b7a94', '#a8c2d8']
-        : has('rare') ? ['#b7791f', '#e5b94c']
-        : has('special', 'bonus', 'timeshifted') ? ['#8b5cf6', '#b884ff']
-        : ['#71717a', '#d4d4d8']
-      : has('grand master') ? ['#dc4a12', '#f06428']
-        : has('quarter century', 'starlight', 'ghost') ? ['#0891b2', '#7ce8ff']
-        : has('secret', 'collector', 'ultimate') ? ['#9333ea', '#c084fc']
-        : has('ultra') ? ['#b7791f', '#e5b94c']
-        : has('super') ? ['#2563eb', '#93c5fd']
+      ? has('mythic') ? ['#b93a0c', '#f06428']
+        : has('uncommon') ? ['#48657e', '#a8c2d8']
+        : has('rare') ? ['#8a5a10', '#e5b94c']
+        : has('special', 'bonus', 'timeshifted') ? ['#7440e0', '#b884ff']
+        : ['#65616e', '#d4d4d8']
+      : has('grand master') ? ['#b93a0c', '#f06428']
+        : has('quarter century', 'starlight', 'ghost') ? ['#0b6f88', '#7ce8ff']
+        : has('secret', 'collector', 'ultimate') ? ['#8a2bd6', '#c084fc']
+        : has('ultra') ? ['#8a5a10', '#e5b94c']
+        : has('super') ? ['#2159d6', '#93c5fd']
         : has('rare') ? ['#52525b', '#d4d4d8']
-        : ['#71717a', '#8a8a94']
+        : ['#6a5d84', '#9a8db8']
   return `light-dark(${light}, ${dark})`
 }

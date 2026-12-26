@@ -63,7 +63,6 @@ import com.banishd.app.data.remote.PortfolioDay
 import com.banishd.app.data.remote.PortfolioMove
 import com.banishd.app.data.remote.PriceAlert
 import com.banishd.app.ui.components.euros
-import com.banishd.app.ui.components.gameAccentColor
 import com.banishd.app.ui.components.signedEuros
 import com.banishd.app.ui.theme.LocalVaultPalette
 import com.banishd.app.ui.theme.MonoFont
@@ -71,9 +70,10 @@ import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
-import com.banishd.app.ui.theme.VaultAccentWhite
-import com.banishd.app.ui.theme.VaultBackground
+import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultEmerald
+import com.banishd.app.ui.theme.VaultOnPrimary
+import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.viewmodel.Load
 import java.util.Locale
@@ -179,7 +179,7 @@ fun PortfolioScreen(
                 item(key = "range") { RangePills(PortfolioRange.entries, range, onSelectRange) }
                 item(key = "chart") {
                     if (portfolio.history.size > 1) {
-                        ValueChart(portfolio.history, gameAccentColor(game))
+                        ValueChart(portfolio.history, VaultAccent)
                     } else {
                         Panel {
                             Message(
@@ -335,16 +335,16 @@ internal fun RangePills(ranges: List<PortfolioRange>, selected: PortfolioRange, 
             val shape = RoundedCornerShape(8.dp)
             Surface(
                 modifier = Modifier.weight(1f).clip(shape).clickable { onSelect(range) },
-                color = if (isSelected) VaultAccentWhite else VaultSurface,
+                color = if (isSelected) VaultPrimary else VaultSurface,
                 shape = shape,
-                border = BorderStroke(1.dp, if (isSelected) VaultAccentWhite else SubtleBorder)
+                border = BorderStroke(1.dp, if (isSelected) VaultPrimary else SubtleBorder)
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
                     Text(
                         text = range.label,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isSelected) VaultBackground else TextSecondary
+                        color = if (isSelected) VaultOnPrimary else TextSecondary
                     )
                 }
             }

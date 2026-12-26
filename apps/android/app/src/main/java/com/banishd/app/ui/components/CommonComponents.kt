@@ -1,5 +1,8 @@
 package com.banishd.app.ui.components
 
+import com.banishd.app.ui.theme.VaultAccent
+import com.banishd.app.ui.theme.VaultOnPrimary
+import com.banishd.app.ui.theme.VaultPrimary
 import kotlinx.coroutines.flow.Flow
 import com.banishd.app.data.local.entity.TcgCardEntity
 import androidx.compose.runtime.collectAsState
@@ -77,26 +80,15 @@ import com.banishd.app.data.local.model.CardWithCollection
 import com.banishd.app.data.model.CardListType
 import com.banishd.app.data.model.TcgGame
 import com.banishd.app.ui.theme.MonoFont
-import com.banishd.app.ui.theme.MtgAccent
 import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
-import com.banishd.app.ui.theme.VaultAccentWhite
-import com.banishd.app.ui.theme.VaultBackground
 import com.banishd.app.ui.theme.VaultEmerald
 import com.banishd.app.ui.theme.VaultGold
 import com.banishd.app.ui.theme.LocalVaultPalette
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.theme.VaultSurfaceElevated
-import com.banishd.app.ui.theme.YugiohAccent
-
-@Composable
-@ReadOnlyComposable
-fun gameAccentColor(game: TcgGame): Color = when (game) {
-    TcgGame.YUGIOH -> YugiohAccent
-    TcgGame.MTG -> MtgAccent
-}
 
 @Composable
 @ReadOnlyComposable
@@ -107,19 +99,19 @@ fun rarityColor(game: TcgGame, rarity: String): Color {
     fun pick(dark: Long, onLight: Long) = Color(if (light) onLight else dark)
     return when (game) {
         TcgGame.MTG -> when {
-            r.contains("mythic") -> pick(0xFFF06428, 0xFFDC4A12)     // Mythic Orange-Red
-            r.contains("rare") -> pick(0xFFE5B94C, 0xFFB7791F)       // Rare Gold
-            r.contains("uncommon") -> pick(0xFFA8C2D8, 0xFF5B7A94)   // Uncommon Silver
-            r.contains("special") || r.contains("bonus") || r.contains("timeshifted") -> pick(0xFFB884FF, 0xFF8B5CF6)
-            else -> pick(0xFFD4D4D8, 0xFF71717A)                     // Common Gray
+            r.contains("mythic") -> pick(0xFFF06428, 0xFFB93A0C)     // Mythic Orange-Red
+            r.contains("rare") -> pick(0xFFE5B94C, 0xFF8A5A10)       // Rare Gold
+            r.contains("uncommon") -> pick(0xFFA8C2D8, 0xFF48657E)   // Uncommon Silver
+            r.contains("special") || r.contains("bonus") || r.contains("timeshifted") -> pick(0xFFB884FF, 0xFF7440E0)
+            else -> pick(0xFFD4D4D8, 0xFF65616E)                     // Common Gray
         }
 
         TcgGame.YUGIOH -> when {
-            r.contains("grand master") -> pick(0xFFF06428, 0xFFDC4A12)
-            r.contains("quarter century") || r.contains("starlight") || r.contains("ghost") -> pick(0xFF7CE8FF, 0xFF0891B2)
-            r.contains("secret") || r.contains("collector") || r.contains("ultimate") -> pick(0xFFC084FC, 0xFF9333EA)
-            r.contains("ultra") -> pick(0xFFE5B94C, 0xFFB7791F)
-            r.contains("super") -> pick(0xFF93C5FD, 0xFF2563EB)
+            r.contains("grand master") -> pick(0xFFF06428, 0xFFB93A0C)
+            r.contains("quarter century") || r.contains("starlight") || r.contains("ghost") -> pick(0xFF7CE8FF, 0xFF0B6F88)
+            r.contains("secret") || r.contains("collector") || r.contains("ultimate") -> pick(0xFFC084FC, 0xFF8A2BD6)
+            r.contains("ultra") -> pick(0xFFE5B94C, 0xFF8A5A10)
+            r.contains("super") -> pick(0xFF93C5FD, 0xFF2159D6)
             r.contains("rare") -> pick(0xFFD4D4D8, 0xFF52525B)
             else -> TextMuted
         }
@@ -150,13 +142,13 @@ fun GameBadge(game: TcgGame, modifier: Modifier = Modifier) {
 fun FoilBadge(game: TcgGame, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        color = Color(0x1FA78BFA),
+        color = VaultAccent.copy(alpha = 0.12f),
         shape = RoundedCornerShape(4.dp),
-        border = BorderStroke(1.dp, Color(0x66A78BFA))
+        border = BorderStroke(1.dp, VaultAccent.copy(alpha = 0.4f))
     ) {
         Text(
             text = foilLabel(game).uppercase(),
-            color = Color(0xFFC4B5FD),
+            color = VaultAccent,
             fontFamily = MonoFont,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
@@ -401,7 +393,7 @@ fun VaultSearchBar(
                     onValueChange = onQueryChange,
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
-                    cursorBrush = SolidColor(VaultAccentWhite),
+                    cursorBrush = SolidColor(VaultAccent),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -436,12 +428,12 @@ fun QuantityStepButton(
 ) {
     val containerColor = when {
         !enabled -> VaultSurfaceElevated.copy(alpha = 0.4f)
-        isPrimary -> VaultAccentWhite
+        isPrimary -> VaultPrimary
         else -> VaultSurfaceElevated
     }
     val contentColor = when {
         !enabled -> TextMuted.copy(alpha = 0.45f)
-        isPrimary -> VaultBackground
+        isPrimary -> VaultOnPrimary
         else -> TextPrimary
     }
 

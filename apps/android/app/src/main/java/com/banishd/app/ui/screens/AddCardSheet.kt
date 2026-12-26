@@ -67,9 +67,10 @@ import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
-import com.banishd.app.ui.theme.VaultAccentWhite
-import com.banishd.app.ui.theme.VaultBackground
+import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultEmerald
+import com.banishd.app.ui.theme.VaultOnPrimary
+import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.theme.VaultSurfaceElevated
 import com.banishd.app.ui.viewmodel.AddCardUiState
@@ -261,8 +262,8 @@ private fun VersionStep(
             checked = foil,
             onCheckedChange = { foil = it },
             colors = SwitchDefaults.colors(
-                checkedThumbColor = VaultBackground,
-                checkedTrackColor = VaultAccentWhite
+                checkedThumbColor = VaultOnPrimary,
+                checkedTrackColor = VaultPrimary
             )
         )
     }
@@ -301,8 +302,8 @@ private fun VersionStep(
                 .height(46.dp),
             shape = RoundedCornerShape(8.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = VaultAccentWhite,
-                contentColor = VaultBackground
+                containerColor = VaultPrimary,
+                contentColor = VaultOnPrimary
             )
         ) {
             Text("Add to list", fontWeight = FontWeight.SemiBold)
@@ -363,7 +364,7 @@ private fun VersionRow(
             .clickable(onClick = onClick),
         color = if (selected) VaultSurfaceElevated else VaultSurface,
         shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) VaultAccentWhite else SubtleBorder)
+        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) VaultAccent else SubtleBorder)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),

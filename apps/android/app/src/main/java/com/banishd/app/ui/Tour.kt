@@ -54,8 +54,8 @@ import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
-import com.banishd.app.ui.theme.VaultAccentWhite
-import com.banishd.app.ui.theme.VaultBackground
+import com.banishd.app.ui.theme.VaultOnPrimary
+import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
 
 /** A stop of the guided tour. The web app has the same ones, see tour.ts. */
@@ -233,7 +233,7 @@ fun TourOverlay(index: Int, accent: Color, onGoTo: (Int) -> Unit, onEnd: () -> U
                     Button(
                         onClick = { if (isLast) onEnd() else onGoTo(index + 1) },
                         shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = VaultAccentWhite, contentColor = VaultBackground)
+                        colors = ButtonDefaults.buttonColors(containerColor = VaultPrimary, contentColor = VaultOnPrimary)
                     ) {
                         Text(if (isLast) "Done" else "Next", fontWeight = FontWeight.SemiBold)
                     }
