@@ -54,7 +54,7 @@ class BanishdApp : Application(), ImageLoaderFactory {
     }
 
     /** Those who chose light mode, before there were themes, get the white one. */
-    fun getTheme(): AppTheme = AppTheme.of(prefs.getString("theme", null))
+    fun getSavedTheme(): AppTheme = AppTheme.of(prefs.getString("theme", null))
         ?: if (prefs.getBoolean("light_mode", false)) AppTheme.WHITE else AppTheme.PURPLE
 
     fun saveTheme(theme: AppTheme) {

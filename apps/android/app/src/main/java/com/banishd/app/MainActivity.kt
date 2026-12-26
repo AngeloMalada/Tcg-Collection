@@ -244,9 +244,9 @@ class MainActivity : ComponentActivity() {
             newsTarget.value = intent.newsTarget()
         }
         val app = application as BanishdApp
-        applySystemBars(app.getTheme())
+        applySystemBars(app.getSavedTheme())
         setContent {
-            var theme by remember { mutableStateOf(app.getTheme()) }
+            var theme by remember { mutableStateOf(app.getSavedTheme()) }
             LaunchedEffect(theme) { applySystemBars(theme) }
             BanishdTheme(theme) {
                 val vm: TcgViewModel = viewModel(
