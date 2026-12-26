@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -69,6 +70,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -254,6 +257,8 @@ fun TopLeftGameSelector(
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
+    // The name takes about 64 dp, and all else at the top of the screen 320.
+    val hasRoomForName = LocalConfiguration.current.screenWidthDp >= 320 + 64 * LocalDensity.current.fontScale
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -270,7 +275,7 @@ fun TopLeftGameSelector(
             border = BorderStroke(1.dp, SubtleBorder)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.heightIn(min = 32.dp).padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -287,13 +292,15 @@ fun TopLeftGameSelector(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         GameLogo(game = game, sizeDp = 18)
-                        Text(
-                            text = game.displayName.substringBefore(':'), // there is little room at the top of a phone
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary
-                        )
+                        if (hasRoomForName) {
+                            Text(
+                                text = game.displayName.substringBefore(':'), // there is little room at the top of a phone
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary
+                            )
+                        }
                     }
                 }
                 Icon(

@@ -25,6 +25,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
@@ -93,6 +94,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -697,11 +699,19 @@ private fun BanishdRoot(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            TopLeftGameSelector(
-                                selected = selectedGame,
-                                onSelect = viewModel::selectGame,
-                                modifier = Modifier.tourTarget("game")
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                // The picture has a margin of its own.
+                                Image(
+                                    painter = painterResource(R.drawable.ic_banishd),
+                                    contentDescription = "Banishd",
+                                    modifier = Modifier.padding(end = 6.dp).size(36.dp)
+                                )
+                                TopLeftGameSelector(
+                                    selected = selectedGame,
+                                    onSelect = viewModel::selectGame,
+                                    modifier = Modifier.tourTarget("game")
+                                )
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 AnimatedVisibility(
                                     visible = isSyncing,
