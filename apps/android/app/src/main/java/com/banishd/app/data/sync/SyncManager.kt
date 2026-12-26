@@ -187,6 +187,12 @@ class SyncManager(
         request(it ?: throw SyncException("Sign in first."))
     }
 
+    /** Makes a request about the collection: what changed on this device goes ahead of it, and what it changed comes here. */
+    suspend fun <T> changeCollection(request: suspend (token: String) -> T): Result<T> {
+        syncNow().onFailure { return Result.failure(it) }
+        return asUser(request).also { if (it.isSuccess) syncNow() }
+    }
+
     /** Makes a request that also works signed out. */
     suspend fun <T> withToken(request: suspend (token: String?) -> T): Result<T> {
         val result = userResult { request(currentToken()) }

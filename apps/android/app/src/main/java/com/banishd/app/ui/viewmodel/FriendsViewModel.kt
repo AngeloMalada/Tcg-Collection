@@ -8,6 +8,7 @@ import com.banishd.app.data.model.TcgGame
 import com.banishd.app.data.remote.ApiClient
 import com.banishd.app.data.remote.Friend
 import com.banishd.app.data.remote.Friends
+import com.banishd.app.data.remote.PublicPage
 import com.banishd.app.data.remote.Trade
 import com.banishd.app.data.sync.AccountState
 import com.banishd.app.data.sync.SyncManager
@@ -50,9 +51,27 @@ class FriendsViewModel(private val syncManager: SyncManager, private val api: Ap
                     _friends.value = Load.Loading
                     _search.value = PeopleSearch()
                     _open.value = null
+                    _page.value = Load.Loading
                 }
             }
         }
+    }
+
+    private val _page = MutableStateFlow<Load<PublicPage>>(Load.Loading)
+    /** The user's page on the web. */
+    val page: StateFlow<Load<PublicPage>> = _page.asStateFlow()
+
+    fun loadPage() {
+        viewModelScope.launch {
+            val loaded = syncManager.asUser { api.fetchPublicPage(it) }.toLoad()
+            if (loaded is Load.Ready || _page.value !is Load.Ready) _page.value = loaded
+        }
+    }
+
+    fun savePage(page: PublicPage, tell: (String) -> Unit) = change(tell) {
+        syncManager.asUser { api.setPublicPage(it, page) }.getOrThrow()
+        _page.value = Load.Ready(page)
+        tell(if (page.isPublic) "Saved. Your page is public." else "Saved. Your page is off.")
     }
 
     fun refresh() {
@@ -141,9 +160,5 @@ class FriendsViewModel(private val syncManager: SyncManager, private val api: Ap
     class Factory(private val app: BanishdApp) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = FriendsViewModel(app.syncManager, app.api) as T
-    }
-
-    private companion object {
-        const val OFFLINE = "Check your connection and try again."
     }
 }

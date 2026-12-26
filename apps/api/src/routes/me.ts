@@ -10,7 +10,7 @@ import { lastImport, importCards, undoImport } from '../imports.js'
 import { limit } from '../limits.js'
 import { addCustomPrecon, deleteCustomPrecon, ownedPreconChanges, replaceCustomPrecon } from '../custom-precons.js'
 import * as catalog from '../catalog.js'
-import { copiesOf, copyKind } from '../copies.js'
+import { copiesOf, importedKind } from '../copies.js'
 import { isUniversesBeyond } from '../categories.js'
 import {
   anyVersionKey,
@@ -79,7 +79,6 @@ const delta = z.number().int().min(-1000).max(1000)
 const people = z.array(z.string().max(100)).max(500)
 const byGame = validate('query', z.object({ game: gameSchema }))
 const text = z.string().trim().max(500)
-const importedKind = copyKind.omit({ binderId: true }).extend({ quantity: z.number().int().min(1).max(100_000) })
 const customDeck = z.object({
   game: gameSchema,
   name: text.min(1, 'Give the precon a name.'),

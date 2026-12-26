@@ -35,6 +35,10 @@ sealed interface Load<out T> {
     data class Ready<T>(val value: T) : Load<T>
 }
 
+internal const val OFFLINE = "Check your connection and try again."
+
+internal fun <T> Result<T>.toLoad(): Load<T> = fold({ Load.Ready(it) }, { Load.Failed(it.message ?: OFFLINE) })
+
 /** Loads one thing at a time, and the same thing again only after a failure or when it has become old. */
 private class Loader<K, T>(private val scope: CoroutineScope, private val fetch: suspend (K) -> T) {
     private val _state = MutableStateFlow<Load<T>>(Load.Loading)
@@ -66,7 +70,6 @@ private class Loader<K, T>(private val scope: CoroutineScope, private val fetch:
 
     private companion object {
         const val MAX_AGE = 6 * 3600_000L // the server renews it once a day
-        const val OFFLINE = "Check your connection and try again."
     }
 }
 

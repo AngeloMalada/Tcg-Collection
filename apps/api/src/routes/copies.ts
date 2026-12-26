@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { AuthEnv } from '../auth.js'
 import { addBinder, binderSettings, bindersOf, changeBinder, deleteBinder } from '../binders.js'
 import * as catalog from '../catalog.js'
-import { bulkAction, changeCopies, copiesOf, copyKind, editMany, moveCopies, ownsBinder, undoEdit, unusualCopies } from '../copies.js'
+import { bulkAction, changeCopies, copiesOf, copyKind, describeCopies, editMany, importedKind, moveCopies, ownsBinder, undoEdit, unusualCopies } from '../copies.js'
 import { type Change, listCardKey, mutateItems, readItems } from '../items.js'
 import { cardsById, cardStates, setNames } from '../lists.js'
 import { nameKey } from '../names.js'
@@ -55,6 +55,14 @@ export const copyRoutes = new Hono<AuthEnv>()
   })
   /** The copies of all cards that have some out of the ordinary, by card id. */
   .get('/copies', async (c) => c.json({ copies: Object.fromEntries(await unusualCopies(c.get('user').id)) }, 200))
+  .post(
+    '/copies',
+    validate('json', z.object({ cards: z.array(z.object({ id: z.string().min(1).max(500), kinds: z.array(importedKind).min(1).max(200) })).min(1).max(10_000) })),
+    async (c) => {
+      await describeCopies(c.get('user').id, c.req.valid('json').cards)
+      return c.json({ ok: true }, 200)
+    },
+  )
 
   /** Does the same to all copies of the cards. */
   .post('/collection/bulk', validate('json', z.object({ cardIds: z.array(z.string().min(1).max(500)).min(1).max(20_000), action: bulkAction })), async (c) => {

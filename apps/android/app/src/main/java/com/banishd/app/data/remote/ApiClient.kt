@@ -14,9 +14,14 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -135,7 +140,14 @@ data class EnglishCard(val name: String, val imageUrl: String)
 private data class CardFile(val game: TcgGame, val text: String)
 
 @Serializable
-data class CardInFile(val card: ApiCard, /** Foil ones included. */ val quantity: Int, val foilQuantity: Int = 0)
+data class CardInFile(
+    val card: ApiCard,
+    /** Foil ones included. */
+    val quantity: Int,
+    val foilQuantity: Int = 0,
+    /** Those of its copies that are not near mint and English. */
+    val kinds: List<CopyGroup> = emptyList()
+)
 
 /** The cards in a file, and its lines that do not say which version of which card they mean. */
 @Serializable
@@ -157,6 +169,46 @@ private data class PricesResponse(val prices: List<CardPrice?>)
 
 @Serializable
 private data class NewPurchase(val copies: Int, val price: Double)
+
+@Serializable
+private data class CopiesResponse(val copies: List<CopyGroup>)
+
+@Serializable
+private data class AllCopiesResponse(val copies: Map<String, List<CopyGroup>>)
+
+/** Says of some copies of a card what they are like. */
+@Serializable
+data class DescribedCopies(val id: String, val kinds: List<CopyGroup>)
+
+@Serializable
+private data class DescribedCards(val cards: List<DescribedCopies>)
+
+@Serializable
+private data class CopyChange(val foil: Boolean, val condition: CardCondition, val language: CardLanguage, val binderId: String?, val delta: Int)
+
+@Serializable
+private data class CopyMove(val from: CopyDetails, val to: CopyDetails, val quantity: Int)
+
+@Serializable
+private data class BindersResponse(val binders: List<Binder>)
+
+@Serializable
+private data class Added(val added: Int)
+
+@Serializable
+private data class UnknownNames(val unknown: List<String>)
+
+@Serializable
+private data class DeckCardChange(val section: DeckSection?, val name: String, val delta: Int)
+
+@Serializable
+private data class CardResponse(val card: ApiCard)
+
+@Serializable
+private data class Unseen(val unseen: Int)
+
+@Serializable
+private data class TargetsResponse(val targets: List<PriceTarget>)
 
 /** A page on Cardmarket for a card; see findOnCardmarket in apps/api/src/catalog.ts. */
 @Serializable
@@ -432,6 +484,165 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
     /** What to notify of since the answer with [cursor]; nothing yet without one. */
     suspend fun news(token: String, cursor: String?): News =
         get("me", "news", token = token) { if (cursor == null) this else addQueryParameter("cursor", cursor) }
+
+    // --- Copies and binders ---
+
+    suspend fun fetchCard(token: String, cardId: String): ApiCard = get<CardResponse>("me", "cards", cardId, token = token).card
+
+    suspend fun fetchCopies(token: String, cardId: String): List<CopyGroup> =
+        get<CopiesResponse>("me", "cards", cardId, "copies", token = token).copies
+
+    /** All copies of the cards that have some out of the ordinary, by card id. */
+    suspend fun fetchUnusualCopies(token: String): Map<String, List<CopyGroup>> = get<AllCopiesResponse>("me", "copies", token = token).copies
+
+    /** Says which of the copies that were counted on this device are out of the ordinary. */
+    suspend fun describeCopies(token: String, cards: List<DescribedCopies>) {
+        send<JsonElement>("POST", "me/copies", json.encodeToString(DescribedCards(cards)), token)
+    }
+
+    /** Adds copies, or takes some away. */
+    suspend fun changeCopies(token: String, cardId: String, copies: CopyDetails, delta: Int) {
+        val change = CopyChange(copies.foil, copies.condition, copies.language, copies.binderId, delta)
+        send<JsonElement>("POST", "me/cards/$cardId/copies", json.encodeToString(change), token)
+    }
+
+    /** Turns copies of one kind into another. */
+    suspend fun moveCopies(token: String, cardId: String, from: CopyDetails, to: CopyDetails, quantity: Int) {
+        send<JsonElement>("POST", "me/cards/$cardId/copies/move", json.encodeToString(CopyMove(from, to, quantity)), token)
+    }
+
+    suspend fun editMany(token: String, cardIds: List<String>, action: BulkAction) {
+        val body = buildJsonObject {
+            putJsonArray("cardIds") { cardIds.forEach { add(it) } }
+            putJsonObject("action") {
+                when (action) {
+                    BulkAction.Remove -> put("type", "remove")
+                    BulkAction.AddOne -> {
+                        put("type", "add")
+                        put("copies", 1)
+                    }
+                    is BulkAction.SetCondition -> {
+                        put("type", "condition")
+                        put("condition", action.condition.name)
+                    }
+                    is BulkAction.SetLanguage -> {
+                        put("type", "language")
+                        put("language", action.language.name)
+                    }
+                    is BulkAction.PutInto -> {
+                        put("type", "binder")
+                        put("binderId", action.binderId)
+                    }
+                }
+            }
+        }
+        send<JsonElement>("POST", "me/collection/bulk", body.toString(), token)
+    }
+
+    /** Takes the last change of many cards back. */
+    suspend fun undoEditMany(token: String) {
+        send<JsonElement>("POST", "me/collection/bulk/undo", "{}", token)
+    }
+
+    suspend fun fetchBinders(token: String, game: TcgGame): List<Binder> =
+        get<BindersResponse>("me", "binders", token = token) { addQueryParameter("game", game.name) }.binders
+
+    suspend fun addBinder(token: String, id: String, name: String, kind: BinderKind) {
+        send<JsonElement>("POST", "me/binders", json.encodeToString(mapOf("id" to id, "name" to name, "kind" to kind.name)), token)
+    }
+
+    suspend fun changeBinder(token: String, id: String, name: String, kind: BinderKind) {
+        send<JsonElement>("PATCH", "me/binders/$id", json.encodeToString(mapOf("name" to name, "kind" to kind.name)), token)
+    }
+
+    /** Its cards stay in the collection. */
+    suspend fun deleteBinder(token: String, id: String) {
+        send<JsonElement>("DELETE", "me/binders/$id", null, token)
+    }
+
+    /** Puts what is missing of a set on a want list, which is made if there is none with this id. Returns how many cards that were. */
+    suspend fun wantMissing(token: String, setId: String, listId: String, unique: Boolean): Int {
+        val body = buildJsonObject {
+            put("listId", listId)
+            put("unique", unique)
+        }
+        return send<Added>("POST", "me/sets/$setId/missing", body.toString(), token).added
+    }
+
+    // --- Decks that users build ---
+
+    suspend fun fetchDecks(token: String, game: TcgGame): DeckOverview =
+        get("me", "built-decks", token = token) { addQueryParameter("game", game.name) }
+
+    suspend fun fetchDeck(token: String, id: String): BuiltDeck = get("me", "built-decks", id, token = token)
+
+    /** Makes a deck, with the cards of a decklist or of another deck. Returns the names in the list that no card has. */
+    suspend fun addDeck(token: String, id: String, game: TcgGame, settings: DeckSettings, text: String? = null, copyOf: String? = null): List<String> {
+        val deck = NewDeck(id, game, settings.name, settings.format, settings.isPublic, text, copyOf)
+        return send<UnknownNames>("POST", "me/built-decks", json.encodeToString(deck), token).unknown
+    }
+
+    suspend fun changeDeck(token: String, id: String, settings: DeckSettings) {
+        send<JsonElement>("PATCH", "me/built-decks/$id", json.encodeToString(settings), token)
+    }
+
+    suspend fun deleteDeck(token: String, id: String) {
+        send<JsonElement>("DELETE", "me/built-decks/$id", null, token)
+    }
+
+    /** Without a [section], a card goes to the main or extra deck, whichever it belongs in. */
+    suspend fun changeDeckCard(token: String, deckId: String, section: DeckSection?, name: String, delta: Int) {
+        send<JsonElement>("POST", "me/built-decks/$deckId/cards", json.encodeToString(DeckCardChange(section, name, delta)), token)
+    }
+
+    // --- Trades and sales ---
+
+    suspend fun fetchTrades(token: String, game: TcgGame): RecordedTrades =
+        get("me", "trades", token = token) { addQueryParameter("game", game.name) }
+
+    /** Changes the collection too. */
+    suspend fun recordTrade(token: String, trade: NewTrade) {
+        send<JsonElement>("POST", "me/trades", json.encodeToString(trade), token)
+    }
+
+    /** With [undo], the cards go back too. */
+    suspend fun deleteTrade(token: String, id: Int, undo: Boolean) {
+        val url = base.newBuilder().addPathSegments("v1/me/trades/$id").addQueryParameter("undo", "$undo").build()
+        execute(Request.Builder().url(url).delete(), token)
+    }
+
+    // --- Notifications, target prices and the public page ---
+
+    suspend fun fetchNotifications(token: String): List<StoredNotification> =
+        get<StoredNotifications>("me", "notifications", token = token).notifications
+
+    suspend fun countUnseen(token: String): Int = get<Unseen>("me", "notifications", "unseen", token = token).unseen
+
+    /** The user has seen all up to the one with the id [last]. */
+    suspend fun markSeen(token: String, last: Int) {
+        send<JsonElement>("PUT", "me/notifications/seen", json.encodeToString(mapOf("last" to last)), token)
+    }
+
+    suspend fun clearNotifications(token: String) {
+        send<JsonElement>("DELETE", "me/notifications", null, token)
+    }
+
+    suspend fun fetchTargets(token: String, game: TcgGame): List<PriceTarget> =
+        get<TargetsResponse>("me", "targets", token = token) { addQueryParameter("game", game.name) }.targets
+
+    suspend fun addTarget(token: String, target: NewPriceTarget) {
+        send<JsonElement>("POST", "me/targets", json.encodeToString(target), token)
+    }
+
+    suspend fun removeTarget(token: String, id: Int) {
+        send<JsonElement>("DELETE", "me/targets/$id", null, token)
+    }
+
+    suspend fun fetchPublicPage(token: String): PublicPage = get("me", "profile", token = token)
+
+    suspend fun setPublicPage(token: String, page: PublicPage) {
+        send<JsonElement>("PUT", "me/profile", json.encodeToString(page), token)
+    }
 
     // --- Lists ---
 

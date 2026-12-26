@@ -27,6 +27,9 @@ export const copyKind = z.object({
   binderId: z.uuid().nullable().default(null),
 })
 
+/** Copies that a file describes. */
+export const importedKind = copyKind.omit({ binderId: true }).extend({ quantity: z.number().int().min(1).max(100_000) })
+
 const isUsual = (kind: CopyKind) => kind.condition === 'NM' && kind.language === 'EN' && kind.binderId === null
 const keyOf = ({ foil, condition, language, binderId }: CopyKind) => [foil, condition, language, binderId].join('|')
 const totalOf = (groups: CopyGroup[]) => groups.reduce((sum, g) => sum + g.quantity, 0)
@@ -156,6 +159,24 @@ export const moveCopies = (userId: string, cardId: string, from: CopyKind, to: C
         })
       ).changes,
   )
+
+/** An import on Android counts copies there; this says which of them are out of the ordinary, as far as there are enough usual ones. */
+export const describeCopies = (userId: string, cards: { id: string; kinds: Omit<CopyGroup, 'binderId'>[] }[]) => {
+  const kindsOf = new Map(cards.map((card) => [card.id, card.kinds]))
+  return mutateItems(
+    userId,
+    async (tx) =>
+      (
+        await editCopies(tx, userId, [...kindsOf.keys()], (before, id) =>
+          kindsOf.get(id)!.reduce((groups, { quantity, ...kind }) => {
+            const usual: CopyKind = { foil: kind.foil, condition: 'NM', language: 'EN', binderId: null }
+            const moved = Math.min(quantity, totalOf(groups.filter((g) => keyOf(g) === keyOf(usual))))
+            return withCopies(withCopies(groups, usual, -moved), { ...kind, binderId: null }, moved)
+          }, before),
+        )
+      ).changes,
+  )
+}
 
 /** What [groups] would be if they had not been changed from [before] to [after] at some time. */
 export function withoutEdit(groups: CopyGroup[], before: CopyGroup[], after: CopyGroup[]): CopyGroup[] {

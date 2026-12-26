@@ -1844,6 +1844,19 @@ test('conditions and languages survive an export and an import, and its undoing'
   expect((await copiesOf(yugi)).map((g) => [g.condition, g.quantity])).toEqual([['NM', 2], ['GD', 2]])
 })
 
+test('Android says after an import which of the copies it counted are special', async () => {
+  const yugi = await signIn()
+  await catWithPrice()
+  await sync(yugi, { since: 0, changes: [{ kind: 'collection', key: CAT, data: entry(3) }] })
+  const kinds = [{ foil: false, condition: 'EX' as const, language: 'DE' as const, quantity: 2 }, { foil: true, condition: 'PL' as const, language: 'EN' as const, quantity: 1 }]
+  const describe = () => client.v1.me.copies.$post({ json: { cards: [{ id: CAT, kinds }] } }, yugi)
+  await ok(await describe())
+  // There is no foil copy that could be played.
+  expect(await copiesOf(yugi)).toEqual([{ ...usual, quantity: 1 }, { ...usual, condition: 'EX', language: 'DE', quantity: 2 }])
+  await ok(await describe())
+  expect(await collectionOf(yugi)).toEqual({ [CAT]: [3, 0] })
+})
+
 test('the missing cards of a set go on a want list, once', async () => {
   const yugi = await signIn()
   await ok(await client.v1.catalog.sets.$get({ query: {} }))
