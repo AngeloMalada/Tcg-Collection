@@ -9,11 +9,11 @@ class CardListsTest {
 
     @Test
     fun linksOfListsAreRecognised() {
-        assertEquals("https://banishd.vercel.app/lists/$id", ListLink.to(id))
+        assertEquals("https://banishd.app/lists/$id", ListLink.to(id))
         assertEquals(id, ListLink.listIdIn(ListLink.to(id)))
         assertEquals(id, ListLink.listIdIn("banishd://lists/$id"))
         assertEquals(id, ListLink.listIdIn(ListLink.to(id.uppercase()) + "?utm=chat"))
-        assertNull(ListLink.listIdIn("https://banishd.vercel.app/lists/mine"))
+        assertNull(ListLink.listIdIn("https://banishd.app/lists/mine"))
         assertNull(ListLink.listIdIn("https://example.com/lists/$id"))
     }
 

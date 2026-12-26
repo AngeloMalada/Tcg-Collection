@@ -27,7 +27,7 @@ android {
         versionName = "1.30.0"
 
         // Point a build at another backend with -PapiBaseUrl=http://10.0.2.2:8787 (this computer, from the emulator)
-        val apiBaseUrl = providers.gradleProperty("apiBaseUrl").getOrElse("https://banishd-api.vercel.app")
+        val apiBaseUrl = providers.gradleProperty("apiBaseUrl").getOrElse("https://api.banishd.app")
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

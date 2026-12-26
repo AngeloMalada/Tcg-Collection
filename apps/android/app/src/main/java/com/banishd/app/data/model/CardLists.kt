@@ -10,13 +10,13 @@ enum class CardListType(val label: String, val shortLabel: String, val explanati
 fun cardCount(count: Int): String = "$count card${if (count == 1) "" else "s"}"
 
 /** The web app, which this app shares accounts and lists with. */
-const val WEB_APP = "https://banishd.vercel.app"
+const val WEB_APP = "https://banishd.app"
 
 /** The address of a list. It opens in this app, or in the web app on devices without it. */
 object ListLink {
     private const val WEB_LISTS = "$WEB_APP/lists/"
     private val link = Regex(
-        """^(?:https://banishd\.vercel\.app/|banishd://)lists/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/?(?:[?#].*)?$""",
+        """^(?:https://banishd\.app/|banishd://)lists/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/?(?:[?#].*)?$""",
         RegexOption.IGNORE_CASE
     )
 
