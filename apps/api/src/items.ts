@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
-import { and, eq, gt, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm'
+import { isDeepStrictEqual } from 'node:util'
+import { and, eq, gt, inArray, isNotNull, lt, lte, ne, or, sql } from 'drizzle-orm'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
 import { db, type Tx } from './db.js'
-import { listFollows, listShares, userItems, users } from './schema.js'
+import { listFollows, listShares, syncBatches, userItems, users } from './schema.js'
 
 const game = z.enum(['YUGIOH', 'MTG'])
 const quantity = z.number().int().min(0).max(1_000_000)
@@ -21,7 +22,7 @@ export const listSettings = z.object({
 
 /** The payload of each kind of user item. The Android app mirrors these in sync/SyncItems.kt. */
 export const itemData = {
-  /** key: card id */
+  /** key: card id. The foil copies are part of [quantity]. */
   collection: z.object({ quantity, foilQuantity: quantity, updatedAt: z.number().int() }),
   /** key: the list's id, a UUID */
   card_list: listSettings.extend({
@@ -79,19 +80,26 @@ export type ItemData<K extends ItemKind> = z.infer<(typeof itemData)[K]>
 const key = z.string().min(1).max(600)
 const change = <K extends ItemKind, S extends z.ZodType>(kind: K, data: S) =>
   z.object({ kind: z.literal(kind), key, data: data.nullable() })
+/**
+ * A change of something that is counted. With [base], what the server had when the device last heard
+ * from it (null for nothing), only the difference counts, so that copies added on two devices at once
+ * add up. Android versions up to 1.31 leave it out, and overwrite what is there.
+ */
+const countedChange = <K extends ItemKind, S extends z.ZodType>(kind: K, data: S) =>
+  change(kind, data).extend({ base: data.nullable().optional() })
 
 export const changeSchema = z.discriminatedUnion('kind', [
-  change('collection', itemData.collection),
+  countedChange('collection', itemData.collection),
   z.object({ kind: z.literal('card_list'), key: z.uuid(), data: itemData.card_list.nullable() }),
-  change('list_card', itemData.list_card),
+  countedChange('list_card', itemData.list_card),
   change('list', itemData.list),
   change('fav_set', itemData.fav_set),
   change('fav_precon', itemData.fav_precon),
   change('fav_card', itemData.fav_card),
-  change('precon_owned', itemData.precon_owned),
+  countedChange('precon_owned', itemData.precon_owned),
   change('custom_precon', itemData.custom_precon),
 ])
-export type Change = { kind: ItemKind; key: string; data: unknown }
+export type Change = { kind: ItemKind; key: string; data: unknown; base?: unknown }
 
 export const listCardKey = (listId: string, foil: boolean, entryKey: string) => `${listId}|${foil}|${entryKey}`
 
@@ -184,12 +192,77 @@ export async function writeItems(tx: Tx, userId: string, changes: Change[]): Pro
   return rev
 }
 
-/** Stores a device's changes and returns everything that changed elsewhere after [since]. */
-export async function syncItems(userId: string, since: number, changes: Change[]) {
+type Collected = ItemData<'collection'>
+
+/** The entry for [quantity] copies of a card, [foil] of them foil; null when there are none. */
+export function collected(quantity: number, foil: number, updatedAt = Date.now()): Collected | null {
+  return quantity > 0 ? { quantity, foilQuantity: Math.min(Math.max(0, foil), quantity), updatedAt } : null
+}
+
+/** What becomes of the [current] item when a device made [data] of what was [base]. */
+function rebase({ kind, data, base }: Change, current: unknown): unknown {
+  if (kind === 'collection') {
+    const [now, from, to] = [current, base, data] as (Collected | null | undefined)[]
+    const count = (of: 'quantity' | 'foilQuantity') => (now?.[of] ?? 0) + (to?.[of] ?? 0) - (from?.[of] ?? 0)
+    return collected(count('quantity'), count('foilQuantity'), Math.max(now?.updatedAt ?? 0, to?.updatedAt ?? Date.now()))
+  }
+  if (kind === 'precon_owned') {
+    const [now, from, to] = [current, base, data] as (ItemData<'precon_owned'> | null | undefined)[]
+    const count = (now?.count ?? 0) + (to?.count ?? 0) - (from?.count ?? 0)
+    return count > 0 ? { count } : null
+  }
+  // Whoever takes a card off a list wants it gone, however many there are.
+  if (kind !== 'list_card' || !data) return data
+  const [now, from, to] = [current, base, data] as [ItemData<'list_card'> | null, ItemData<'list_card'> | null, ItemData<'list_card'>]
+  const quantity = (now?.quantity ?? 0) + to.quantity - (from?.quantity ?? 0)
+  return quantity > 0 ? { ...to, quantity } : null
+}
+
+/** Applies the changes that say what they started from to what is stored now. [differ] are the keys where that is not what the device has. */
+async function rebaseChanges(tx: Tx, userId: string, changes: Change[]) {
+  const differ = new Map<string, Set<string>>()
+  const current = new Map<string, unknown>()
+  for (const kind of ['collection', 'precon_owned', 'list_card'] as const) {
+    const keys = changes.filter((c) => c.kind === kind && c.base !== undefined).map((c) => c.key)
+    for (const [key, data] of await readItems(userId, kind, { keys, tx })) current.set(`${kind}|${key}`, data)
+  }
+  const rebased = changes.map((c): Change => {
+    if (c.base === undefined) {
+      const entry = c.kind === 'collection' ? (c.data as Collected | null) : null
+      return entry ? { ...c, data: { ...entry, foilQuantity: Math.min(entry.foilQuantity, entry.quantity) } } : c
+    }
+    const data = rebase(c, current.get(`${c.kind}|${c.key}`) ?? null)
+    if (!isDeepStrictEqual(data, c.data)) differ.set(c.kind, (differ.get(c.kind) ?? new Set()).add(c.key))
+    return { kind: c.kind, key: c.key, data }
+  })
+  return { rebased, differ }
+}
+
+/** Whether this is the first time the user sends this [batch] of changes. */
+async function isNewBatch(tx: Tx, userId: string, batch: string) {
+  const { rowCount } = await tx.insert(syncBatches).values({ userId, id: batch }).onConflictDoNothing()
+  return rowCount === 1
+}
+
+/** A device sends a batch again until it gets an answer, but not for this long. */
+export const forgetBatches = () => db.delete(syncBatches).where(lt(syncBatches.storedAt, sql`now() - interval '180 days'`))
+
+/**
+ * Stores a device's changes and returns everything that changed elsewhere after [since]. A [batch]
+ * that was stored before, whose answer got lost, is not stored again.
+ */
+export async function syncItems(userId: string, since: number, changes: Change[], batch?: string) {
   return db.transaction(async (tx) => {
     let rev: number
-    if (changes.length > 0) {
-      rev = await writeItems(tx, userId, await fromLegacyList(tx, userId, changes))
+    let written = false
+    let differ = new Map<string, Set<string>>()
+    // Locked, so that nothing changes between reading the counts and writing them.
+    if (changes.length > 0) await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update')
+    if (changes.length > 0 && (!batch || (await isNewBatch(tx, userId, batch)))) {
+      const result = await rebaseChanges(tx, userId, await fromLegacyList(tx, userId, changes))
+      differ = result.differ
+      rev = await writeItems(tx, userId, result.rebased)
+      written = true
     } else {
       const [user] = await tx.select({ rev: users.rev }).from(users).where(eq(users.id, userId))
       rev = user!.rev
@@ -202,7 +275,10 @@ export async function syncItems(userId: string, since: number, changes: Change[]
           eq(userItems.userId, userId),
           gt(userItems.rev, since),
           lte(userItems.rev, rev),
-          changes.length > 0 ? ne(userItems.rev, rev) : undefined, // the device already has its own changes
+          // The device already has its own changes, except where they came on top of others.
+          written
+            ? or(ne(userItems.rev, rev), ...[...differ].map(([kind, keys]) => and(eq(userItems.kind, kind), inArray(userItems.key, [...keys]))))
+            : undefined,
           since === 0 ? isNotNull(userItems.data) : undefined, // a new device has nothing to delete
         ),
       )
@@ -243,17 +319,19 @@ export async function mutateItems(userId: string, compute: (tx: Tx) => Promise<C
   })
 }
 
-/** The change that adds [delta] copies of each card to the collection; an entry at zero is removed. */
-export async function collectionChanges(tx: Tx, userId: string, deltas: Map<string, number>): Promise<Change[]> {
+/** Copies to add, or to take away if negative: [quantity] in all, [foil] of them foil. */
+export type Copies = { quantity: number; foil: number }
+export const plainCopies = (quantity: number): Copies => ({ quantity, foil: 0 })
+
+/**
+ * The changes that add copies of each card to the collection; an entry at zero is removed. Copies that
+ * are taken away without saying which are foil only when there are no others left.
+ */
+export async function collectionChanges(tx: Tx, userId: string, deltas: Map<string, Copies>): Promise<Change[]> {
   const owned = await readItems(userId, 'collection', { keys: [...deltas.keys()], tx })
   return [...deltas].map(([cardId, delta]) => {
-    const entry = owned.get(cardId)
-    const next = (entry?.quantity ?? 0) + delta
-    return {
-      kind: 'collection',
-      key: cardId,
-      data: next > 0 ? { quantity: next, foilQuantity: entry?.foilQuantity ?? 0, updatedAt: Date.now() } : null,
-    }
+    const { quantity = 0, foilQuantity = 0 } = owned.get(cardId) ?? {}
+    return { kind: 'collection', key: cardId, data: collected(quantity + delta.quantity, foilQuantity + delta.foil) }
   })
 }
 
@@ -269,6 +347,6 @@ export async function changeOwnedDecks(tx: Tx, preconId: string, cards: Map<stri
     await tx.select({ id: users.id }).from(users).where(eq(users.id, id)).for('update') // no changes in between
     const count = (await readItems(id, 'precon_owned', { keys: [preconId], tx })).get(preconId)?.count ?? 0
     if (count === 0) continue
-    await writeItems(tx, id, await collectionChanges(tx, id, new Map([...cards].map(([card, n]) => [card, n * count]))))
+    await writeItems(tx, id, await collectionChanges(tx, id, new Map([...cards].map(([card, n]) => [card, plainCopies(n * count)]))))
   }
 }

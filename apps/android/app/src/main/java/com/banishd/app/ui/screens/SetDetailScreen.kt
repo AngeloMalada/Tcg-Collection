@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.banishd.app.data.local.model.CardWithCollection
 import com.banishd.app.data.local.model.SetWithProgress
+import com.banishd.app.data.model.CopyKind
 import com.banishd.app.data.remote.CardPrice
 import com.banishd.app.ui.components.AnimatedCounterText
 import com.banishd.app.ui.components.CardDetailBottomSheet
@@ -107,7 +108,7 @@ fun SetDetailScreen(
     onFilterChange: (CardOwnershipFilter) -> Unit,
     onSortChange: (CardSortOrder) -> Unit,
     onCardQuickAdd: (String) -> Unit,
-    onAdjustQuantity: (String, Int) -> Unit,
+    onAdjustQuantity: (String, Int, CopyKind?) -> Unit,
     onToggleCardFavorite: (String) -> Unit,
     cardLists: CardListActions,
     bottomContentPadding: Dp
@@ -261,7 +262,7 @@ fun SetDetailScreen(
                                 item = item,
                                 price = prices[item.card.id],
                                 onTapAdd = { onCardQuickAdd(item.card.id) },
-                                onAdjust = { delta -> onAdjustQuantity(item.card.id, delta) },
+                                onAdjust = { delta -> onAdjustQuantity(item.card.id, delta, null) },
                                 onInspect = { detailCardId = item.card.id },
                                 onToggleFavorite = { onToggleCardFavorite(item.card.id) },
                                 modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
@@ -277,7 +278,7 @@ fun SetDetailScreen(
         CardDetailBottomSheet(
             item = activeDetailCard,
             onDismiss = { detailCardId = null },
-            onAdjustQuantity = { delta -> onAdjustQuantity(activeDetailCard.card.id, delta) },
+            onAdjustQuantity = { delta, kind -> onAdjustQuantity(activeDetailCard.card.id, delta, kind) },
             onToggleFavorite = { onToggleCardFavorite(activeDetailCard.card.id) },
             lists = cardLists
         )

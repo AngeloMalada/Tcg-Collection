@@ -5,6 +5,7 @@ import { deleteMessage, markRead, readMessages, sendMessage } from '@/lib/action
 import { mergeMessages, takeDraft, withLinks } from '@/lib/chat'
 import type { GameSlug } from '@/lib/games'
 import type { Message, Messages } from '@/lib/types'
+import { BlockOrReport, type Trouble } from './block-report'
 import { Menu } from './controls'
 import { NotificationOffer } from './device-notifications'
 import { friendHref } from './friends'
@@ -33,6 +34,7 @@ export function Chat({ slug, name, latest }: { slug: GameSlug; name: string; lat
   const [more, setMore] = useState(latest.more)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
+  const [trouble, setTrouble] = useState<Trouble>()
   /** The server does not know the visitor's time zone, so times are shown once the page runs. */
   const [ready, setReady] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -140,10 +142,22 @@ export function Chat({ slug, name, latest }: { slug: GameSlug; name: string; lat
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-10 border-b border-border bg-bg">
-        <div className="page">
+        <div className="page flex items-center justify-between gap-2">
           <BackBar href={friendHref(slug, name)} title={name} subtitle={<p className="mono">Chat</p>} />
+          <Menu
+            label="Chat options"
+            className="-mr-2.5 flex size-11 items-center justify-center text-muted"
+            align="right"
+            items={[
+              { key: 'report', label: `Report ${name}…`, onSelect: () => setTrouble('report') },
+              { key: 'block', label: `Block ${name}…`, onSelect: () => setTrouble('block') },
+            ]}
+          >
+            <Icon name="more" className="size-5" />
+          </Menu>
         </div>
       </header>
+      {trouble && <BlockOrReport trouble={trouble} name={name} leaveTo={slug} onClose={() => setTrouble(undefined)} />}
       <main className="page flex flex-1 flex-col justify-end py-3">
         <NotificationOffer>{`Notify me when ${name} writes`}</NotificationOffer>
         {more && (

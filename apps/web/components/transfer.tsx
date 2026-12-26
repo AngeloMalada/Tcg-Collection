@@ -1,11 +1,12 @@
 'use client'
 
-import { useRef, useState, useTransition } from 'react'
-import { importCards, readCardFile } from '@/lib/actions'
+import { useEffect, useRef, useState, useTransition } from 'react'
+import { importCards, readCardFile, readLastImport, undoImport } from '@/lib/actions'
 import { GAMES, type GameSlug } from '@/lib/games'
 import { actionButton, Spinner } from './controls'
 import { Dialog } from './dialog'
 import { toast } from './toast'
+import { save as saveChange } from './use-change'
 
 type Found = Awaited<ReturnType<typeof readCardFile>>
 
@@ -19,6 +20,17 @@ export function Transfer({ slug }: { slug: GameSlug }) {
   const [found, setFound] = useState<Found>()
   const [busy, startSaving] = useTransition()
   const [closed, setClosed] = useState(false)
+
+  const [last, setLast] = useState<Awaited<ReturnType<typeof readLastImport>>>(null)
+  useEffect(() => {
+    readLastImport().then(setLast, console.error)
+  }, [])
+  const undo = () =>
+    startSaving(async () => {
+      if (!(await saveChange(undoImport()))) return
+      setLast(null)
+      toast('The import is undone.')
+    })
 
   const open = async (file: File | undefined) => {
     if (!file) return
@@ -34,9 +46,11 @@ export function Transfer({ slug }: { slug: GameSlug }) {
       const failed = await importCards(found.cards, replace)
       if (failed) return toast(failed.error)
       toast('Your cards are imported.')
+      setLast(await readLastImport().catch(() => null))
       setClosed(true)
     })
 
+  const foils = found?.cards ? found.cards.reduce((sum, c) => sum + c.foilQuantity, 0) : 0
   return (
     <>
       <p className="text-sm text-muted">
@@ -51,6 +65,16 @@ export function Transfer({ slug }: { slug: GameSlug }) {
           {reading ? <Spinner label="Reading…" /> : 'Import'}
         </button>
       </div>
+      {last && (
+        <p className="mt-3 flex items-center justify-between gap-3 text-sm text-muted">
+          <span>
+            Last import: {count(last.cards, 'different card')}, {new Date(last.importedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}
+          </span>
+          <button type="button" className="pill shrink-0" disabled={busy} onClick={undo}>
+            Undo
+          </button>
+        </p>
+      )}
       <input
         ref={input}
         type="file"
@@ -70,7 +94,7 @@ export function Transfer({ slug }: { slug: GameSlug }) {
             <div className="grid gap-3 text-sm">
               <p>
                 {found.cards.length > 0
-                  ? `Found ${count(found.cards.reduce((sum, c) => sum + c.quantity, 0), 'card')}, ${found.cards.length.toLocaleString('en')} different.`
+                  ? `Found ${count(found.cards.reduce((sum, c) => sum + c.quantity, 0), 'card')}, ${found.cards.length.toLocaleString('en')} different${foils > 0 ? `, ${foils.toLocaleString('en')} of them foil` : ''}.`
                   : `There are no ${name} cards in this file that we know.`}
               </p>
               {found.unknown.length > 0 && (

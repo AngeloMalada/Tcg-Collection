@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import * as catalog from '../src/catalog.js'
+import { JOBS } from '../src/jobs.js'
 import { db } from '../src/db.js'
 import app, { type AppType } from '../src/index.js'
 import { refreshMagicPrices } from '../src/prices.js'
@@ -186,7 +187,7 @@ const client = testClient(app as AppType)
 
 beforeAll(() => migrate(db, { migrationsFolder: './migrations' }))
 beforeEach(async () => {
-  await db.execute(sql`truncate users, deleted_accounts, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages, portfolio_days, card_prices, price_watches, price_alerts, push_subscriptions, server_keys, friendships, messages, chat_reads, purchases, pictures`)
+  await db.execute(sql`truncate users, deleted_accounts, user_items, sets, cards, precons, precon_cards, list_shares, list_follows, card_names, market_products, market_expansions, magic_products, magic_product_ids, meta_pages, portfolio_days, card_prices, price_watches, price_alerts, sync_batches, last_imports, blocks, reports, job_runs, rate_limits, push_subscriptions, server_keys, friendships, messages, chat_reads, purchases, pictures`)
   fetchMock.mockClear()
 })
 afterAll(() => db.$client.end())
@@ -219,6 +220,7 @@ const addCard = (as: As, id: string, cardId: string | null, cardName: string, de
   client.v1.me.lists[':id'].cards.$post({ param: { id }, json: { foil, cardId, cardName, delta } }, as)
 const open = (id: string, as?: As) => client.v1.lists[':id'].$get({ param: { id } }, as)
 const overview = async (as: As) => ok(await client.v1.me.lists.$get({ query: { game: 'MTG' } }, as))
+const cron = (job: string) => app.request(`/cron/${job}`, { headers: { Authorization: 'Bearer cron-secret' } })
 async function sync(as: { headers: Record<string, string> }, json: Sync) {
   const res = await client.v1.me.sync.$post({ json }, as)
   return ok(res)
@@ -343,7 +345,7 @@ test('a set renamed by the daily refresh is downloaded again', async () => {
   const get = async () => ok(await client.v1.catalog.sets[':id'].cards.$get({ param: { id: 'ygo:SDBE' } }))
   await get()
   await db.execute(sql`update sets set name = 'Old Name' where id = 'ygo:SDBE'`)
-  const refresh = () => app.request('/cron/refresh-catalog', { headers: { Authorization: 'Bearer cron-secret' } })
+  const refresh = () => cron('catalog')
   const downloads = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('cardset=')).length
   expect((await refresh()).status).toBe(200)
   expect((await get()).set.name).toBe('Structure Deck: Blue-Eyes')
@@ -430,8 +432,8 @@ test('a collection can be exported, and imported again or from another app', asy
   const res = await client.v1.me.export.$get({ query: { game: 'YUGIOH' } }, yugi)
   const csv = await res.text()
   expect(csv).toBe(
-    'Quantity,Name,Set code,Set name,Collector number,Rarity,Card ID\r\n' +
-      `2,Blue-Eyes White Dragon,SDBE,Structure Deck: Blue-Eyes,SDBE-EN001,Ultra Rare,${BLUE_EYES}\r\n`,
+    'Quantity,Name,Set code,Set name,Collector number,Rarity,Card ID,Foil\r\n' +
+      `2,Blue-Eyes White Dragon,SDBE,Structure Deck: Blue-Eyes,SDBE-EN001,Ultra Rare,${BLUE_EYES},\r\n`,
   )
   const read = async (game: 'YUGIOH' | 'MTG', text: string) => {
     const found = await ok(await client.v1.catalog.import.$post({ json: { game, text } }))
@@ -615,8 +617,10 @@ test('a public list is open to everyone, a private one only to the people it is 
   expect(await (await open(id)).json()).toEqual({ error: 'This is a private list.', signedIn: false })
 
   const people = async (q: string) => (await ok(await client.v1.me.people.$get({ query: { q } }, yugi))).people
-  expect(await people('')).toEqual(['joey', 'kaiba'])
-  expect(await people('AI')).toEqual(['kaiba'])
+  expect(await people('AIB')).toEqual(['kaiba'])
+  // Nobody can leaf through all names: short ones have to be exact.
+  expect(await people('')).toEqual([])
+  expect(await people('ai')).toEqual([])
   const share = (names: string[]) =>
     client.v1.me.lists[':id'].people.$put({ param: { id }, json: { people: names } }, yugi)
   await share(['kaiba', 'nobody', 'yugi'])
@@ -661,7 +665,7 @@ test('people become friends when one asks and the other accepts', async () => {
   const add = (as: As, name: string) => client.v1.me.friends[':name'].$put({ param: { name } }, as)
   const remove = async (as: As, name: string) => ok(await client.v1.me.friends[':name'].$delete({ param: { name } }, as))
   const view = (as: As, name: string) => client.v1.me.friends[':name'].$get({ param: { name } }, as)
-  const none = { friends: [], received: [], sent: [], chats: [] }
+  const none = { blocked: [], friends: [], received: [], sent: [], chats: [] }
   expect([(await add(yugi, 'nobody')).status, (await add(yugi, 'yugi')).status]).toEqual([404, 400])
 
   expect(await ok(await add(yugi, 'Kaiba'))).toEqual({ state: 'sent', username: 'kaiba' })
@@ -917,10 +921,28 @@ test('unique mode counts all printings of a card in a set as one', async () => {
   expect(await progress('true')).toEqual([1, 1])
 })
 
-test('the catalog refresh needs the cron secret', async () => {
-  expect((await app.request('/cron/refresh-catalog')).status).toBe(401)
-  const ok = await app.request('/cron/refresh-catalog', { headers: { Authorization: 'Bearer cron-secret' } })
-  expect(ok.status).toBe(200)
+test('daily jobs need the cron secret, and tell how they went', async () => {
+  expect((await app.request('/cron/catalog')).status).toBe(401)
+  expect((await cron('unknown')).status).toBe(404)
+  expect((await cron('catalog')).status).toBe(200)
+
+  const status = async () => {
+    const { ok: isWell, jobs } = await ok(await client.v1.status.$get())
+    return { isWell, done: jobs.filter((job) => job.ok).map((job) => job.name) }
+  }
+  expect(await status()).toEqual({ isWell: false, done: ['catalog'] })
+  // One that fails says so, and does not keep the others from running.
+  const prices = upstream['price_guide_1.json']
+  delete upstream['price_guide_1.json']
+  expect((await cron('magic-prices')).status).toBe(502)
+  expect((await cron('values')).status).toBe(200)
+  upstream['price_guide_1.json'] = prices
+  expect(await status()).toEqual({ isWell: false, done: ['catalog', 'values'] })
+  await db.execute(sql`insert into job_runs (name, started_at, succeeded_at)
+    select name, now(), now() from unnest(${sql.param(Object.keys(JOBS))}::text[]) name on conflict (name) do update set succeeded_at = now()`)
+  expect((await status()).isWell).toBe(true)
+  await db.execute(sql`update job_runs set succeeded_at = now() - interval '2 days' where name = 'alerts'`)
+  expect((await status()).isWell).toBe(false)
 })
 
 test('a scanned card is identified by its printed code alone', async () => {
@@ -1202,7 +1224,7 @@ test('the value of a collection is kept daily, and says what changed it', async 
 
   // The daily job records everybody, whether they come by or not.
   await db.delete(portfolioDays)
-  expect((await app.request('/cron/refresh-catalog', { headers: { Authorization: 'Bearer cron-secret' } })).status).toBe(200)
+  expect((await cron('values')).status).toBe(200)
   expect(await db.select().from(portfolioDays)).toMatchObject([{ userId, game: 'MTG', value: 1, copies: 5, cards: { [cat]: [4, 0.25] } }])
 })
 
@@ -1535,4 +1557,189 @@ test('card pictures are fetched once and then come from our own copy', async () 
   const failed = await app.request('/v1/pictures/9.jpg')
   expect([failed.status, failed.headers.get('cache-control')]).toEqual([500, null])
   expect((await db.select({ id: pictures.id }).from(pictures))).toEqual([{ id: 7 }])
+})
+
+type Synced = { quantity: number; foilQuantity: number }
+/** Copies and foil copies of everything in the collection. */
+const collectionOf = async (as: As) =>
+  Object.fromEntries((await sync(as, { since: 0, changes: [] })).items.filter((i) => i.kind === 'collection').map((i) => [i.key, [(i.data as Synced).quantity, (i.data as Synced).foilQuantity]]))
+
+test('copies added on two devices at once add up', async () => {
+  const yugi = await signIn()
+  const key = 'mtg:fdn:cat'
+  const base = entry(3)
+  const { rev } = await sync(yugi, { since: 0, changes: [{ kind: 'collection', key, data: base, base: null }] })
+
+  // One more on the website while the phone is offline, and one more on the phone.
+  await ok(await client.v1.me.collection.$post({ json: { cardId: key, delta: 1 } }, yugi))
+  const upload: Sync = { since: rev, batch: randomUUID(), changes: [{ kind: 'collection', key, data: { ...entry(4), updatedAt: 2 }, base }] }
+  const answer = await sync(yugi, upload)
+  expect(answer.items).toMatchObject([{ kind: 'collection', key, data: { quantity: 5 } }])
+  // The answer got lost, so the phone sends the same once more.
+  expect((await sync(yugi, upload)).items).toMatchObject([{ key, data: { quantity: 5 } }])
+  expect(await collectionOf(yugi)).toEqual({ [key]: [5, 0] })
+
+  // Nothing to tell when nobody else changed it.
+  const after = await sync(yugi, { since: answer.rev, batch: randomUUID(), changes: [{ kind: 'collection', key, data: { ...entry(7), updatedAt: Date.now() + 1000 }, base: entry(5) }] })
+  expect(after.items).toEqual([])
+  // Taking away all three that the phone knew of leaves those it did not.
+  await sync(yugi, { since: after.rev, changes: [{ kind: 'collection', key, data: null, base: entry(3) }] })
+  expect(await collectionOf(yugi)).toEqual({ [key]: [4, 0] })
+  // Old versions of the app still overwrite.
+  await sync(yugi, { since: 0, changes: [{ kind: 'collection', key, data: { ...entry(1), foilQuantity: 3 } }] })
+  expect(await collectionOf(yugi)).toEqual({ [key]: [1, 1] })
+})
+
+test('decks and cards on lists add up too', async () => {
+  const yugi = await signIn()
+  const listId = await makeList(yugi)
+  const card = { listId, entryKey: 'cat', foil: false, cardId: 'mtg:fdn:cat', cardName: 'Cat', updatedAt: 1 }
+  const key = `${listId}|false|cat`
+  await sync(yugi, { since: 0, changes: [{ kind: 'list_card', key, data: { ...card, quantity: 2 } }, { kind: 'precon_owned', key: 'p', data: { count: 1 } }] })
+  await sync(yugi, {
+    since: 0,
+    changes: [
+      { kind: 'list_card', key, data: { ...card, quantity: 3 }, base: { ...card, quantity: 1 } },
+      { kind: 'precon_owned', key: 'p', data: { count: 1 }, base: null },
+    ],
+  })
+  const items = async () => (await sync(yugi, { since: 0, changes: [] })).items
+  expect(await items()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ kind: 'list_card', data: { ...card, quantity: 4 } }),
+    expect.objectContaining({ kind: 'precon_owned', data: { count: 2 } }),
+  ]))
+  await sync(yugi, { since: 0, changes: [{ kind: 'list_card', key, data: null, base: { ...card, quantity: 1 } }] })
+  expect((await items()).map((i) => i.kind).sort()).toEqual(['card_list', 'precon_owned'])
+})
+
+test('foil copies are counted, priced, exported and imported apart from the others', async () => {
+  const yugi = await signIn()
+  await refreshMagicPrices()
+  const cat = 'mtg:fdn:11111111-1111-1111-1111-111111111111'
+  await db.execute(sql`insert into cards (id, set_id, game, name, collector_number, rarity, card_type, mana_or_stats, description)
+    values (${cat}, 'mtg:fdn', 'MTG', 'Cat Collector', '7', 'Common', 'Creature', '', '')`)
+  const add = async (delta: number, foil?: boolean) => ok(await client.v1.me.collection.$post({ json: { cardId: cat, delta, foil } }, yugi))
+  const owned = async () => (await collectionOf(yugi))[cat]
+  await add(2)
+  await add(1, true)
+  expect(await owned()).toEqual([3, 1])
+  // 2 × 0.25 and 1 × 2.
+  const value = async (top?: string) => ok(await client.v1.me.portfolio.$get({ query: { game: 'MTG', top } }, yugi))
+  expect(await value()).toMatchObject({ value: 2.5, copies: 3, unpriced: 0, different: 1, top: [{ worth: 2.5, card: { quantity: 3, foilQuantity: 1 } }] })
+  expect((await value('0')).top).toEqual([])
+  expect((await db.select().from(portfolioDays))[0]!.cards).toEqual({ [cat]: [2, 0.25], [`foil ${cat}`]: [1, 2] })
+
+  const collection = async () => (await ok(await client.v1.me.collection.$get({ query: { game: 'MTG' } }, yugi))).cards[0]!
+  expect(await collection()).toMatchObject({ quantity: 3, foilQuantity: 1, price: { amount: 0.25 } })
+  // Those that are not foil go first; the foil button takes nothing else.
+  await add(-2)
+  expect(await owned()).toEqual([1, 1])
+  expect(await collection()).toMatchObject({ price: { amount: 2 } })
+  await add(1)
+  await add(-5, true)
+  expect(await owned()).toEqual([1, 0])
+  await add(2, true)
+
+  const csv = await (await client.v1.me.export.$get({ query: { game: 'MTG' } }, yugi)).text()
+  expect(csv.split('\r\n').slice(1, 3).map((line) => [line[0], line.endsWith(',foil')])).toEqual([['1', false], ['2', true]])
+  const found = await ok(await client.v1.catalog.import.$post({ json: { game: 'MTG', text: csv } }))
+  expect(found.cards).toMatchObject([{ card: { id: cat }, quantity: 3, foilQuantity: 2 }])
+})
+
+test('an import can be undone, without what happened since', async () => {
+  const yugi = await signIn()
+  const last = async () => (await ok(await client.v1.me.import.$get({}, yugi))).last
+  await ok(await client.v1.me.collection.$post({ json: { cardId: 'a', delta: 4 } }, yugi))
+  expect(await last()).toBeNull()
+  const cards = [{ id: 'a', quantity: 1, foilQuantity: 1 }, { id: 'b', quantity: 2 }]
+  await ok(await client.v1.me.import.$post({ json: { cards, replace: true } }, yugi))
+  expect(await collectionOf(yugi)).toEqual({ a: [1, 1], b: [2, 0] })
+  expect(await last()).toMatchObject({ cards: 2 })
+  await ok(await client.v1.me.collection.$post({ json: { cardId: 'b', delta: 1 } }, yugi))
+  await ok(await client.v1.me.import.undo.$post({}, yugi))
+  expect(await collectionOf(yugi)).toEqual({ a: [4, 0], b: [1, 0] })
+  expect(await last()).toBeNull()
+  expect((await client.v1.me.import.undo.$post({}, yugi)).status).toBe(404)
+})
+
+test('a deck someone typed in can be changed and deleted', async () => {
+  const yugi = await signIn()
+  const deck = { game: 'MTG' as const, name: 'Mine', category: '', releaseYear: 2026, decklist: '2 Cat\n1 Dog\n1 Bird' }
+  const { id } = await ok(await client.v1.me.precons.$post({ json: { ...deck, addToCollection: true } }, yugi))
+  const setId = id.replace('precon:custom:', 'custom:mtg:')
+  await ok(await client.v1.me.collection.$post({ json: { cardId: `${setId}:2`, delta: 3 } }, yugi))
+  await ok(await client.v1.me.favorites.$post({ json: { type: 'card', id: `${setId}:3`, favorite: true } }, yugi))
+  const listId = await makeList(yugi)
+  await addCard(yugi, listId, `${setId}:3`, 'Bird')
+
+  const change = (of: string, as = yugi) => client.v1.me.precons[':id'].$put({ param: { id: of }, json: { ...deck, name: 'Better', decklist: '1 Bird\n3 Dog\n1 Fish' } }, as)
+  expect((await change(id, await signIn('kaiba'))).status).toBe(404)
+  const { id: next } = await ok(await change(id))
+  const nextSet = next.replace('precon:custom:', 'custom:mtg:')
+  // Two more dogs in the deck on top of the four there were, and the cats are gone.
+  expect(await collectionOf(yugi)).toEqual({ [`${nextSet}:1`]: [1, 0], [`${nextSet}:2`]: [6, 0], [`${nextSet}:3`]: [1, 0] })
+  const { items } = await sync(yugi, { since: 0, changes: [] })
+  expect(items.filter((i) => i.kind !== 'collection').map((i) => [i.kind, i.key]).sort()).toEqual([
+    ['card_list', listId], ['custom_precon', next], ['fav_card', `${nextSet}:1`], ['list_card', `${listId}|false|${nextSet}:1`], ['precon_owned', next],
+  ])
+
+  await ok(await client.v1.me.precons[':id'].$delete({ param: { id: next } }, yugi))
+  expect((await sync(yugi, { since: 0, changes: [] })).items.map((i) => i.kind)).toEqual(['card_list'])
+  expect((await client.v1.me.precons[':id'].$delete({ param: { id: next } }, yugi)).status).toBe(404)
+})
+
+test('whoever is blocked can neither write nor ask nor find, and is not told', async () => {
+  const [yugi, kaiba] = [await signIn(), await signIn('kaiba')]
+  const add = (as: As, name: string) => client.v1.me.friends[':name'].$put({ param: { name } }, as)
+  const friends = async (as: As) => ok(await client.v1.me.friends.$get({}, as))
+  const write = (as: As, name: string) => client.v1.me.friends[':name'].messages.$post({ param: { name }, json: { text: 'You are a third-rate duelist.' } }, as)
+  await add(yugi, 'kaiba')
+  await add(kaiba, 'yugi')
+  await write(kaiba, 'yugi')
+  const listId = await makeList(yugi, { people: ['kaiba'] })
+
+  await ok(await client.v1.me.reports.$post({ json: { name: 'kaiba', reason: 'Insults' } }, yugi))
+  expect((await db.execute(sql`select reason, messages->0->>'text' as text from reports`)).rows).toEqual([{ reason: 'Insults', text: 'You are a third-rate duelist.' }])
+  expect((await ok(await client.v1.status.$get())).openReports).toBe(1)
+
+  await ok(await client.v1.me.blocked[':name'].$put({ param: { name: 'kaiba' } }, yugi))
+  expect(await friends(yugi)).toMatchObject({ friends: [], received: [], blocked: ['kaiba'], chats: [] })
+  expect((await write(kaiba, 'yugi')).status).toBe(404)
+  expect((await open(listId, kaiba)).status).toBe(403)
+  const people = async (as: As, q: string) => (await ok(await client.v1.me.people.$get({ query: { q } }, as))).people
+  expect(await people(kaiba, 'yugi')).toEqual([])
+  expect(await people(yugi, 'kaiba')).toEqual([])
+  push.sent.length = 0
+  expect(await ok(await add(kaiba, 'yugi'))).toMatchObject({ state: 'sent' })
+  expect(await friends(kaiba)).toMatchObject({ sent: ['yugi'], blocked: [] })
+  expect((await friends(yugi)).received).toEqual([])
+  expect((await add(yugi, 'kaiba')).status).toBe(400)
+
+  await ok(await client.v1.me.blocked[':name'].$delete({ param: { name: 'kaiba' } }, yugi))
+  expect(await ok(await add(yugi, 'kaiba'))).toMatchObject({ state: 'friends' })
+})
+
+test('nobody can ask for more than their share', async () => {
+  const importAs = (headers: Record<string, string>) => client.v1.catalog.import.$post({ json: { game: 'MTG', text: '' } }, { headers })
+  const many = async (headers: Record<string, string>) => {
+    const answers = []
+    for (let i = 0; i < 21; i++) answers.push((await importAs(headers)).status)
+    return answers.slice(-2)
+  }
+  vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] }) // all in one minute
+  try {
+    expect(await many({ 'x-real-ip': '1.2.3.4' })).toEqual([200, 429])
+    expect((await importAs({ 'x-real-ip': '1.2.3.5' })).status).toBe(200)
+    // One connection has many IPv6 addresses.
+    expect(await many({ 'x-real-ip': '2001:db8::1' })).toEqual([200, 429])
+    expect((await importAs({ 'x-real-ip': '2001:db8:0:0:9:9:9:9' })).status).toBe(429)
+    expect((await importAs({ 'x-real-ip': '2001:db8:0:1::1' })).status).toBe(200)
+    // Someone signed in counts by account, wherever they are.
+    const { headers } = await signIn()
+    expect((await importAs({ ...headers, 'x-real-ip': '1.2.3.4' })).status).toBe(200)
+    vi.setSystemTime(Date.now() + 60_000)
+    expect((await importAs({ 'x-real-ip': '1.2.3.4' })).status).toBe(200)
+  } finally {
+    vi.useRealTimers()
+  }
 })

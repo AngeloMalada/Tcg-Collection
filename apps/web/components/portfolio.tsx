@@ -2,13 +2,15 @@
 
 import { useRouter } from 'next/navigation'
 import { type ReactNode, useState, useTransition } from 'react'
-import type { GameSlug } from '@/lib/games'
+import { readAllByWorth } from '@/lib/actions'
+import { GAMES, type GameSlug } from '@/lib/games'
 import { periodOf, type Range, RANGES } from '@/lib/portfolio'
 import type { CollectedCard, Portfolio as PortfolioData } from '@/lib/types'
 import { CardRow } from './card-row'
 import { CardSheet } from './card-sheet'
-import { EmptyMessage } from './controls'
+import { actionButton, EmptyMessage, Spinner } from './controls'
 import { euros, signedEuros } from './price'
+import { toast } from './toast'
 import { ValueChart } from './value-chart'
 
 export const tone = (amount: number) => (amount > 0 ? 'text-emerald' : amount < 0 ? 'text-danger' : 'text-muted')
@@ -32,7 +34,11 @@ export const percent = (share: number) => `${(Math.abs(share) * 100).toFixed(1)}
 /** What the collection is worth, how that changed, and because of which cards. */
 export function Portfolio(props: { slug: GameSlug; range: Range; portfolio: PortfolioData; alerts: ReactNode }) {
   const { slug, range, portfolio, alerts } = props
-  const { change, gained, lost, top, profit } = portfolio
+  const { change, gained, lost, profit } = portfolio
+  /** All cards by worth, once asked for, as of the [portfolio] on the page. */
+  const [all, setAll] = useState<{ of: PortfolioData; top: PortfolioData['top'] }>()
+  const [loadingAll, startLoadingAll] = useTransition()
+  const top = all?.of === portfolio ? all.top : portfolio.top
   const router = useRouter()
   const [loading, startLoading] = useTransition()
   const [chosen, setChosen] = useState(range)
@@ -43,6 +49,12 @@ export function Portfolio(props: { slug: GameSlug; range: Range; portfolio: Port
     setChosen(next)
     startLoading(() => router.replace(`/app/${slug}/value?range=${next}`, { scroll: false }))
   }
+  const showAll = () =>
+    startLoadingAll(async () => {
+      const found = await readAllByWorth(GAMES[slug].game).catch(() => null)
+      if (found) setAll({ of: portfolio, top: found })
+      else toast('The other cards could not be loaded. Please try again.')
+    })
   return (
     <>
       <div className="enter pt-2">
@@ -101,11 +113,16 @@ export function Portfolio(props: { slug: GameSlug; range: Range; portfolio: Port
               />
             )}
             <Cards
-              title={`Worth the most · ${top.length}`}
+              title={`Worth the most · ${portfolio.different}`}
               cards={top}
               onOpen={setOpenId}
               detail={(c) => (c.card.price ? euros(c.worth) : <span className="text-muted">No price</span>)}
             />
+            {top.length < portfolio.different && (
+              <button type="button" className={`mt-3 ${actionButton()}`} disabled={loadingAll} onClick={showAll}>
+                {loadingAll ? <Spinner label="Loading…" /> : `Show all ${portfolio.different.toLocaleString('en')}`}
+              </button>
+            )}
             <p className="mt-5 text-xs text-muted">
               Cardmarket trend prices, renewed once a day. Where a set has several rarities of a card, the cheapest one counts.
               {portfolio.unpriced > 0 &&
@@ -197,7 +214,9 @@ function Cards<T extends { card: CollectedCard; from?: number; to?: number }>(pr
                       ? props.each(entry)
                       : from !== undefined && to !== undefined
                         ? `${euros(from)} → ${euros(to)} each`
-                        : card.price && `${euros(card.price.amount)} each`}
+                        : card.foilQuantity > 0 && card.foilQuantity < card.quantity
+                          ? `${card.foilQuantity} foil` // which have another price
+                          : card.price && `${euros(card.price.amount)} each`}
                   </p>
                 </>
               }

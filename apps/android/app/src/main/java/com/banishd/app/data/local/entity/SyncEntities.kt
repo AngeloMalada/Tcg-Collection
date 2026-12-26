@@ -20,6 +20,19 @@ data class SyncItemEntity(
     val applied: Boolean
 )
 
+/**
+ * A change that was sent to the server, until its answer has been stored. If the answer gets lost,
+ * exactly the same is sent again with the same [batch], which the server never counts twice.
+ */
+@Entity(tableName = "sync_sent", primaryKeys = ["kind", "key"])
+data class SentChangeEntity(
+    val kind: String,
+    val key: String,
+    /** Null for a removal. */
+    val data: String?,
+    val batch: String
+)
+
 /** Whose collection is on this device and up to which server revision it is current. */
 @Entity(tableName = "sync_state")
 data class SyncStateEntity(

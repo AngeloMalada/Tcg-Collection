@@ -78,6 +78,7 @@ import com.banishd.app.R
 import com.banishd.app.data.local.model.CardOnList
 import com.banishd.app.data.local.model.CardWithCollection
 import com.banishd.app.data.model.CardListType
+import com.banishd.app.data.model.CopyKind
 import com.banishd.app.data.model.TcgGame
 import com.banishd.app.ui.theme.MonoFont
 import com.banishd.app.ui.theme.SubtleBorder
@@ -462,7 +463,7 @@ fun QuantityStepButton(
 fun CardDetailBottomSheet(
     item: CardWithCollection,
     onDismiss: () -> Unit,
-    onAdjustQuantity: (Int) -> Unit,
+    onAdjustQuantity: (delta: Int, kind: CopyKind?) -> Unit,
     onToggleFavorite: () -> Unit,
     lists: CardListActions
 ) {
@@ -599,64 +600,77 @@ fun CardDetailBottomSheet(
 
             LocalCardPrices.current(card, item.ownedQuantity)
 
-            Surface(
-                color = VaultSurfaceElevated,
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(
-                    1.dp,
-                    if (item.isCollected) VaultEmerald.copy(alpha = 0.55f) else SubtleBorder
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text(
-                            text = "Owned copies",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = if (item.isCollected) "In collection" else "Not in collection",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (item.isCollected) VaultEmerald else TextMuted
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        QuantityStepButton(
-                            icon = Icons.Default.Remove,
-                            contentDescription = "Decrease quantity",
-                            onClick = { onAdjustQuantity(-1) },
-                            enabled = item.ownedQuantity > 0,
-                            isPrimary = false,
-                            sizeDp = 34
-                        )
-                        AnimatedCounterText(
-                            count = item.ownedQuantity,
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = if (item.isCollected) TextPrimary else TextMuted
-                        )
-                        QuantityStepButton(
-                            icon = Icons.Default.Add,
-                            contentDescription = "Increase quantity",
-                            onClick = { onAdjustQuantity(1) },
-                            enabled = true,
-                            isPrimary = true,
-                            sizeDp = 34
-                        )
-                    }
-                }
+            // The cards of decks that were typed in are what the deck says.
+            if (card.game == TcgGame.MTG && !card.id.startsWith("custom:")) {
+                OwnedCopies("Regular copies", item.copies(CopyKind.REGULAR)) { onAdjustQuantity(it, CopyKind.REGULAR) }
+                OwnedCopies("Foil copies", item.copies(CopyKind.FOIL)) { onAdjustQuantity(it, CopyKind.FOIL) }
+            } else {
+                OwnedCopies("Owned copies", item.ownedQuantity) { onAdjustQuantity(it, null) }
             }
 
             CardListSteppers(card, lists)
+        }
+    }
+}
+
+/** How many copies the user has, with buttons to change that. */
+@Composable
+private fun OwnedCopies(label: String, count: Int, onAdjust: (Int) -> Unit) {
+    val isCollected = count > 0
+    Surface(
+        color = VaultSurfaceElevated,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(
+            1.dp,
+            if (isCollected) VaultEmerald.copy(alpha = 0.55f) else SubtleBorder
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary
+                )
+                Text(
+                    text = if (isCollected) "In collection" else "Not in collection",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isCollected) VaultEmerald else TextMuted
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                QuantityStepButton(
+                    icon = Icons.Default.Remove,
+                    contentDescription = "$label: one less",
+                    onClick = { onAdjust(-1) },
+                    enabled = isCollected,
+                    isPrimary = false,
+                    sizeDp = 34
+                )
+                AnimatedCounterText(
+                    count = count,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = if (isCollected) TextPrimary else TextMuted
+                )
+                QuantityStepButton(
+                    icon = Icons.Default.Add,
+                    contentDescription = "$label: one more",
+                    onClick = { onAdjust(1) },
+                    enabled = true,
+                    isPrimary = true,
+                    sizeDp = 34
+                )
+            }
         }
     }
 }

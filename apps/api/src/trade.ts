@@ -27,18 +27,18 @@ function merge<T extends Wanted>(cards: T[]): T[] {
 }
 
 /** What someone could give away: the cards of their trade lists, and those of their collection. */
-function offers(tradeLists: Wanted[], collection: { card: BriefCard; quantity: number }[]): Offered[] {
+function offers(tradeLists: Wanted[], collection: { card: BriefCard; quantity: number; foil: boolean }[]): Offered[] {
   const listed = merge(tradeLists)
   const anyVersion = new Set(listed.filter((c) => c.cardId === null && !c.foil).map((c) => nameKey(c.cardName)))
   const byKey = new Map(listed.map((card) => [keyOf(card), { ...card, listed: true }]))
-  const owned = collection.map(({ card, quantity }): Offered => {
-    const own = { cardId: card.id, cardName: card.name, foil: false, quantity }
+  const owned = collection.map(({ card, quantity, foil }): Offered => {
+    const own = { cardId: card.id, cardName: card.name, foil, quantity }
     const onList = byKey.get(keyOf(own))
     byKey.delete(keyOf(own))
-    return { ...own, quantity: Math.max(quantity, onList?.quantity ?? 0), listed: onList !== undefined || anyVersion.has(nameKey(card.name)) }
+    return { ...own, quantity: Math.max(quantity, onList?.quantity ?? 0), listed: onList !== undefined || (!foil && anyVersion.has(nameKey(card.name))) }
   })
   // "Any version" on a trade list means the versions they have.
-  const ownedNames = new Set(owned.map((c) => nameKey(c.cardName)))
+  const ownedNames = new Set(owned.filter((c) => !c.foil).map((c) => nameKey(c.cardName)))
   const rest = [...byKey.values()].filter((c) => c.cardId !== null || c.foil || !ownedNames.has(nameKey(c.cardName)))
   return [...owned, ...rest]
 }
@@ -93,7 +93,13 @@ export async function trade(userId: string, friendId: string, game: Game) {
     readItems(userId, 'collection'),
   ])
   const cards = await briefCardsById(userId, [...owned.keys()])
-  const collection = [...cards.values()].filter((c) => c.game === game).map((card) => ({ card, quantity: owned.get(card.id)!.quantity }))
+  const collection = [...cards.values()].filter((c) => c.game === game).flatMap((card) => {
+    const { quantity, foilQuantity } = owned.get(card.id)!
+    return [
+      { card, quantity: quantity - foilQuantity, foil: false },
+      { card, quantity: foilQuantity, foil: true },
+    ].filter((copies) => copies.quantity > 0)
+  })
   const [give, get] = await Promise.all([
     describe(userId, game, matches(offers(mine.trade, collection), theirs.want)),
     describe(friendId, game, matches(offers(theirs.trade, []), mine.want)),

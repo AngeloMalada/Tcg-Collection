@@ -1,6 +1,7 @@
 package com.banishd.app.ui.screens
 
 import android.net.Uri
+import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +22,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.banishd.app.data.local.model.LastImport
 import com.banishd.app.data.model.ReleaseDateFilter
 import com.banishd.app.data.model.TcgGame
 import com.banishd.app.data.model.cardCount
@@ -36,7 +39,13 @@ import com.banishd.app.ui.viewmodel.Load
 
 /** On the Settings screen: the collection as a file, and cards from one. */
 @Composable
-fun TransferSettings(game: TcgGame, onExport: (Uri) -> Unit, onImport: (Uri) -> Unit) {
+fun TransferSettings(
+    game: TcgGame,
+    lastImport: LastImport?,
+    onExport: (Uri) -> Unit,
+    onImport: (Uri) -> Unit,
+    onUndoImport: () -> Unit
+) {
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { it?.let(onExport) }
     // Many apps give a CSV another type, so any file can be chosen.
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(onImport) }
@@ -51,6 +60,18 @@ fun TransferSettings(game: TcgGame, onExport: (Uri) -> Unit, onImport: (Uri) -> 
             val flush = PaddingValues(vertical = 8.dp)
             TextButton({ save.launch("${game.name.lowercase()}-collection-${ReleaseDateFilter.todayIso()}.csv") }, contentPadding = flush) { Text("Export") }
             TextButton({ open.launch(arrayOf("*/*")) }, contentPadding = flush) { Text("Import") }
+        }
+        if (lastImport != null) {
+            val day = DateUtils.formatDateTime(LocalContext.current, lastImport.importedAt, DateUtils.FORMAT_SHOW_DATE)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Last import: ${lastImport.cards} different ${if (lastImport.cards == 1) "card" else "cards"}, $day",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextMuted,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onUndoImport) { Text("Undo") }
+            }
         }
     }
 }
@@ -93,10 +114,11 @@ fun ImportDialog(preview: ImportPreview, onImport: (replace: Boolean) -> Unit, o
 
 @Composable
 private fun ImportSummary(found: CardsInFile, game: TcgGame) {
+    val foils = found.cards.sumOf { it.foilQuantity }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             if (found.cards.isEmpty()) "There are no ${game.displayName} cards in this file that we know."
-            else "Found ${cardCount(found.cards.sumOf { it.quantity })}, ${found.cards.size} different.",
+            else "Found ${cardCount(found.cards.sumOf { it.quantity })}, ${found.cards.size} different${if (foils > 0) ", $foils of them foil" else ""}.",
             color = TextPrimary
         )
         if (found.unknown.isNotEmpty()) {

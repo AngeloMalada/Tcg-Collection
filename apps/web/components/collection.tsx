@@ -1,13 +1,14 @@
 'use client'
 
-import { useDeferredValue, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import { cheapest, condense, ENTRY_SORTS, type EntrySort, type ShownCard, sortEntries } from '@/lib/cards'
+import { type CompactCollection, expand } from '@/lib/compact'
 import type { GameSlug } from '@/lib/games'
 import { search } from '@banishd/api/search'
 import type { CardPrice, Collection as CollectionData } from '@/lib/types'
 import { CardRow, rowGrid } from './card-row'
 import { CardSheet, Rarity } from './card-sheet'
-import { EmptyMessage, FavoriteButton, SearchBar, Stepper } from './controls'
+import { EmptyMessage, FavoriteButton, FoilBadge, SearchBar, Stepper } from './controls'
 import { Rolling, useGlide } from './motion'
 import { Price } from './price'
 import { besideSearch, SortMenu } from './sort-menu'
@@ -28,7 +29,8 @@ function recount({ stats, cards: loaded }: CollectionData, cards: CollectionData
   }
 }
 
-export function Collection({ slug, collection, unique }: { slug: GameSlug; collection: CollectionData; unique: boolean }) {
+export function Collection({ slug, compacted, unique }: { slug: GameSlug; compacted: CompactCollection; unique: boolean }) {
+  const collection = useMemo(() => expand(compacted), [compacted])
   const { pending } = collection
   const [counted, count] = useCopies(collection.cards)
   const cards = counted.filter((c) => c.quantity > 0)
@@ -109,6 +111,11 @@ function OwnedRow({ card, price, onOpen }: { card: ShownCard; price: CardPrice |
           <p className="flex items-baseline gap-2">
             <Price price={price} />
             <Rarity card={card} />
+            {card.foilQuantity > 0 && (
+              <span className="flex shrink-0 items-center gap-1 text-xs">
+                {card.foilQuantity} <FoilBadge game={card.game} />
+              </span>
+            )}
           </p>
         </>
       }

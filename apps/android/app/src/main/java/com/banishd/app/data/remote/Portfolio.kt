@@ -16,7 +16,9 @@ data class Portfolio(
     val change: PortfolioChange? = null,
     val gained: List<PortfolioMove>,
     val lost: List<PortfolioMove>,
+    /** The cards worth the most, and how many [different] ones there are in all. */
     val top: List<PortfolioTop>,
+    val different: Int = top.size,
     /** Null when the user did not say what they paid for any card. */
     val profit: PortfolioProfit? = null
 )
@@ -37,6 +39,8 @@ data class PortfolioCard(
     val imageUrl: String? = null,
     val setCode: String,
     val quantity: Int,
+    /** Part of [quantity]. */
+    val foilQuantity: Int = 0,
     val price: CardPrice? = null
 )
 

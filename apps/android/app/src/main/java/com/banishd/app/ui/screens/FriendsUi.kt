@@ -138,6 +138,8 @@ fun FriendsScreen(
     onRemove: (String) -> Unit,
     onOpen: (String) -> Unit,
     onChat: (String) -> Unit,
+    onTrouble: (String, Trouble) -> Unit,
+    onUnblock: (String) -> Unit,
     onSignIn: () -> Unit,
     onRetry: () -> Unit,
     bottomContentPadding: Dp = 24.dp
@@ -164,7 +166,7 @@ fun FriendsScreen(
                 when {
                     search.error != null -> item(key = "error") { Note(search.error) }
                     found == null -> item(key = "searching") { Note("Searching…") }
-                    found.isEmpty() -> item(key = "nobody") { Note("Nobody is called \"${search.query.trim()}\".") }
+                    found.isEmpty() -> item(key = "nobody") { Note(nobodyCalled(search.query)) }
                     else -> items(found, key = { "found $it" }) { name ->
                         Person(name) {
                             when (name) {
@@ -180,6 +182,7 @@ fun FriendsScreen(
                 item(key = "received") { Heading("Want to be your friend") }
                 items(people.received, key = { "received $it" }) { name ->
                     Person(name) {
+                        TroubleMenu(name) { onTrouble(name, it) }
                         Answer("Decline", name, isBusy) { onRemove(name) }
                         Answer("Accept", name, isBusy, primary = true) { onAdd(name) }
                     }
@@ -208,9 +211,19 @@ fun FriendsScreen(
                     Person(name) { Answer("Take back", name, isBusy) { onRemove(name) } }
                 }
             }
+            if (people.blocked.isNotEmpty()) {
+                item(key = "blocked") { Heading("Blocked") }
+                items(people.blocked, key = { "blocked $it" }) { name ->
+                    Person(name) { Answer("Unblock", name, isBusy) { onUnblock(name) } }
+                }
+            }
         }
     }
 }
+
+/** The server looks for part of a name from three letters on. */
+internal fun nobodyCalled(wanted: String) =
+    if (wanted.trim().length < 3) "Type at least three letters, or the whole name." else "Nobody is called \"${wanted.trim()}\"."
 
 @Composable
 private fun Heading(text: String) = Text(
@@ -298,6 +311,7 @@ fun FriendScreen(
     /** Opens the chat, with an offer to send if there is one. */
     onChat: (offer: String?) -> Unit,
     onRemove: () -> Unit,
+    onTrouble: (Trouble) -> Unit,
     onRetry: () -> Unit,
     bottomContentPadding: Dp = 24.dp
 ) {
@@ -315,7 +329,7 @@ fun FriendScreen(
         )
     }
     Column(Modifier.fillMaxSize()) {
-        Header(name, "Friend", TextMuted, onBack)
+        Header(name, "Friend", TextMuted, onBack) { TroubleMenu(name, onTrouble) }
         LazyColumn(
             modifier = Modifier.padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

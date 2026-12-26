@@ -30,8 +30,16 @@ async function watchedCards(userId: string, source: AlertSource): Promise<Watche
     )
     return [...new Map(cards.map((card) => [card.key, card])).values()] // some are on several lists
   }
-  const cards = await briefCardsById(userId, [...(await readItems(userId, 'collection')).keys()])
-  return [...cards.values()].map(({ id, game, name }) => ({ key: id, game, cardId: id, name, foil: false }))
+  const owned = await readItems(userId, 'collection')
+  const cards = await briefCardsById(userId, [...owned.keys()])
+  return [...cards.values()].flatMap(({ id, game, name }) => {
+    const { quantity, foilQuantity } = owned.get(id)!
+    const card = { game, cardId: id, name }
+    return [
+      ...(quantity > foilQuantity ? [{ ...card, key: id, foil: false }] : []),
+      ...(foilQuantity > 0 ? [{ ...card, key: `foil ${id}`, foil: true }] : []),
+    ]
+  })
 }
 
 async function pricesOf(watched: Watched[]): Promise<Map<Watched, number>> {

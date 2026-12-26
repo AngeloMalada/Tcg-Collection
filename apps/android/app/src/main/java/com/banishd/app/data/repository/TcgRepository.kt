@@ -10,6 +10,9 @@ import com.banishd.app.data.local.entity.TcgSetEntity
 import com.banishd.app.data.local.model.CardListItem
 import com.banishd.app.data.local.model.CardListWithCount
 import com.banishd.app.data.local.model.CardOnList
+import com.banishd.app.data.local.model.CustomDeck
+import com.banishd.app.data.local.model.ImportedCard
+import com.banishd.app.data.local.model.LastImport
 import com.banishd.app.data.local.model.NameCount
 import com.banishd.app.data.local.model.CardWithCollection
 import com.banishd.app.data.local.model.CollectionStats
@@ -18,6 +21,7 @@ import com.banishd.app.data.local.model.PreconWithSummary
 import com.banishd.app.data.local.model.SetWithProgress
 import com.banishd.app.data.local.seed.OfflineSeedCatalog
 import com.banishd.app.data.model.CardListType
+import com.banishd.app.data.model.CopyKind
 import com.banishd.app.data.model.CustomPrecon
 import com.banishd.app.data.model.FuzzySearch
 import com.banishd.app.data.model.ListedCard
@@ -114,8 +118,9 @@ class TcgRepository(
         }
     }
 
-    suspend fun adjustCardQuantity(cardId: String, delta: Int) {
-        dao.adjustCardQuantity(cardId, delta)
+    /** With a [kind], changes the foil copies or the others; otherwise foil ones go last. */
+    suspend fun adjustCardQuantity(cardId: String, delta: Int, kind: CopyKind? = null) {
+        dao.changeCopies(cardId, delta, foil = if (kind == CopyKind.FOIL) delta else 0)
     }
 
     suspend fun setCardQuantity(cardId: String, quantity: Int) {
@@ -125,13 +130,21 @@ class TcgRepository(
     suspend fun ownedCards(game: TcgGame): List<CardWithCollection> = dao.observeOwnedCards(game, "").first()
 
     /** Adds [cards] with their counts to the collection, or with [replace] sets the count of each. */
-    suspend fun importCards(cards: List<Pair<TcgCardEntity, Int>>, replace: Boolean) {
-        // Every card's set must exist for the collection screen to show the card.
-        val placeholderSets = cards.map { (card, _) -> card.setId to card.game }.distinct().map { (setId, game) ->
-            val code = setId.substringAfter(':').uppercase()
-            TcgSetEntity(setId, game, code, name = code, releaseDate = "", cardCount = 0, setType = "")
-        }
-        dao.importCards(placeholderSets, cards, replace)
+    suspend fun importCards(cards: List<ImportedCard>, replace: Boolean) =
+        dao.importCards(cards.map { it.card }.distinctBy { it.setId }.map(::placeholderSet), cards, replace)
+
+    /** The last import that [undoImport] can take back, if there is one. */
+    fun observeLastImport(): Flow<LastImport?> = dao.observeLastImport()
+
+    suspend fun undoImport() = dao.undoImport()
+
+    /** Adds a copy of a card found online to the collection. */
+    suspend fun addFoundCard(card: TcgCardEntity) = dao.addFoundCard(placeholderSet(card), card)
+
+    /** Every card's set must exist for the collection screen to show the card. */
+    private fun placeholderSet(card: TcgCardEntity): TcgSetEntity {
+        val code = card.setId.substringAfter(':').uppercase()
+        return TcgSetEntity(card.setId, card.game, code, name = code, releaseDate = "", cardCount = 0, setType = "")
     }
 
     // --- Lists ---
@@ -399,45 +412,61 @@ class TcgRepository(
         cardLines: String,
         addImmediatelyToCollection: Boolean
     ) {
-        val cleanName = name.trim()
-        if (cleanName.isBlank()) return
-
-        val shortId = UUID.randomUUID().toString().take(8)
-        val preconId = CustomPrecon.PRECON_PREFIX + shortId
-        val parsedLines = parseDecklistLines(cardLines)
-        saveCustomPrecon(
-            preconId,
-            CustomPrecon(
-                setId = CustomPrecon.setIdFor(game, preconId),
-                name = cleanName,
-                game = game,
-                category = category.ifBlank { "Custom Precon" },
-                releaseYear = releaseYear,
-                setCode = "PRE-$shortId".uppercase().take(8),
-                description = "Custom preconstructed deck (${parsedLines.sumOf { it.first }} cards).",
-                cards = parsedLines.map { (quantity, cardName) -> CustomPrecon.Card(cardName, quantity) }
-            )
-        )
+        if (name.isBlank()) return
+        val (preconId, deck) = typedDeck(name, game, category, releaseYear, cardLines)
+        saveCustomPrecon(preconId, deck)
         if (addImmediatelyToCollection) {
             dao.addPreconToCollection(preconId)
         }
     }
 
+    private fun typedDeck(name: String, game: TcgGame, category: String, releaseYear: Int, cardLines: String): Pair<String, CustomPrecon> {
+        val shortId = UUID.randomUUID().toString().take(8)
+        val preconId = CustomPrecon.PRECON_PREFIX + shortId
+        val parsedLines = parseDecklistLines(cardLines)
+        return preconId to CustomPrecon(
+            setId = CustomPrecon.setIdFor(game, preconId),
+            name = name.trim(),
+            game = game,
+            category = category.ifBlank { "Custom Precon" },
+            releaseYear = releaseYear,
+            setCode = "PRE-$shortId".uppercase().take(8),
+            description = "Custom preconstructed deck (${parsedLines.sumOf { it.first }} cards).",
+            cards = parsedLines.map { (quantity, cardName) -> CustomPrecon.Card(cardName, quantity) }
+        )
+    }
+
+    /**
+     * Changes a deck the user typed in. As its cards go by their place in it, and other devices take it
+     * that a deck stays as it was, this makes a new one that takes the place of the old.
+     */
+    suspend fun changeCustomPrecon(preconId: String, name: String, category: String, releaseYear: Int, cardLines: String) {
+        val old = dao.getPreconById(preconId)?.takeIf { it.isCustom } ?: return
+        val (newId, deck) = typedDeck(name, old.game, category, releaseYear, cardLines)
+        val rows = rowsOf(newId, deck)
+        // The same name can be on several lines, which then follow each other.
+        val before = dao.getPreconCards(preconId).sortedBy { it.placeInDeck() }.groupBy { TradeMatcher.normalizeName(it.cardName) }
+            .mapValues { (_, cards) -> ArrayDeque(cards) }
+        val same = rows.cards.mapNotNull { card ->
+            before[TradeMatcher.normalizeName(card.name)]?.removeFirstOrNull()?.let { card.id to it.cardId }
+        }.toMap()
+        dao.replaceCustomDeck(old, CustomPrecon.setIdFor(old.game, preconId), rows, same)
+    }
+
+    /** Deletes a deck the user typed in, and its cards wherever they are. */
+    suspend fun deleteCustomPrecon(preconId: String) {
+        val deck = dao.getPreconById(preconId)?.takeIf { it.isCustom } ?: return
+        dao.deleteCustomDeckWithCopies(preconId, CustomPrecon.setIdFor(deck.game, preconId))
+    }
+
+    private fun PreconCardEntity.placeInDeck() = cardId.substringAfterLast(':').toIntOrNull() ?: Int.MAX_VALUE
+
     /** Stores a custom deck together with the set and cards made up for it. Decks never change once made. */
     suspend fun saveCustomPrecon(preconId: String, deck: CustomPrecon) {
-        if (dao.getPreconById(preconId) != null) return
-        dao.upsertSet(
-            TcgSetEntity(
-                id = deck.setId,
-                game = deck.game,
-                code = deck.setCode,
-                name = deck.name,
-                releaseDate = "${deck.releaseYear}-01-01",
-                cardCount = deck.cards.size.coerceAtLeast(1),
-                setType = deck.category,
-                cardsLoaded = true
-            )
-        )
+        if (dao.getPreconById(preconId) == null) dao.insertCustomDeck(rowsOf(preconId, deck))
+    }
+
+    private fun rowsOf(preconId: String, deck: CustomPrecon): CustomDeck {
         val cards = deck.cards.mapIndexed { index, card ->
             TcgCardEntity(
                 id = "${deck.setId}:${index + 1}",
@@ -451,9 +480,19 @@ class TcgRepository(
                 description = "Included in ${deck.name} (${deck.category})."
             )
         }
-        dao.upsertCards(cards)
-        dao.upsertPrecon(
-            PreconDeckEntity(
+        return CustomDeck(
+            set = TcgSetEntity(
+                id = deck.setId,
+                game = deck.game,
+                code = deck.setCode,
+                name = deck.name,
+                releaseDate = "${deck.releaseYear}-01-01",
+                cardCount = deck.cards.size.coerceAtLeast(1),
+                setType = deck.category,
+                cardsLoaded = true
+            ),
+            cards = cards,
+            precon = PreconDeckEntity(
                 id = preconId,
                 game = deck.game,
                 name = deck.name,
@@ -462,16 +501,9 @@ class TcgRepository(
                 setCode = deck.setCode,
                 description = deck.description,
                 isCustom = true
-            )
-        )
-        dao.insertPreconCards(
-            cards.mapIndexed { index, card ->
-                PreconCardEntity(
-                    preconId = preconId,
-                    cardId = card.id,
-                    cardName = card.name,
-                    quantityInDeck = deck.cards[index].quantity
-                )
+            ),
+            contents = cards.mapIndexed { index, card ->
+                PreconCardEntity(preconId = preconId, cardId = card.id, cardName = card.name, quantityInDeck = deck.cards[index].quantity)
             }
         )
     }
@@ -485,7 +517,7 @@ class TcgRepository(
         setCode = precon.setCode,
         description = precon.description,
         cards = dao.getPreconCards(precon.id)
-            .sortedBy { it.cardId.substringAfterLast(':').toIntOrNull() ?: Int.MAX_VALUE }
+            .sortedBy { it.placeInDeck() }
             .map { CustomPrecon.Card(it.cardName, it.quantityInDeck) }
     )
 

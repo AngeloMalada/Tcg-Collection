@@ -1,5 +1,6 @@
 import { and, eq, inArray, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
+import { blockedNames, hasBlocked } from './blocks.js'
 import { db } from './db.js'
 import { friendships, users } from './schema.js'
 
@@ -27,19 +28,20 @@ async function findByName(username: string): Promise<User | undefined> {
   return user
 }
 
-/** The usernames of the user's friends, and of people with an unanswered request to or from the user. */
+/** The usernames of the user's friends, of people with an unanswered request to or from the user, and of those they blocked. */
 export async function friendsOf(userId: string) {
-  const rows = await db
+  const [blocked, rows] = await Promise.all([blockedNames(userId), db
     .select({ fromId: friendships.fromId, state: friendships.state, from: asker.username, to: asked.username })
     .from(friendships)
     .innerJoin(asker, eq(asker.id, friendships.fromId))
     .innerJoin(asked, eq(asked.id, friendships.toId))
-    .where(or(eq(friendships.fromId, userId), eq(friendships.toId, userId)))
+    .where(or(eq(friendships.fromId, userId), eq(friendships.toId, userId)))])
   const names = (of: typeof rows) => of.map((r) => (r.fromId === userId ? r.to : r.from)).sort((a, b) => a.localeCompare(b))
   return {
     friends: names(rows.filter((r) => r.state === 'ACCEPTED')),
     received: names(rows.filter((r) => r.state === 'SENT' && r.fromId !== userId)),
     sent: names(rows.filter((r) => (r.state === 'SENT' || r.state === 'DECLINED') && r.fromId === userId)),
+    blocked,
   }
 }
 
@@ -55,7 +57,7 @@ export async function findFriend(userId: string, username: string): Promise<User
 export async function addFriend(
   userId: string,
   username: string,
-): Promise<{ state: 'sent' | 'friends'; username: string; tell?: string } | 'missing' | 'self' | 'too many'> {
+): Promise<{ state: 'sent' | 'friends'; username: string; tell?: string } | 'missing' | 'self' | 'blocked' | 'too many'> {
   const other = await findByName(username)
   if (!other) return 'missing'
   if (other.id === userId) return 'self'
@@ -63,22 +65,24 @@ export async function addFriend(
   return db.transaction(async (tx) => {
     // Two people who ask each other at the same moment take turns.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${[userId, other.id].sort().join()}))`)
+    if (await hasBlocked(tx, userId, other.id)) return 'blocked'
+    const isUnwanted = await hasBlocked(tx, other.id, userId)
     const [row] = await tx.select().from(friendships).where(between(userId, other.id))
     if (!row) {
       const waiting = await tx.$count(friendships, and(eq(friendships.fromId, userId), inArray(friendships.state, ['SENT', 'DECLINED'])))
       if (waiting >= MOST_SENT) return 'too many'
-      await tx.insert(friendships).values({ fromId: userId, toId: other.id, state: 'SENT', changedAt: Date.now() })
-      return result('sent', true)
+      await tx.insert(friendships).values({ fromId: userId, toId: other.id, state: isUnwanted ? 'DECLINED' : 'SENT', changedAt: Date.now() })
+      return result('sent', !isUnwanted)
     }
     if (row.state === 'ACCEPTED') return result('friends', false)
     if (row.fromId === userId) {
       if (row.state === 'WITHDRAWN') await tx.update(friendships).set({ state: 'DECLINED' }).where(between(userId, other.id))
       return result('sent', false)
     }
-    if (row.state === 'WITHDRAWN') {
+    if (row.state === 'WITHDRAWN' || isUnwanted) {
       // Nothing to accept any more, so this is a request of its own.
-      await tx.update(friendships).set({ fromId: userId, toId: other.id, state: 'SENT', changedAt: Date.now() }).where(between(userId, other.id))
-      return result('sent', true)
+      await tx.update(friendships).set({ fromId: userId, toId: other.id, state: isUnwanted ? 'DECLINED' : 'SENT', changedAt: Date.now() }).where(between(userId, other.id))
+      return result('sent', !isUnwanted)
     }
     await tx.update(friendships).set({ state: 'ACCEPTED', changedAt: Date.now() }).where(between(userId, other.id))
     return result('friends', true)

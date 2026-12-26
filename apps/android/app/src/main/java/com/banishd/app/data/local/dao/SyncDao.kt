@@ -4,11 +4,11 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import androidx.room.Transaction
 import com.banishd.app.data.local.entity.CardListEntity
 import com.banishd.app.data.local.entity.CollectionEntryEntity
 import com.banishd.app.data.local.entity.ListCardEntity
 import com.banishd.app.data.local.entity.PreconDeckEntity
+import com.banishd.app.data.local.entity.SentChangeEntity
 import com.banishd.app.data.local.entity.SyncItemEntity
 import com.banishd.app.data.local.entity.SyncStateEntity
 
@@ -29,6 +29,15 @@ interface SyncDao {
 
     @Query("DELETE FROM sync_items WHERE kind = :kind AND `key` = :key")
     suspend fun deleteSyncItem(kind: String, key: String)
+
+    @Query("SELECT * FROM sync_sent")
+    suspend fun getSentChanges(): List<SentChangeEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSentChanges(changes: List<SentChangeEntity>)
+
+    @Query("DELETE FROM sync_sent")
+    suspend fun clearSentChanges()
 
     // --- The user's data ---
 
@@ -112,29 +121,12 @@ interface SyncDao {
     @Query("UPDATE precon_decks SET isFavorite = 0, ownedCount = 0 WHERE isFavorite = 1 OR ownedCount > 0")
     suspend fun clearPreconMarks()
 
-    @Query("DELETE FROM precon_cards WHERE preconId = :id")
-    suspend fun deletePreconCards(id: String)
-
-    @Query("DELETE FROM precon_decks WHERE id = :id")
-    suspend fun deletePrecon(id: String)
-
-    @Query("DELETE FROM tcg_cards WHERE setId = :setId")
-    suspend fun deleteCardsOfSet(setId: String)
-
-    @Query("DELETE FROM tcg_sets WHERE id = :setId")
-    suspend fun deleteSet(setId: String)
+    @Query("DELETE FROM last_import")
+    suspend fun clearLastImport()
 
     @Query("DELETE FROM sync_items")
     suspend fun clearSyncItems()
 
     @Query("DELETE FROM sync_state")
     suspend fun clearState()
-
-    @Transaction
-    suspend fun deleteCustomPrecon(preconId: String, setId: String) {
-        deletePreconCards(preconId)
-        deletePrecon(preconId)
-        deleteCardsOfSet(setId)
-        deleteSet(setId)
-    }
 }

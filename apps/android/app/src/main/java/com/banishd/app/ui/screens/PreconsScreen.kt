@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.banishd.app.data.local.entity.PreconDeckEntity
 import com.banishd.app.data.local.model.PreconCardDetail
 import com.banishd.app.data.local.model.PreconWithSummary
 import com.banishd.app.data.model.TcgGame
@@ -66,6 +67,7 @@ import com.banishd.app.ui.theme.VaultOnPrimary
 import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.theme.VaultSurfaceElevated
+import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,8 +77,25 @@ fun PreconDetailBottomSheet(
     isLoadingCards: Boolean,
     isAdding: Boolean,
     onDismiss: () -> Unit,
-    onAddPrecon: () -> Unit
+    onAddPrecon: () -> Unit,
+    /** For decks the user typed in. */
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
 ) {
+    var asksToDelete by remember { mutableStateOf(false) }
+    if (asksToDelete) {
+        AlertDialog(
+            onDismissRequest = { asksToDelete = false },
+            containerColor = VaultSurface,
+            shape = RoundedCornerShape(10.dp),
+            title = { Text("Delete ${current.precon.name}?", color = TextPrimary) },
+            text = { Text("Its cards belong to this deck alone, so they leave your collection and lists too.", color = TextSecondary) },
+            confirmButton = {
+                TextButton(onClick = { asksToDelete = false; onDelete() }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { asksToDelete = false }) { Text("Keep it") } }
+        )
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = VaultSurface,
@@ -140,6 +159,13 @@ fun PreconDetailBottomSheet(
                         },
                         fontWeight = FontWeight.SemiBold
                     )
+                }
+            }
+
+            if (current.precon.isCustom) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onEdit) { Text("Edit deck") }
+                    TextButton(onClick = { asksToDelete = true }) { Text("Delete deck…", color = MaterialTheme.colorScheme.error) }
                 }
             }
 
@@ -430,28 +456,37 @@ fun PreconCard(
 }
 
 @Composable
-fun CreateCustomPreconDialog(
+fun CustomPreconDialog(
     initialGame: TcgGame,
+    /** The deck to change, with its cards; null to make a new one. */
+    deck: Pair<PreconDeckEntity, List<PreconCardDetail>>? = null,
     onDismiss: () -> Unit,
     onSave: (String, TcgGame, String, Int, String, Boolean) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
+    val old = deck?.first
+    var name by remember { mutableStateOf(old?.name.orEmpty()) }
     var selectedGame by remember { mutableStateOf(initialGame) }
     var category by remember {
-        mutableStateOf(if (initialGame == TcgGame.YUGIOH) "Structure Deck" else "Commander Precon")
+        mutableStateOf(old?.category ?: if (initialGame == TcgGame.YUGIOH) "Structure Deck" else "Commander Precon")
     }
-    var yearText by remember { mutableStateOf("2025") }
-    var cardLines by remember { mutableStateOf("1 Sol Ring\n1 Arcane Signet\n1 Command Tower") }
+    val thisYear = remember { LocalDate.now().year }
+    var yearText by remember { mutableStateOf((old?.releaseYear ?: thisYear).toString()) }
+    var cardLines by remember { 
+        mutableStateOf(
+            deck?.second?.sortedBy { it.cardId.substringAfterLast(':').toIntOrNull() }?.joinToString("\n") { "${it.quantityInDeck} ${it.cardName}" }
+                ?: "1 Sol Ring\n1 Arcane Signet\n1 Command Tower"
+        )
+    }
     var addImmediately by remember { mutableStateOf(true) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = VaultSurface,
         shape = RoundedCornerShape(10.dp),
-        title = { Text("Add Custom Precon", color = TextPrimary, fontWeight = FontWeight.SemiBold) },
+        title = { Text(if (old == null) "Add Custom Precon" else "Edit deck", color = TextPrimary, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (old == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TcgGame.entries.forEach { game ->
                         FilterChip(
                             selected = selectedGame == game,
@@ -496,7 +531,11 @@ fun CreateCustomPreconDialog(
                     maxLines = 5,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (old != null) {
+                    if (old.ownedCount > 0) {
+                        Text("The cards in your collection change with the deck.", style = MaterialTheme.typography.bodyMedium, color = TextMuted)
+                    }
+                } else Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = addImmediately,
                         onCheckedChange = { addImmediately = it }
@@ -512,10 +551,10 @@ fun CreateCustomPreconDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val year = yearText.toIntOrNull() ?: 2025
+                    val year = yearText.toIntOrNull() ?: thisYear
                     onSave(name, selectedGame, category, year, cardLines, addImmediately)
                 },
-                enabled = name.isNotBlank(),
+                enabled = name.isNotBlank() && (old == null || cardLines.isNotBlank()),
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = VaultPrimary,

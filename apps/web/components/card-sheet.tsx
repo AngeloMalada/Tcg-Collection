@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { changeList, findOnLists, readCardText } from '@/lib/actions'
-import { rarityColor, type ShownCard } from '@/lib/cards'
+import { type CopyKind, rarityColor, type ShownCard } from '@/lib/cards'
 import { slugOf } from '@/lib/games'
 import { LIST_TYPES } from '@/lib/lists'
 import { CardPrice } from './card-price'
@@ -45,7 +45,6 @@ export function CardSheet(props: {
   onClose: () => void
 }) {
   const { card, signedIn = true } = props
-  const [quantity, step] = useQuantity(card)
   return (
     <Dialog
       title={card.name}
@@ -76,22 +75,36 @@ export function CardSheet(props: {
       {signedIn && (
         <>
           {!card.id.startsWith('custom:') && <CardPrice cardId={card.id} />}
-          <div
-            className={`mt-4 flex items-center justify-between rounded-lg border bg-raised px-3.5 py-2.5 transition-colors ${quantity > 0 ? 'border-emerald/55' : 'border-border'}`}
-          >
-            <div>
-              <p className="text-sm font-medium">Owned copies</p>
-              <p className={`text-xs ${quantity > 0 ? 'text-emerald' : 'text-muted'}`}>
-                {quantity > 0 ? 'In collection' : 'Not in collection'}
-              </p>
+          {card.game === 'MTG' && !card.id.startsWith('custom:') ? (
+            <div className="mt-4 grid gap-2">
+              <OwnedCopies card={card} kind="regular" label="Regular copies" />
+              <OwnedCopies card={card} kind="foil" label="Foil copies" />
             </div>
-            <Stepper value={quantity} of={`Copies of ${card.name}`} onStep={step} />
-          </div>
+          ) : (
+            <div className="mt-4 grid">
+              <OwnedCopies card={card} label="Owned copies" />
+            </div>
+          )}
           {!card.id.startsWith('custom:') && <CardPurchases cardId={card.id} quantity={card.quantity} />}
           <CardLists card={card} />
         </>
       )}
     </Dialog>
+  )
+}
+
+function OwnedCopies({ card, kind, label }: { card: ShownCard; kind?: CopyKind; label: string }) {
+  const [quantity, step] = useQuantity(card, kind)
+  return (
+    <div
+      className={`flex items-center justify-between rounded-lg border bg-raised px-3.5 py-2.5 transition-colors ${quantity > 0 ? 'border-emerald/55' : 'border-border'}`}
+    >
+      <div>
+        <p className="text-sm font-medium">{label}</p>
+        <p className={`text-xs ${quantity > 0 ? 'text-emerald' : 'text-muted'}`}>{quantity > 0 ? 'In collection' : 'Not in collection'}</p>
+      </div>
+      <Stepper value={quantity} of={`${label} of ${card.name}`} onStep={step} />
+    </div>
   )
 }
 

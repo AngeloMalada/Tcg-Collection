@@ -12,7 +12,8 @@ data class Friends(
     val received: List<String> = emptyList(),
     val sent: List<String> = emptyList(),
     /** Those the user has written with, the latest first. */
-    val chats: List<ChatSummary> = emptyList()
+    val chats: List<ChatSummary> = emptyList(),
+    val blocked: List<String> = emptyList()
 ) {
     /** How many requests and messages the user has not seen to. */
     val news: Int get() = received.size + chats.sumOf { it.unread }

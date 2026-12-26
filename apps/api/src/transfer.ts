@@ -11,14 +11,14 @@ import * as upstream from './upstream.js'
  * with their set. The Android app writes the same columns (CollectionFile.kt).
  */
 
-const COLUMNS = ['Quantity', 'Name', 'Set code', 'Set name', 'Collector number', 'Rarity', 'Card ID']
+const COLUMNS = ['Quantity', 'Name', 'Set code', 'Set name', 'Collector number', 'Rarity', 'Card ID', 'Foil']
 
-type Exported = Pick<CardRow, 'id' | 'name' | 'collectorNumber' | 'rarity'> & { quantity: number; setCode: string; setName: string }
+type Exported = Pick<CardRow, 'id' | 'name' | 'collectorNumber' | 'rarity'> & { quantity: number; foil: boolean; setCode: string; setName: string }
 
 const quoted = (value: string) => (/[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value)
 
 export const toCsv = (rows: Exported[]) =>
-  [COLUMNS, ...rows.map((c) => [String(c.quantity), c.name, c.setCode, c.setName, c.collectorNumber, c.rarity, c.id])]
+  [COLUMNS, ...rows.map((c) => [String(c.quantity), c.name, c.setCode, c.setName, c.collectorNumber, c.rarity, c.id, c.foil ? 'foil' : ''])]
     .map((row) => `${row.map(quoted).join(',')}\r\n`)
     .join('')
 
@@ -33,6 +33,7 @@ export type Row = {
   rarity: string
   /** Of our own, or of Scryfall. */
   id: string
+  foil: boolean
 }
 
 /** What other apps call the columns, without spaces and capitals. */
@@ -43,10 +44,17 @@ const NAMES: Record<Exclude<keyof Row, 'text'>, string[]> = {
   number: ['collectornumber', 'cardnumber', 'cardcode', 'number'],
   rarity: ['rarity', 'cardrarity'],
   id: ['cardid', 'scryfallid', 'id'],
+  foil: ['foil', 'printing', 'finish', 'isfoil', 'foiling'],
 }
 
+/** How apps say that a card is foil. Etched ones are too, and only come that way. */
+const FOIL = /^(?!non|not)(?:.*\bfoil\b.*|.*\betched\b.*|holo|yes|true|1)$/i
+/** The same in a line of text, after the card: "*F*", "*E*" or "(foil)". */
+const FOIL_MARK = /\*[FE]\*|[([]foil[)\]]/i
+
 export function parseFile(text: string): Row[] {
-  const lines = text.replace(/^\uFEFF/, '').trim()
+  // Dragon Shield tells Excel about the separator first.
+  const lines = text.replace(/^\uFEFF/, '').trim().replace(/^"?sep=.?"?\r?\n/i, '')
   const header = lines.split(/\r?\n/, 1)[0]!
   const separator = [',', ';', '\t'].find((s) => header.includes(s))
   if (separator) {
@@ -54,12 +62,12 @@ export function parseFile(text: string): Row[] {
     const keys = names!.map((name) => name.toLowerCase().replace(/[^a-z]/g, ''))
     const columnOf = (key: keyof typeof NAMES) =>
       NAMES[key].map((name) => keys.indexOf(name)).find((i) => i >= 0) ?? -1
-    const [quantity, name, setCode, number, rarity, id] = (['quantity', 'name', 'setCode', 'number', 'rarity', 'id'] as const).map(columnOf)
+    const [quantity, name, setCode, number, rarity, id, foil] = (['quantity', 'name', 'setCode', 'number', 'rarity', 'id', 'foil'] as const).map(columnOf)
     if (name! >= 0 || id! >= 0 || number! >= 0) {
       return rows.flatMap((row) => {
         const cell = (column: number) => row[column]?.trim() ?? ''
         const amount = cell(quantity!) ? Number.parseInt(cell(quantity!), 10) : 1
-        const found = { name: cell(name!), setCode: cell(setCode!), number: cell(number!), rarity: cell(rarity!), id: cell(id!) }
+        const found = { name: cell(name!), setCode: cell(setCode!), number: cell(number!), rarity: cell(rarity!), id: cell(id!), foil: FOIL.test(cell(foil!)) }
         if (!(amount > 0) || !(found.name || found.id || found.number)) return []
         const where = found.number || found.setCode
         return [{ ...found, quantity: amount, text: `${amount}x ${found.name || found.id || where}${found.name && where ? ` (${where})` : ''}` }]
@@ -67,11 +75,12 @@ export function parseFile(text: string): Row[] {
     }
   }
   return lines.split(/\r?\n/).flatMap((line) => {
-    const text = line.trim()
+    const foil = FOIL_MARK.test(line)
+    const text = line.replace(foil ? FOIL_MARK : '', '').trim()
     // "3x Sol Ring (C21) 263", "2 Dark Hole (SDK-022)"
     const [, quantity, name, setCode, number] = /^(?:(\d+)\s*[xX]?\s+)?(.+?)(?:\s+[([]([A-Za-z0-9-]+)[)\]](?:\s+(\S+))?.*)?$/.exec(text) ?? []
     return name && quantity !== '0'
-      ? [{ text, quantity: Number(quantity ?? 1), name, setCode: setCode ?? '', number: number ?? '', rarity: '', id: '' }]
+      ? [{ text: line.trim(), quantity: Number(quantity ?? 1), name, setCode: setCode ?? '', number: number ?? '', rarity: '', id: '', foil }]
       : []
   })
 }
@@ -103,12 +112,15 @@ function parseCsv(text: string, separator: string): string[][] {
 /** The cards that [rows] mean, each once, and the rows that do not say which printing of which card they are. */
 export async function matchRows(game: Game, rows: Row[]) {
   const found = await (game === 'MTG' ? matchMagic(rows) : matchYugioh(rows))
-  const matched = new Map<string, { card: CardRow; quantity: number }>()
+  const matched = new Map<string, { card: CardRow; quantity: number; foilQuantity: number }>()
   const unknown: string[] = []
   rows.forEach((row, i) => {
     const card = found[i]
     if (!card) return unknown.push(row.text.slice(0, 200))
-    matched.set(card.id, { card, quantity: (matched.get(card.id)?.quantity ?? 0) + row.quantity })
+    const { quantity = 0, foilQuantity = 0 } = matched.get(card.id) ?? {}
+    // A Yu-Gi-Oh! card is as shiny as its rarity says.
+    const foil = game === 'MTG' && row.foil ? row.quantity : 0
+    matched.set(card.id, { card, quantity: quantity + row.quantity, foilQuantity: foilQuantity + foil })
   })
   return { cards: [...matched.values()], unknown }
 }

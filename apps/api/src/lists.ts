@@ -1,4 +1,5 @@
-import { and, asc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, ne, not, sql } from 'drizzle-orm'
+import { isBlockedFor } from './blocks.js'
 import * as catalog from './catalog.js'
 import { db } from './db.js'
 import { type ItemData, type ItemKind, readItems } from './items.js'
@@ -200,19 +201,23 @@ export async function shareWith(listId: string, ownerId: string, usernames: stri
     const people = await tx
       .select({ userId: users.id })
       .from(users)
-      .where(and(inArray(users.username, usernames), ne(users.id, ownerId)))
+      .where(and(inArray(users.username, usernames), ne(users.id, ownerId), not(isBlockedFor(ownerId))))
     if (people.length > 0) await tx.insert(listShares).values(people.map((p) => ({ listId, ...p })))
   })
 }
 
+/** So that nobody can leaf through everyone's names. A shorter one has to be typed in full. */
+const SHORTEST_QUERY = 3
+
 /** Other users whose name contains [query], those starting with it first. */
 export async function findPeople(userId: string, query: string): Promise<string[]> {
+  if (!query) return []
   const at = sql`position(${query.toLowerCase()} in ${users.username})`
   const rows = await db
     .select({ username: users.username })
     .from(users)
-    .where(and(ne(users.id, userId), query ? sql`${at} > 0` : undefined))
-    .orderBy(...(query ? [at] : []), asc(users.username))
+    .where(and(ne(users.id, userId), query.length < SHORTEST_QUERY ? eq(users.username, query.toLowerCase()) : sql`${at} > 0`, not(isBlockedFor(userId))))
+    .orderBy(at, asc(users.username))
     .limit(20)
   return rows.map((r) => r.username)
 }
@@ -271,13 +276,17 @@ export async function setNames(userId: string, cards: Iterable<{ setId: string }
   }
 }
 
-/** What the user has of a card: owned copies and whether it is a favourite. */
+/** What the user has of a card: owned copies, how many of them are foil, and whether it is a favourite. */
 export async function cardStates(userId: string, ids?: string[]) {
   const [owned, favorites] = await Promise.all([
     readItems(userId, 'collection', { keys: ids }),
     readItems(userId, 'fav_card', { keys: ids }),
   ])
-  return (id: string) => ({ quantity: owned.get(id)?.quantity ?? 0, favorite: favorites.has(id) })
+  return (id: string) => ({
+    quantity: owned.get(id)?.quantity ?? 0,
+    foilQuantity: owned.get(id)?.foilQuantity ?? 0,
+    favorite: favorites.has(id),
+  })
 }
 
 /** The user's copies of each card, of any version. Look names up with [nameKey]. */
@@ -350,7 +359,7 @@ export async function listEntries(list: List, viewerId: string | undefined) {
         price: prices[i]!,
         /** The printing on the list, or null for any version. */
         card: row
-          ? { ...row, ...setName(row.setId), ...(viewer?.stateOf(row.id) ?? { quantity: 0, favorite: false }) }
+          ? { ...row, ...setName(row.setId), ...(viewer?.stateOf(row.id) ?? { quantity: 0, foilQuantity: 0, favorite: false }) }
           : null,
         /** What the viewer has: copies of this printing, copies of any printing, and on their own lists. */
         ownedPrinting: cardId ? (viewer?.stateOf(cardId).quantity ?? 0) : null,

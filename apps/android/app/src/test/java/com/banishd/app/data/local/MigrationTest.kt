@@ -71,6 +71,18 @@ class MigrationTest {
     }
 
     @Test
+    fun collectionsSurviveTheUpdateThatAddsUpChanges() = runBlocking {
+        version6 {
+            for (table in listOf("sync_sent", "last_import")) execSQL("DROP TABLE $table")
+        }
+        val migrated = open()
+        assertEquals(4, migrated.tcgDao().getCollectionEntry("mtg:lea:1")?.quantity)
+        assertEquals(emptyList<Any>(), migrated.syncDao().getSentChanges())
+        assertEquals(emptyList<Any>(), migrated.tcgDao().getLastImport())
+        migrated.close()
+    }
+
+    @Test
     fun theWantAndTradeListsBecomeListsOfTheirOwn() = runBlocking {
         version6 { }
         val migrated = open()

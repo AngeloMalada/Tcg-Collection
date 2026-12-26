@@ -179,7 +179,7 @@ class ScanViewModel(
 
     private suspend fun add(found: ApiPrinting, thenLook: Boolean) {
         val id = found.card.id
-        repository.importCards(listOf(found.card.toEntity() to 1), replace = false)
+        repository.addFoundCard(found.card.toEntity())
         cardAdded = cardBefore ?: id // what the code stands for, whichever rarity it was
         val added = listOf(id) + (_state.value.added - id)
         _state.update { it.copy(added = added) }

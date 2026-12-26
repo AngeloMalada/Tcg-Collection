@@ -90,6 +90,25 @@ class FriendsViewModel(private val syncManager: SyncManager, private val api: Ap
         onDone()
     }
 
+    /** From then on neither can write to, ask or find the other. */
+    fun block(name: String, tell: (String) -> Unit, onDone: () -> Unit) = change(tell) {
+        syncManager.asUser { api.block(it, name) }.getOrThrow()
+        tell("$name is blocked.")
+        onDone()
+    }
+
+    fun unblock(name: String, tell: (String) -> Unit) = change(tell) {
+        syncManager.asUser { api.unblock(it, name) }.getOrThrow()
+    }
+
+    /** Tells us what is wrong with [name], and [blocks] them if wanted. */
+    fun report(name: String, reason: String, blocks: Boolean, tell: (String) -> Unit, onDone: () -> Unit) = change(tell) {
+        syncManager.asUser { api.report(it, name, reason) }.getOrThrow()
+        if (blocks) syncManager.asUser { api.block(it, name) }.getOrThrow()
+        tell("Thank you. We will look into it.")
+        onDone()
+    }
+
     private fun change(tell: (String) -> Unit, request: suspend () -> Unit) {
         if (_isBusy.value) return
         _isBusy.value = true

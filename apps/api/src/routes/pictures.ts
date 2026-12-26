@@ -1,4 +1,5 @@
 import { type Context, Hono } from 'hono'
+import { limit } from '../limits.js'
 import { largePicture, smallPicture } from '../pictures.js'
 
 /** Card pictures never change, so browsers and Vercel's CDN may keep them for good. */
@@ -14,5 +15,7 @@ async function send(c: Context, load: (id: number) => Promise<Buffer | null>) {
 }
 
 export const pictureRoutes = new Hono()
+  // A screen full of cards is a lot of pictures, but the CDN has most of them.
+  .use(limit('pictures', 1200))
   .get('/:file{[0-9]+\\.jpg}', (c) => send(c, smallPicture))
   .get('/large/:file{[0-9]+\\.jpg}', (c) => send(c, largePicture))

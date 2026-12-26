@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.banishd.app.data.local.model.CardWithCollection
 import com.banishd.app.data.local.model.CollectionStats
+import com.banishd.app.data.model.CopyKind
 import com.banishd.app.data.remote.CardPrice
 import com.banishd.app.ui.components.AnimatedCounterText
 import com.banishd.app.ui.components.CardDetailBottomSheet
@@ -60,6 +61,7 @@ import com.banishd.app.ui.theme.MonoFont
 import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
+import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultEmerald
 import com.banishd.app.ui.theme.VaultGold
 import com.banishd.app.ui.theme.VaultSurface
@@ -77,7 +79,7 @@ fun CollectionScreen(
     onQueryChange: (String) -> Unit,
     sort: EntrySort,
     onSortChange: (EntrySort) -> Unit,
-    onAdjustQuantity: (String, Int) -> Unit,
+    onAdjustQuantity: (String, Int, CopyKind?) -> Unit,
     onToggleCardFavorite: (String) -> Unit,
     cardLists: CardListActions,
     bottomContentPadding: Dp = 24.dp
@@ -184,7 +186,7 @@ fun CollectionScreen(
                         item = item,
                         price = prices[item.card.id],
                         onClick = { selectedCardId = item.card.id },
-                        onAdjust = { delta -> onAdjustQuantity(item.card.id, delta) },
+                        onAdjust = { delta -> onAdjustQuantity(item.card.id, delta, null) },
                         onToggleFavorite = { onToggleCardFavorite(item.card.id) },
                         modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                     )
@@ -197,7 +199,7 @@ fun CollectionScreen(
         CardDetailBottomSheet(
             item = activeDetail,
             onDismiss = { selectedCardId = null },
-            onAdjustQuantity = { delta -> onAdjustQuantity(activeDetail.card.id, delta) },
+            onAdjustQuantity = { delta, kind -> onAdjustQuantity(activeDetail.card.id, delta, kind) },
             onToggleFavorite = { onToggleCardFavorite(activeDetail.card.id) },
             lists = cardLists
         )
@@ -313,8 +315,18 @@ private fun OwnedCardRow(
                         color = rarityColor(card.game, card.rarity),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.alignByBaseline()
+                        modifier = Modifier.alignByBaseline().weight(1f, fill = false)
                     )
+                    if (item.foilQuantity > 0) {
+                        Text(
+                            text = "${item.foilQuantity} foil",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = VaultAccent,
+                            maxLines = 1,
+                            modifier = Modifier.alignByBaseline()
+                        )
+                    }
                 }
             }
 

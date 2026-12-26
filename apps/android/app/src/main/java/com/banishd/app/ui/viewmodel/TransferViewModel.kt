@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.banishd.app.BanishdApp
+import com.banishd.app.data.local.model.ImportedCard
+import com.banishd.app.data.local.model.LastImport
 import com.banishd.app.data.model.CollectionFile
 import com.banishd.app.data.model.TcgGame
 import com.banishd.app.data.remote.ApiClient
@@ -13,8 +15,10 @@ import com.banishd.app.data.remote.CardsInFile
 import com.banishd.app.data.repository.TcgRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -71,9 +75,20 @@ class TransferViewModel(
         if (preview.isSaving) return
         _preview.value = preview.copy(isSaving = true)
         viewModelScope.launch {
-            repository.importCards(found.cards.map { it.card.toEntity() to it.quantity }, replace)
+            repository.importCards(found.cards.map { ImportedCard(it.card.toEntity(), it.quantity, it.foilQuantity) }, replace)
             _preview.value = null
             onDone("Your cards are imported.")
+        }
+    }
+
+    /** The last import that can be taken back, if there is one. */
+    val lastImport: StateFlow<LastImport?> = repository.observeLastImport()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun undoImport(onDone: (message: String) -> Unit) {
+        viewModelScope.launch {
+            repository.undoImport()
+            onDone("The import is undone.")
         }
     }
 

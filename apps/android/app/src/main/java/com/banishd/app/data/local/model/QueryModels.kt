@@ -2,10 +2,12 @@ package com.banishd.app.data.local.model
 
 import androidx.room.Embedded
 import com.banishd.app.data.local.entity.CardListEntity
+import com.banishd.app.data.local.entity.PreconCardEntity
 import com.banishd.app.data.local.entity.PreconDeckEntity
 import com.banishd.app.data.local.entity.TcgCardEntity
 import com.banishd.app.data.local.entity.TcgSetEntity
 import com.banishd.app.data.model.CardListType
+import com.banishd.app.data.model.CopyKind
 import com.banishd.app.data.model.TcgGame
 import com.banishd.app.data.remote.PriceRequest
 
@@ -34,7 +36,31 @@ data class CardWithCollection(
     val variantCount: Int = 1
 ) {
     val isCollected: Boolean get() = ownedQuantity > 0
+
+    /** The copies of one [kind], or all of them. */
+    fun copies(kind: CopyKind?): Int = when (kind) {
+        null -> ownedQuantity
+        CopyKind.FOIL -> foilQuantity
+        CopyKind.REGULAR -> ownedQuantity - foilQuantity
+    }
+
+    /** What its price is asked for: foil when all the copies are. */
+    fun toPriceRequest() = PriceRequest(card.id, card.name, foil = isCollected && foilQuantity == ownedQuantity)
 }
+
+/** A card from a file; the [foilQuantity] is part of [quantity]. */
+data class ImportedCard(val card: TcgCardEntity, val quantity: Int, val foilQuantity: Int)
+
+/** An import that can be taken back, with how many different [cards] it had. */
+data class LastImport(val importedAt: Long, val cards: Int)
+
+/** A deck the user typed in, with the set and cards made up for it. */
+data class CustomDeck(
+    val set: TcgSetEntity,
+    val cards: List<TcgCardEntity>,
+    val precon: PreconDeckEntity,
+    val contents: List<PreconCardEntity>
+)
 
 data class PreconWithSummary(
     @Embedded val precon: PreconDeckEntity,

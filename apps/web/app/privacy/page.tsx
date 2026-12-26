@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Privacy policy', description: 'What 
 
 export default function PrivacyPage() {
   return (
-    <TextPage title="Privacy policy" updated="25 December 2026">
+    <TextPage title="Privacy policy" updated="26 December 2026">
       <p>
         Banishd stores what it needs to keep your collection, and nothing to advertise to you or follow you
         around. There are no ads and no analytics, and your data is not sold. This page covers the website and the
@@ -34,6 +34,10 @@ export default function PrivacyPage() {
           them, and only would if the law or an abuse report made it necessary.
         </li>
         <li>
+          <strong>Blocks and reports:</strong> whom you blocked. If you report someone, we get your reason and the last messages
+          they wrote to you, and delete both within a month of dealing with it.
+        </li>
+        <li>
           <strong>Your collection’s value:</strong> what your cards were worth on each day, for the chart.
         </li>
         <li>
@@ -49,7 +53,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Technical records:</strong> like any website, our hosting providers log requests, including IP
-          addresses, for a limited time, to keep the service running and safe.
+          addresses, for a limited time, to keep the service running and safe. To stop floods of requests, our server also counts
+          them by a scrambled form of your IP address or account, which it forgets within a day or so.
         </li>
       </ul>
       <p>

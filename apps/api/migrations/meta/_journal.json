@@ -141,6 +141,13 @@
       "when": 1798286025417,
       "tag": "0019_banishd_pictures",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798289157919,
+      "tag": "0020_fix_issues",
+      "breakpoints": true
     }
   ]
 }

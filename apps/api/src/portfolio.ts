@@ -2,9 +2,10 @@ import { waitUntil } from '@vercel/functions'
 import { and, asc, eq, isNotNull, sql } from 'drizzle-orm'
 import * as catalog from './catalog.js'
 import { db } from './db.js'
+import { findHeld, type Held as HeldCard, kindsOf, shownPrice, worthOf } from './holdings.js'
 import { readItems } from './items.js'
 import { briefCardsById, cardStates, setNames } from './lists.js'
-import { type CardPrice, findPrices, pricesPending, pricesSettled } from './prices.js'
+import { pricesPending, pricesSettled } from './prices.js'
 import { profitOf, purchasesOf } from './purchases.js'
 import { type Game, portfolioDays, userItems } from './schema.js'
 
@@ -21,7 +22,7 @@ const SHOWN = 5
 export const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10)
 const cents = (amount: number) => Math.round(amount * 100) / 100
 
-type Held = { card: catalog.BriefCard; quantity: number; price: CardPrice | null }
+type Held = HeldCard<catalog.BriefCard>
 
 async function valueNow(userId: string, game: Game) {
   const owned = await readItems(userId, 'collection')
@@ -29,11 +30,10 @@ async function valueNow(userId: string, game: Game) {
   const missing = [...owned.keys()].filter((id) => !cards.has(id))
   if (missing.length > 0) waitUntil(catalog.loadMissingCards(missing))
   const mine = [...cards.values()].filter((card) => card.game === game)
-  const prices = await findPrices(game, mine.map(({ id, name }) => ({ cardId: id, name, foil: false })))
-  const held = mine.map((card, i): Held => ({ card, quantity: owned.get(card.id)!.quantity, price: prices[i]! }))
+  const held: Held[] = await findHeld(game, mine, owned)
   return {
     held,
-    value: cents(held.reduce((sum, h) => sum + h.quantity * (h.price?.amount ?? 0), 0)),
+    value: cents(held.reduce((sum, h) => sum + worthOf(h).worth, 0)),
     copies: held.reduce((sum, h) => sum + h.quantity, 0),
     /** Not while cards or prices are still being downloaded: the value would seem to jump later. */
     complete: missing.length === 0 && !pricesPending(),
@@ -43,9 +43,7 @@ async function valueNow(userId: string, game: Game) {
 /** Keeps [now] as the value of today, in place of an earlier one. */
 async function keep(userId: string, game: Game, { held, value, copies }: Awaited<ReturnType<typeof valueNow>>) {
   const cards = Object.fromEntries(
-    held.flatMap((h): [string, [number, number]][] =>
-      h.price && h.quantity > 0 ? [[h.card.id, [h.quantity, h.price.amount]]] : [],
-    ),
+    held.flatMap(kindsOf).flatMap(({ key, copies, price }): [string, [number, number]][] => (price ? [[key, [copies, price.amount]]] : [])),
   )
   const today = { value, copies, cards }
   await db
@@ -72,8 +70,8 @@ export async function recordPortfolios() {
   }
 }
 
-/** The value of a collection now and in the last [days], or since it was first recorded. */
-export async function portfolio(userId: string, game: Game, days?: number) {
+/** The value of a collection now and in the last [days], or since it was first recorded. At most [shownTop] of the cards worth most. */
+export async function portfolio(userId: string, game: Game, days?: number, shownTop = Infinity) {
   const [now, bought, recorded] = await Promise.all([
     valueNow(userId, game),
     purchasesOf(userId),
@@ -93,38 +91,45 @@ export async function portfolio(userId: string, game: Game, days?: number) {
   const history = [...(start ? earlier.filter((r) => r.day >= start.day) : []), { day: today, value: now.value }]
 
   const before = start ? await cardsOn(userId, game, start.day) : {}
-  const changes = now.held.flatMap(({ card, quantity, price }) => {
-    const then = before[card.id]
-    if (!then || !price) return []
+  const changes = now.held.flatMap((held) => {
     // Only copies held all the time gained or lost anything.
-    return [{ card, from: then[1], to: price.amount, change: cents(Math.min(quantity, then[0]) * (price.amount - then[1])) }]
+    const kept = kindsOf(held).flatMap(({ key, copies, price }) => {
+      const then = before[key]
+      return then && price ? [{ copies: Math.min(copies, then[0]), from: then[1], to: price.amount }] : []
+    })
+    const copies = kept.reduce((sum, k) => sum + k.copies, 0)
+    if (copies === 0) return []
+    /** Of one copy, on average when some are foil. */
+    const each = (of: 'from' | 'to') => (kept.length === 1 ? kept[0]![of] : cents(kept.reduce((sum, k) => sum + k.copies * k[of], 0) / copies))
+    return [{ card: held.card, from: each('from'), to: each('to'), change: cents(kept.reduce((sum, k) => sum + k.copies * (k.to - k.from), 0)) }]
   })
   const byPrice = cents(changes.reduce((sum, c) => sum + c.change, 0))
   const difference = start ? cents(now.value - start.value) : 0
 
   const gained = changes.filter((c) => c.change > 0).sort((a, b) => b.change - a.change).slice(0, SHOWN)
   const lost = changes.filter((c) => c.change < 0).sort((a, b) => a.change - b.change).slice(0, SHOWN)
-  const worth = (h: Held) => h.quantity * (h.price?.amount ?? 0)
+  const worth = (h: Held) => worthOf(h).worth
   const top = now.held.filter((h) => h.quantity > 0).sort((a, b) => worth(b) - worth(a) || a.card.name.localeCompare(b.card.name))
 
   const profits = now.held
-    .flatMap(({ card, quantity, price }) => {
-      const profit = profitOf(bought.get(card.id) ?? [], quantity, price?.amount)
-      return profit ? [{ card, ...profit }] : []
+    .flatMap((held) => {
+      const profit = profitOf(bought.get(held.card.id) ?? [], held.quantity, worthOf(held).each)
+      return profit ? [{ card: held.card, ...profit }] : []
     })
     .sort((a, b) => b.change - a.change || a.card.name.localeCompare(b.card.name))
   const total = (of: 'copies' | 'paid' | 'worth' | 'change') => cents(profits.reduce((sum, p) => sum + p[of], 0))
 
-  const shown = [...new Set([...gained, ...lost, ...top].map((c) => c.card.id))]
+  const shownFirst = top.slice(0, shownTop)
+  const shown = [...new Set([...gained, ...lost, ...profits, ...shownFirst].map((c) => c.card.id))]
   const [stateOf, setName] = await Promise.all([cardStates(userId, shown), setNames(userId, now.held.map((h) => h.card))])
-  const prices = new Map(now.held.map((h) => [h.card.id, h.price]))
+  const prices = new Map(now.held.map((h) => [h.card.id, shownPrice(h)]))
   const full = (card: catalog.BriefCard) => ({ ...card, ...setName(card.setId), ...stateOf(card.id), price: prices.get(card.id)! })
   const mover = ({ card, ...prices }: (typeof changes)[number]) => ({ card: full(card), ...prices })
   return {
     value: now.value,
     copies: now.copies,
     /** Copies whose price is not known; they count as nothing. */
-    unpriced: now.held.reduce((sum, h) => sum + (h.price ? 0 : h.quantity), 0),
+    unpriced: now.held.reduce((sum, h) => sum + worthOf(h).unpriced, 0),
     /** Oldest first, at most one a day; the last one is now. */
     history,
     /** Since the first day of [history]; null when that is today. */
@@ -142,8 +147,10 @@ export async function portfolio(userId: string, game: Game, days?: number) {
             cards: profits.map(({ card, ...profit }) => ({ card: full(card), ...profit })),
           }
         : null,
-    /** Every card, by what its copies are worth; those without a price come last. */
-    top: top.map((h) => ({ card: full(h.card), worth: cents(worth(h)) })),
+    /** How many different cards there are. */
+    different: top.length,
+    /** The cards by what their copies are worth; those without a price come last. */
+    top: shownFirst.map((h) => ({ card: full(h.card), worth: cents(worth(h)) })),
   }
 }
 

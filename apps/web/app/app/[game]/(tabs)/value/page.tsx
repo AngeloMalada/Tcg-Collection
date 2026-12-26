@@ -12,7 +12,7 @@ export default async function ValuePage({ params, searchParams }: PageProps<'/ap
   const range = isRange(wanted) ? wanted : DEFAULT_RANGE
   const days = RANGES[range].days?.toString()
   const { me } = await userApi()
-  const [portfolio, { alerts }] = await Promise.all([read(me.portfolio.$get({ query: { game, days } })), read(me.alerts.$get())])
+  const [portfolio, { alerts }] = await Promise.all([read(me.portfolio.$get({ query: { game, days, top: '60' } })), read(me.alerts.$get())])
   return (
     <Portfolio
       slug={slug}

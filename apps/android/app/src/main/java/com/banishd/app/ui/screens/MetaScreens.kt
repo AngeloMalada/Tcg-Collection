@@ -366,7 +366,7 @@ internal fun Message(title: String, text: String, action: String = "Try again", 
 }
 
 @Composable
-internal fun Header(title: String, subtitle: String?, color: Color, onBack: () -> Unit) {
+internal fun Header(title: String, subtitle: String?, color: Color, onBack: () -> Unit, action: @Composable () -> Unit = {}) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -386,6 +386,7 @@ internal fun Header(title: String, subtitle: String?, color: Color, onBack: () -
             )
             Mono(subtitle.orEmpty(), color)
         }
+        action()
     }
 }
 

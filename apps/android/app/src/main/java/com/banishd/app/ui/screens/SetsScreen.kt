@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.banishd.app.data.local.entity.PreconDeckEntity
 import com.banishd.app.data.local.model.PreconCardDetail
 import com.banishd.app.data.local.model.PreconWithSummary
 import com.banishd.app.data.local.model.SetWithProgress
@@ -96,6 +97,8 @@ fun SetsScreen(
     onAddPreconToCollection: (String) -> Unit,
     onRemovePreconFromCollection: (String) -> Unit,
     onCreateCustomPrecon: (String, TcgGame, String, Int, String, Boolean) -> Unit,
+    onChangeCustomPrecon: (id: String, name: String, category: String, year: Int, cardLines: String) -> Unit,
+    onDeleteCustomPrecon: (String) -> Unit,
     onToggleSetFavorite: (String) -> Unit,
     onTogglePreconFavorite: (String) -> Unit,
     ranking: Load<MetaRanking>,
@@ -449,6 +452,11 @@ fun SetsScreen(
         }
     }
 
+    var editedPrecon by remember { mutableStateOf<Pair<PreconDeckEntity, List<PreconCardDetail>>?>(null) }
+    fun closePrecon() {
+        inspectedPrecon = null
+        onInspectPrecon(null)
+    }
     if (inspectedPrecon != null) {
         val current = precons.firstOrNull { it.precon.id == inspectedPrecon?.precon?.id } ?: inspectedPrecon!!
         PreconDetailBottomSheet(
@@ -456,16 +464,33 @@ fun SetsScreen(
             cards = activePreconCards,
             isLoadingCards = isLoadingPreconCards,
             isAdding = addingPreconId == current.precon.id,
-            onDismiss = {
-                inspectedPrecon = null
-                onInspectPrecon(null)
+            onDismiss = ::closePrecon,
+            onAddPrecon = { onAddPreconToCollection(current.precon.id) },
+            onEdit = {
+                editedPrecon = current.precon to activePreconCards
+                closePrecon()
             },
-            onAddPrecon = { onAddPreconToCollection(current.precon.id) }
+            onDelete = {
+                closePrecon()
+                onDeleteCustomPrecon(current.precon.id)
+            }
+        )
+    }
+
+    editedPrecon?.let { deck ->
+        CustomPreconDialog(
+            initialGame = deck.first.game,
+            deck = deck,
+            onDismiss = { editedPrecon = null },
+            onSave = { name, _, category, year, cardLines, _ ->
+                onChangeCustomPrecon(deck.first.id, name, category, year, cardLines)
+                editedPrecon = null
+            }
         )
     }
 
     if (showCreatePreconDialog) {
-        CreateCustomPreconDialog(
+        CustomPreconDialog(
             initialGame = selectedGame,
             onDismiss = { showCreatePreconDialog = false },
             onSave = { name, game, category, year, cardLines, addNow ->

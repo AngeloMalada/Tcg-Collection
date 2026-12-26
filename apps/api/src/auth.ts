@@ -96,7 +96,8 @@ export async function deleteUser(c: Context): Promise<boolean> {
 
 export type AuthEnv = { Variables: { user: User } }
 
-async function sessionOf(c: Context) {
+/** The Clerk user whose session token came with the request, if there is a valid one. */
+export async function sessionOf(c: Context) {
   const token = c.req.header('Authorization')?.match(/^Bearer (.+)$/)?.[1]
   return token ? verify(token) : undefined
 }

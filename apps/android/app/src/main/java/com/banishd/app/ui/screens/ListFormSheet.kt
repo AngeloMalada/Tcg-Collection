@@ -239,8 +239,8 @@ private fun PeoplePicker(
         val found = form.found
         when {
             found == null -> Note(form.searchError ?: "Loading…")
-            found.isEmpty() && form.query.isBlank() -> Note("Nobody else is here yet.")
-            found.isEmpty() -> Note("Nobody is called \"${form.query.trim()}\".")
+            found.isEmpty() && form.query.isBlank() -> Note("Type a username to find someone.")
+            found.isEmpty() -> Note(nobodyCalled(form.query))
             else -> for (name in found.take(6)) { // searching finds the rest
                 val isChosen = name in chosen
                 Row(

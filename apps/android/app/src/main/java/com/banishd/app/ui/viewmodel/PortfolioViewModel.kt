@@ -28,6 +28,9 @@ class PortfolioViewModel(private val syncManager: SyncManager, private val api: 
     private val _range = MutableStateFlow(PortfolioRange.MONTH)
     val range: StateFlow<PortfolioRange> = _range.asStateFlow()
 
+    /** The games whose cards are all shown, and not only those worth the most. */
+    private val showsAll = mutableSetOf<TcgGame>()
+
     private val jobs = mutableMapOf<PortfolioKey, Job>()
 
     init {
@@ -46,7 +49,7 @@ class PortfolioViewModel(private val syncManager: SyncManager, private val api: 
         jobs[key]?.cancel()
         _portfolios.update { if (it[key] is Load.Ready) it else it + (key to Load.Loading) }
         jobs[key] = viewModelScope.launch {
-            val result = syncManager.asUser { api.fetchPortfolio(it, game, range.days) }
+            val result = syncManager.asUser { api.fetchPortfolio(it, game, range.days, top = SHOWN_FIRST.takeIf { game !in showsAll }) }
             _portfolios.update { known ->
                 result.fold(
                     onSuccess = { known + (key to Load.Ready(it)) },
@@ -59,10 +62,21 @@ class PortfolioViewModel(private val syncManager: SyncManager, private val api: 
         }
     }
 
+    fun showAll(game: TcgGame) {
+        showsAll += game
+        load(game, range.value)
+    }
+
     private fun forget() {
+        showsAll.clear()
         jobs.values.forEach { it.cancel() }
         jobs.clear()
         _portfolios.value = emptyMap()
+    }
+
+    private companion object {
+        /** A large collection takes long to load in full. */
+        const val SHOWN_FIRST = 60
     }
 
     class Factory(private val app: BanishdApp) : ViewModelProvider.Factory {
