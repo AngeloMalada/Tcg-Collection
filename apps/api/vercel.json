@@ -2,5 +2,14 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "hono",
   "regions": ["fra1"],
-  "crons": [{ "path": "/cron/refresh-catalog", "schedule": "0 5 * * *" }]
+  "crons": [
+    { "path": "/cron/catalog", "schedule": "0 3 * * *" },
+    { "path": "/cron/magic-prices", "schedule": "0 4 * * *" },
+    { "path": "/cron/values", "schedule": "0 6 * * *" },
+    { "path": "/cron/price-history", "schedule": "0 6 * * *" },
+    { "path": "/cron/alerts", "schedule": "0 6 * * *" },
+    { "path": "/cron/ranking", "schedule": "0 7 * * *" },
+    { "path": "/cron/cleanup", "schedule": "0 7 * * *" },
+    { "path": "/cron/backup", "schedule": "0 8 * * *" }
+  ]
 }

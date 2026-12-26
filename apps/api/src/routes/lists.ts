@@ -1,9 +1,10 @@
 import { Hono } from 'hono'
 import { findUser } from '../auth.js'
+import { limit } from '../limits.js'
 import { isFollowing, listEntries, openList } from '../lists.js'
 
 /** Lists by id, for whoever has the link: signed in or not. */
-export const listRoutes = new Hono().get('/:id', async (c) => {
+export const listRoutes = new Hono().use(limit('lists', 600)).get('/:id', async (c) => {
   const user = await findUser(c)
   const list = await openList(c.req.param('id').toLowerCase(), user?.id)
   if (list === 'missing') return c.json({ error: 'This list does not exist any more.' }, 404)

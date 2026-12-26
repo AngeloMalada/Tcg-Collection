@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import * as catalog from '../catalog.js'
 import { archetypeDecks, findMetaDeck, magicFormats, magicRanking, ranking } from '../meta.js'
+import { limit } from '../limits.js'
 import { nameKey } from '../names.js'
 import { findPrices, findSettledPrices } from '../prices.js'
 import { matchRows, parseFile } from '../transfer.js'
@@ -35,8 +36,9 @@ const byGame = validate('query', z.object({ game: gameSchema.optional() }))
 const cacheFor = (hours: number) =>
   `public, max-age=0, s-maxage=${hours * HOUR}, stale-while-revalidate=${24 * HOUR}`
 
-/** Public, read-only card catalog. */
+/** Public, read-only card catalog. The web app asks for its visitors, so the general limit has room for many. */
 export const catalogRoutes = new Hono()
+  .use(limit('catalog', 600))
   .get('/sets', byGame, async (c) => {
     const { game } = c.req.valid('query')
     let sets = await catalog.listSets(game)
@@ -108,7 +110,7 @@ export const catalogRoutes = new Hono()
     },
   )
   /** The cards on a shared list, for people without an account. Entries keep the given order. */
-  .post('/shared-list', validate('json', sharedListSchema), async (c) => {
+  .post('/shared-list', limit('file', 20), validate('json', sharedListSchema), async (c) => {
     const { game, lines } = c.req.valid('json')
     const named = await catalog.nameLines(game, lines)
     const printings = await catalog.getCardsByName(game, named.filter((l) => !l.imageUrl).map((l) => l.name))
@@ -156,17 +158,17 @@ export const catalogRoutes = new Hono()
     return c.json({ prices: await findPrices(game, cards) }, 200)
   })
   /** Reads a file with someone's cards (see transfer.ts), and tells which cards are in it. */
-  .post('/import', validate('json', z.object({ game: gameSchema, text: z.string().max(3_000_000) })), async (c) => {
+  .post('/import', limit('file', 20), validate('json', z.object({ game: gameSchema, text: z.string().max(3_000_000) })), async (c) => {
     const { game, text } = c.req.valid('json')
     const rows = parseFile(text)
     if (rows.length > 10_000) return c.json({ error: 'That is more than 10,000 lines. Please split the file.' }, 400)
     return c.json(await matchRows(game, rows), 200)
   })
   /** For someone facing a Yu-Gi-Oh! card in a language they do not read. */
-  .post('/scan/english', validate('json', scanSchema.pick({ lines: true })), async (c) =>
+  .post('/scan/english', limit('scan', 120), validate('json', scanSchema.pick({ lines: true })), async (c) =>
     c.json({ card: await catalog.findEnglish(c.req.valid('json').lines) }, 200),
   )
-  .post('/scan', validate('json', scanSchema), async (c) => {
+  .post('/scan', limit('scan', 120), validate('json', scanSchema), async (c) => {
     const { game, lines } = c.req.valid('json')
     return c.json(await catalog.identify(game, lines), 200)
   })

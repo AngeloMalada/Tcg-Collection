@@ -1,10 +1,14 @@
-import { randomBytes } from 'node:crypto'
 import { waitUntil } from '@vercel/functions'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
+import { block, report, unblock } from '../blocks.js'
 import { alertNews, alertsOf, setAlerts } from '../alerts.js'
 import { type AuthEnv, deleteUser, requireUser } from '../auth.js'
+import { findHeld, shownPrice } from '../holdings.js'
+import { lastImport, importCards, undoImport } from '../imports.js'
+import { limit } from '../limits.js'
+import { addCustomPrecon, deleteCustomPrecon, ownedPreconChanges, replaceCustomPrecon } from '../custom-precons.js'
 import * as catalog from '../catalog.js'
 import { isUniversesBeyond } from '../categories.js'
 import {
@@ -16,6 +20,7 @@ import {
   listCardKey,
   listSettings,
   mutateItems,
+  plainCopies,
   readItems,
   syncItems,
 } from '../items.js'
@@ -28,10 +33,9 @@ import * as lists from '../lists.js'
 import { briefCardsById, cardStates, customCards, setNames } from '../lists.js'
 import { findMetaDeck, gameOfDeck, listFromDeck, withOwned } from '../meta.js'
 import type { CardRow, Game } from '../schema.js'
-import { nameKey, parseDecklist } from '../names.js'
+import { nameKey } from '../names.js'
 import { portfolio } from '../portfolio.js'
 import { addPurchase, cardPurchases, removePurchase } from '../purchases.js'
-import { findPrices } from '../prices.js'
 import { hasPremium } from '../tiers.js'
 import { publicPushKey, pushTarget, subscribe, unsubscribe } from '../push.js'
 import { trade } from '../trade.js'
@@ -45,22 +49,6 @@ async function findDeck(userId: string, preconId: string) {
   if (custom) return { description: custom.description, cards: customCards(custom) }
   const official = await catalog.getPreconWithCards(preconId)
   return official && { description: official.precon.description, cards: official.cards }
-}
-
-/** The changes that add a copy of a deck with all its cards, or take one out. */
-async function ownedPreconChanges(
-  tx: Tx,
-  userId: string,
-  preconId: string,
-  deck: { card: CardRow; quantity: number }[],
-  delta: 1 | -1,
-): Promise<Change[]> {
-  const count = (await readItems(userId, 'precon_owned', { keys: [preconId], tx })).get(preconId)?.count ?? 0
-  if (count + delta < 0) return []
-  return [
-    { kind: 'precon_owned', key: preconId, data: count + delta > 0 ? { count: count + delta } : null },
-    ...(await collectionChanges(tx, userId, new Map(deck.map((d) => [d.card.id, d.quantity * delta])))),
-  ]
 }
 
 /** One of the user's own lists; anything else ends the request with 404. */
@@ -84,6 +72,13 @@ const delta = z.number().int().min(-1000).max(1000)
 const people = z.array(z.string().max(100)).max(500)
 const byGame = validate('query', z.object({ game: gameSchema }))
 const text = z.string().trim().max(500)
+const customDeck = z.object({
+  game: gameSchema,
+  name: text.min(1, 'Give the precon a name.'),
+  category: text,
+  releaseYear: z.number().int().min(1990).max(2100),
+  decklist: z.string().max(100_000),
+})
 
 /** Everything about the signed-in user: device sync, and the ready-made views the web app shows. */
 export const meRoutes = new Hono<AuthEnv>()
@@ -95,10 +90,10 @@ export const meRoutes = new Hono<AuthEnv>()
 
   .post(
     '/sync',
-    validate('json', z.object({ since: z.number().int().min(0), changes: z.array(changeSchema).max(5000) })),
+    validate('json', z.object({ since: z.number().int().min(0), changes: z.array(changeSchema).max(5000), batch: z.uuid().optional() })),
     async (c) => {
-      const { since, changes } = c.req.valid('json')
-      const result = await syncItems(c.get('user').id, since, changes)
+      const { since, changes, batch } = c.req.valid('json')
+      const result = await syncItems(c.get('user').id, since, changes, batch)
       const cardIds = changes.flatMap((ch) =>
         !ch.data ? [] : ch.kind === 'collection' ? [ch.key] : (ch.kind === 'list' || ch.kind === 'list_card') && ch.data.cardId ? [ch.data.cardId] : [],
       )
@@ -164,9 +159,9 @@ export const meRoutes = new Hono<AuthEnv>()
       .sort(([, a], [, b]) => b.updatedAt - a.updatedAt)
       .flatMap(([id]) => cards.get(id) ?? [])
       .filter((card) => card.game === game)
-    const [setName, prices] = await Promise.all([
+    const [setName, held] = await Promise.all([
       setNames(userId, shown),
-      findPrices(game, shown.map(({ id, name }) => ({ cardId: id, name, foil: false }))),
+      findHeld(game, shown, owned),
     ])
     const sum = (counts: number[]) => counts.reduce((total, n) => total + n, 0)
     return c.json(
@@ -185,9 +180,10 @@ export const meRoutes = new Hono<AuthEnv>()
           .map((card, i) => ({
             ...card,
             ...setName(card.setId),
-            quantity: owned.get(card.id)!.quantity,
+            quantity: held[i]!.quantity,
+            foilQuantity: held[i]!.foil,
             favorite: favorites.has(card.id),
-            price: prices[i]!,
+            price: shownPrice(held[i]!),
           }))
           .sort((a, b) => Number(b.favorite) - Number(a.favorite)),
       },
@@ -197,10 +193,10 @@ export const meRoutes = new Hono<AuthEnv>()
   /** What the collection is worth, and was in the last [days]; since the beginning without. */
   .get(
     '/portfolio',
-    validate('query', z.object({ game: gameSchema, days: z.coerce.number().int().min(1).max(3650).optional() })),
+    validate('query', z.object({ game: gameSchema, days: z.coerce.number().int().min(1).max(3650).optional(), top: z.coerce.number().int().min(0).optional() })),
     async (c) => {
-      const { game, days } = c.req.valid('query')
-      return c.json(await portfolio(c.get('user').id, game, days), 200)
+      const { game, days, top } = c.req.valid('query')
+      return c.json(await portfolio(c.get('user').id, game, days, top), 200)
     },
   )
   /** What a card costs, and cost since someone first had, wanted or opened it. */
@@ -269,7 +265,11 @@ export const meRoutes = new Hono<AuthEnv>()
     const setName = await setNames(userId, cards.values())
     const rows = [...cards.values()]
       .filter((card) => card.game === c.req.valid('query').game)
-      .map((card) => ({ ...card, ...setName(card.setId), quantity: owned.get(card.id)!.quantity }))
+      .flatMap((card) => {
+        const { quantity, foilQuantity } = owned.get(card.id)!
+        const copies = [{ quantity: quantity - foilQuantity, foil: false }, { quantity: foilQuantity, foil: true }]
+        return copies.filter((c) => c.quantity > 0).map((c) => ({ ...card, ...setName(card.setId), ...c }))
+      })
       .sort((a, b) => a.setCode.localeCompare(b.setCode) || a.collectorNumber.localeCompare(b.collectorNumber))
     return c.body(toCsv(rows), 200, { 'Content-Type': 'text/csv; charset=utf-8' })
   })
@@ -279,29 +279,37 @@ export const meRoutes = new Hono<AuthEnv>()
     validate(
       'json',
       z.object({
-        cards: z.array(z.object({ id: z.string().min(1).max(500), quantity: z.number().int().min(1).max(100_000) })).max(10_000),
+        cards: z.array(z.object({ id: z.string().min(1).max(500), quantity: z.number().int().min(1).max(100_000), foilQuantity: z.number().int().min(0).max(100_000).optional() })).max(10_000),
         replace: z.boolean(),
       }),
     ),
     async (c) => {
       const userId = c.get('user').id
       const { cards, replace } = c.req.valid('json')
-      await mutateItems(userId, async (tx) => {
-        const owned = replace ? await readItems(userId, 'collection', { keys: cards.map((card) => card.id), tx }) : new Map()
-        return collectionChanges(tx, userId, new Map(cards.map(({ id, quantity }) => [id, quantity - (owned.get(id)?.quantity ?? 0)])))
-      })
+      await importCards(userId, cards, replace)
       return c.json({ ok: true }, 200)
     },
   )
-  .post('/collection', validate('json', z.object({ cardId: z.string().min(1).max(500), delta })), async (c) => {
+  /** The import that can still be taken back; null if there is none. */
+  .get('/import', async (c) => c.json({ last: await lastImport(c.get('user').id) }, 200))
+  .post('/import/undo', async (c) =>
+    (await undoImport(c.get('user').id)) ? c.json({ ok: true }, 200) : c.json({ error: 'There is no import to undo.' }, 404),
+  )
+  /** Adds or takes away copies; without [foil], those that are not foil go first. */
+  .post('/collection', validate('json', z.object({ cardId: z.string().min(1).max(500), delta, foil: z.boolean().optional() })), async (c) => {
     const userId = c.get('user').id
-    const { cardId, delta } = c.req.valid('json')
-    await mutateItems(userId, (tx) => collectionChanges(tx, userId, new Map([[cardId, delta]])))
+    const { cardId, delta, foil } = c.req.valid('json')
+    await mutateItems(userId, async (tx) => {
+      if (!foil) return collectionChanges(tx, userId, new Map([[cardId, plainCopies(delta)]]))
+      const foils = (await readItems(userId, 'collection', { keys: [cardId], tx })).get(cardId)?.foilQuantity ?? 0
+      const copies = Math.max(delta, -foils) // never takes one that is not foil
+      return copies === 0 ? [] : collectionChanges(tx, userId, new Map([[cardId, { quantity: copies, foil: copies }]]))
+    })
     return c.json({ ok: true }, 200)
   })
 
   /** Cards of any version by name, with how many copies the user has. */
-  .get('/cards', validate('query', searchSchema), async (c) => {
+  .get('/cards', limit('search', 240), validate('query', searchSchema), async (c) => {
     const { game, q } = c.req.valid('query')
     const [{ cards }, owned] = await Promise.all([
       catalog.searchCards(game, q),
@@ -310,13 +318,13 @@ export const meRoutes = new Hono<AuthEnv>()
     return c.json({ cards: cards.map((card) => ({ ...card, owned: owned.get(nameKey(card.name)) ?? 0 })) }, 200)
   })
 
-  .get('/printings', validate('query', z.object({ game: gameSchema, name: text.min(1) })), async (c) => {
+  .get('/printings', limit('search', 240), validate('query', z.object({ game: gameSchema, name: text.min(1) })), async (c) => {
     const { game, name } = c.req.valid('query')
     const printings = await catalog.findPrintings(game, name)
     const stateOf = await cardStates(c.get('user').id, printings.map((p) => p.card.id))
     return c.json({ printings: printings.map((p) => {
-      const { quantity, favorite } = stateOf(p.card.id)
-      return { ...p, owned: quantity, favorite }
+      const { quantity, foilQuantity, favorite } = stateOf(p.card.id)
+      return { ...p, owned: quantity, foilQuantity, favorite }
     }) }, 200)
   })
 
@@ -440,7 +448,7 @@ export const meRoutes = new Hono<AuthEnv>()
     },
   )
   /** Other users, to share a list with. */
-  .get('/people', validate('query', z.object({ q: z.string().trim().max(100) })), async (c) =>
+  .get('/people', limit('people', 40), validate('query', z.object({ q: z.string().trim().max(100) })), async (c) =>
     c.json({ people: await lists.findPeople(c.get('user').id, c.req.valid('query').q) }, 200),
   )
 
@@ -455,6 +463,7 @@ export const meRoutes = new Hono<AuthEnv>()
     const result = await addFriend(user.id, c.req.param('name'))
     if (result === 'missing') return c.json({ error: 'Nobody has this username.' }, 404)
     if (result === 'self') return c.json({ error: 'That is you.' }, 400)
+    if (result === 'blocked') return c.json({ error: 'You blocked them. Unblock them first.' }, 400)
     if (result === 'too many') return c.json({ error: 'Too many of your requests are unanswered. Take some back first.' }, 400)
     const { tell, ...added } = result
     if (tell) waitUntil(tellOfFriend(tell, user.username, added.state))
@@ -463,6 +472,20 @@ export const meRoutes = new Hono<AuthEnv>()
   .delete('/friends/:name', async (c) => {
     await removeFriend(c.get('user').id, c.req.param('name'))
     return c.json({ ok: true }, 200)
+  })
+  .put('/blocked/:name', async (c) =>
+    (await block(c.get('user').id, c.req.param('name'))) ? c.json({ ok: true }, 200) : c.json({ error: 'Nobody has this username.' }, 404),
+  )
+  .delete('/blocked/:name', async (c) => {
+    await unblock(c.get('user').id, c.req.param('name'))
+    return c.json({ ok: true }, 200)
+  })
+  .post('/reports', validate('json', z.object({ name: z.string().max(100), reason: z.string().trim().min(1, 'Say what is wrong.').max(1000) })), async (c) => {
+    const { name, reason } = c.req.valid('json')
+    const result = await report(c.get('user').id, name, reason)
+    if (result === 'missing') return c.json({ error: 'Nobody has this username.' }, 404)
+    if (result === 'too many') return c.json({ error: 'You reported a lot today. Please continue tomorrow.' }, 429)
+    return c.json({ ok: true }, 201)
   })
   /** The lists of a friend that the user may see. */
   .get('/friends/:name', async (c) => {
@@ -587,43 +610,18 @@ export const meRoutes = new Hono<AuthEnv>()
     )
   })
   /** Stores a deck the user typed in, one "3 Card Name" per line, and optionally adds it to the collection. */
-  .post(
-    '/precons',
-    validate(
-      'json',
-      z.object({
-        game: gameSchema,
-        name: text.min(1, 'Give the precon a name.'),
-        category: text,
-        releaseYear: z.number().int().min(1990).max(2100),
-        decklist: z.string().max(100_000),
-        addToCollection: z.boolean(),
-      }),
-    ),
-    async (c) => {
-      const { game, name, category, releaseYear, decklist, addToCollection } = c.req.valid('json')
-      const cards = parseDecklist(decklist)
-      if (cards.length === 0) return c.json({ error: 'Add at least one card to the decklist.' }, 400)
-      if (cards.length > 2000) return c.json({ error: 'That decklist is too long.' }, 400)
-      const shortId = randomBytes(4).toString('hex')
-      const id = `precon:custom:${shortId}`
-      const deck: ItemData<'custom_precon'> = {
-        setId: `custom:${game === 'MTG' ? 'mtg' : 'ygo'}:${shortId}`,
-        name,
-        game,
-        category: category || 'Custom Precon',
-        releaseYear,
-        setCode: `PRE-${shortId}`.toUpperCase().slice(0, 8),
-        description: `Custom preconstructed deck (${cards.reduce((n, card) => n + card.quantity, 0)} cards).`,
-        cards,
-      }
-      const userId = c.get('user').id
-      await mutateItems(userId, async (tx) => [
-        { kind: 'custom_precon', key: id, data: deck },
-        ...(addToCollection ? await ownedPreconChanges(tx, userId, id, customCards(deck), 1) : []),
-      ])
-      return c.json({ id }, 201)
-    },
+  .post('/precons', validate('json', customDeck.extend({ addToCollection: z.boolean() })), async (c) => {
+    const { addToCollection, ...deck } = c.req.valid('json')
+    return c.json({ id: await addCustomPrecon(c.get('user').id, deck, addToCollection) }, 201)
+  })
+  /** Changes a deck the user typed in. It gets a new id, see custom-precons.ts. */
+  .put('/precons/:id', validate('json', customDeck), async (c) => {
+    const id = await replaceCustomPrecon(c.get('user').id, c.req.param('id'), c.req.valid('json'))
+    return id ? c.json({ id }, 200) : c.json({ error: 'You have no such precon.' }, 404)
+  })
+  /** Deletes a deck the user typed in, and its cards: they exist nowhere else. */
+  .delete('/precons/:id', async (c) =>
+    (await deleteCustomPrecon(c.get('user').id, c.req.param('id'))) ? c.json({ ok: true }, 200) : c.json({ error: 'You have no such precon.' }, 404),
   )
   .get('/precons/:id/cards', async (c) => {
     const userId = c.get('user').id

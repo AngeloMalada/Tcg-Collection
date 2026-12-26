@@ -76,6 +76,29 @@ export const userItems = pgTable(
   ],
 )
 
+/** The uploads of devices that were stored, so that one sent twice counts once (see syncItems). */
+export const syncBatches = pgTable(
+  'sync_batches',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    id: uuid().notNull(),
+    storedAt: timestamp('stored_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.id] })],
+)
+
+/** The last file with cards each user imported, for taking it back. */
+export const lastImports = pgTable('last_imports', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  /** By card id: how many copies the import added, and how many of those are foil. */
+  added: jsonb().$type<Record<string, [quantity: number, foil: number]>>().notNull(),
+  importedAt: timestamp('imported_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
 /** Who may see a private list. */
 export const listShares = pgTable(
   'list_shares',
@@ -155,6 +178,40 @@ export const chatReads = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.friendId] }), index().on(t.friendId)],
 )
 
+/** People a user wants nothing to do with (see blocks.ts). */
+export const blocks = pgTable(
+  'blocks',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    blockedId: uuid('blocked_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.blockedId] }), index().on(t.blockedId)],
+)
+
+/** What users reported about each other, for the operator to look at (see blocks.ts). */
+export const reports = pgTable(
+  'reports',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    /** Null once that account is deleted. */
+    reporterId: uuid('reporter_id').references(() => users.id, { onDelete: 'set null' }),
+    reportedId: uuid('reported_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    reason: text().notNull(),
+    /** What the reported person wrote last, because they can delete it. */
+    messages: jsonb().$type<{ text: string; sentAt: number }[]>().notNull(),
+    reportedAt: timestamp('reported_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Set by the operator once dealt with. */
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+  },
+  (t) => [index().on(t.reportedId), index().on(t.reporterId)],
+)
+
 /** What a user's cards of a game were worth on a day (see portfolio.ts). */
 export const portfolioDays = pgTable(
   'portfolio_days',
@@ -167,7 +224,7 @@ export const portfolioDays = pgTable(
     /** In euros. */
     value: doublePrecision().notNull(),
     copies: integer().notNull(),
-    /** By card id: how many copies, and the price of one. */
+    /** By card id, or `foil ${id}` for its foil copies: how many copies, and the price of one. */
     cards: jsonb().$type<Record<string, [quantity: number, price: number]>>().notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.game, t.day] })],
@@ -227,6 +284,23 @@ export const pushSubscriptions = pgTable(
 export const serverKeys = pgTable('server_keys', {
   name: text().primaryKey(),
   data: jsonb().notNull(),
+})
+
+/** When each of the daily jobs last ran, and how that went (see jobs.ts). */
+export const jobRuns = pgTable('job_runs', {
+  name: text().primaryKey(),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+  /** Null until it has succeeded once. */
+  succeededAt: timestamp('succeeded_at', { withTimezone: true }),
+  /** What went wrong the last time, if anything. */
+  error: text(),
+})
+
+/** How often somebody asked for something in the current minute (see limits.ts). */
+export const rateLimits = pgTable('rate_limits', {
+  key: text().primaryKey(),
+  minute: integer().notNull(),
+  requests: integer().notNull(),
 })
 
 // --- Shared card catalog, filled from Scryfall, MTGJSON and YGOPRODeck ---

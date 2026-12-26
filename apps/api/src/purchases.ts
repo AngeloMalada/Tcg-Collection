@@ -1,8 +1,8 @@
 import { and, asc, eq } from 'drizzle-orm'
 import { getCards } from './catalog.js'
 import { db } from './db.js'
+import { findHeld, worthOf } from './holdings.js'
 import { readItems } from './items.js'
-import { findPrices } from './prices.js'
 import { purchases } from './schema.js'
 
 /*
@@ -46,8 +46,8 @@ export async function cardPurchases(userId: string, cardId: string) {
   ])
   const card = cards.get(cardId)
   if (!card) return undefined
-  const [price] = bought.length > 0 ? await findPrices(card.game, [{ cardId, name: card.name, foil: false }]) : []
-  return { purchases: bought, profit: profitOf(bought, owned.get(cardId)?.quantity ?? 0, price?.amount) }
+  const [held] = bought.length > 0 && owned.has(cardId) ? await findHeld(card.game, [card], owned) : []
+  return { purchases: bought, profit: held ? profitOf(bought, held.quantity, worthOf(held).each) : null }
 }
 
 export async function addPurchase(userId: string, cardId: string, { copies, price }: Purchase) {
