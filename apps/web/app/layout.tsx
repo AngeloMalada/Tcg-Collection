@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import { Toaster } from '@/components/toast'
+import { Visits } from '@/components/visits'
 import { setting } from '@/lib/api'
 import './globals.css'
 
@@ -23,6 +24,7 @@ export default async function RootLayout({ children }: LayoutProps<'/'>) {
       <body>
         {children}
         <Toaster />
+        <Visits />
       </body>
     </html>
   )

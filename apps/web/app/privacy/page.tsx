@@ -9,8 +9,8 @@ export default function PrivacyPage() {
     <TextPage title="Privacy policy" updated="26 December 2026">
       <p>
         Banishd stores what it needs to keep your collection, and nothing to advertise to you or follow you
-        around. There are no ads and no analytics, and your data is not sold. This page covers the website and the
-        Android app.
+        around. There are no ads, visits to the website are only counted without cookies or names, and your data is not sold. This
+        page covers the website and the Android app.
       </p>
       <p>
         Angelo Malada runs Banishd and is responsible for your data. “We” on this page means the same.{' '}
@@ -60,10 +60,16 @@ export default function PrivacyPage() {
           addresses, for a limited time, to keep the service running and safe. To stop floods of requests, our server also counts
           them by a scrambled form of your IP address or account, which it forgets within a day or so.
         </li>
+        <li>
+          <strong>Visitor statistics, on the website only:</strong> which kind of page was opened and when, how fast it was, the
+          website that led to it, and the country, browser, system and kind of device. Vercel collects these for us. It tells visitors
+          apart by a scrambled form of their request that changes every day, not by a cookie. We take usernames, links to lists and
+          decks, and searches out of the page addresses first.
+        </li>
       </ul>
       <p>
-        We use all this to provide the service you signed up for, and the technical records because we have a legitimate
-        interest in keeping it secure.
+        We use all this to provide the service you signed up for, the technical records because we have a legitimate
+        interest in keeping it secure, and the visitor statistics because we have one in knowing what is used and what is slow.
       </p>
 
       <h2>What stays on your device</h2>
@@ -109,8 +115,8 @@ export default function PrivacyPage() {
           you choose.
         </li>
         <li>
-          <strong>Vercel</strong> runs the website and server, and <strong>Neon</strong> the database. Both do so in
-          Frankfurt, Germany; the companies are in the United States.
+          <strong>Vercel</strong> runs the website and server and collects the visitor statistics, and <strong>Neon</strong> the database. The website, server and
+          database run in Frankfurt, Germany; the companies are in the United States.
         </li>
         <li>
           <strong>Google, Apple, Mozilla or Microsoft</strong>, whichever makes your browser, delivers notifications to
