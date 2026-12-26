@@ -3,8 +3,6 @@
 import { type ReactNode, useEffect, useId, useState } from 'react'
 import { savedSetting, saveSetting } from '@/lib/settings'
 import { type Accent, accentFrom, ACCENTS, type Theme, THEME_KEYS, THEMES } from '@/lib/themes'
-import { Menu } from './controls'
-import { Icon } from './icons'
 import { crossfade } from './motion'
 
 type Chosen = { theme: Theme; accents: Record<Theme, Accent | undefined> }
@@ -18,7 +16,7 @@ function useTheme() {
         accents: Object.fromEntries(THEME_KEYS.map((key) => [key, accentFrom(key, savedSetting(`accent-${key}`))])) as Chosen['accents'],
       })
     read()
-    // The menu in the top bar and the choice in the settings follow each other.
+    // The choices in the settings and in the tour follow each other.
     const observer = new MutationObserver(read)
     observer.observe(document.documentElement, { attributeFilter: ['data-theme', 'data-accent'] })
     return () => observer.disconnect()
@@ -91,29 +89,5 @@ export function ThemePicker() {
         </fieldset>
       )}
     </div>
-  )
-}
-
-export function ThemeMenu() {
-  const [chosen, change] = useTheme()
-  return (
-    <Menu
-      label="Theme"
-      align="right"
-      className="press flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-accent"
-      items={THEME_KEYS.map((key) => ({
-        key,
-        selected: key === chosen?.theme,
-        onSelect: () => change(key),
-        label: (
-          <>
-            <Swatch theme={key} accent={chosen?.accents[key]} />
-            {THEMES[key].name}
-          </>
-        ),
-      }))}
-    >
-      <Icon name="palette" className="size-[18px]" />
-    </Menu>
   )
 }

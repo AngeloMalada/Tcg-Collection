@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import type { Game } from '@/lib/games'
 import { CardImage } from './card-sheet'
-import { GameBadge } from './controls'
 
 /** A card in a list: art, name and [details] on the left, controls on the right. */
 export function CardRow(props: {
@@ -20,7 +19,7 @@ export function CardRow(props: {
       className={`panel relative flex items-center gap-2.5 px-2.5 py-2 transition-colors ${props.onOpen ? 'hover:border-muted' : ''}`}
       style={accent ? { borderColor: `color-mix(in srgb, ${accent} 60%, transparent)` } : undefined}
     >
-      <CardImage src={props.imageUrl} className="w-[42px] rounded-[5px]" fallback={<GameBadge game={props.game} />} />
+      <CardImage src={props.imageUrl} className="w-[42px] rounded-[5px]" game={props.game} />
       <div className="min-w-0 flex-1">
         {props.onOpen ? (
           <button

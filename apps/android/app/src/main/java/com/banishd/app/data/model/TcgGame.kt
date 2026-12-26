@@ -4,9 +4,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class TcgGame(val displayName: String, val shortName: String) {
-    YUGIOH("Yu-Gi-Oh!", "YGO"),
-    MTG("Magic: The Gathering", "MTG")
+enum class TcgGame(val displayName: String, val shortName: String, /** The width of a card for its height. */ val cardRatio: Float) {
+    YUGIOH("Yu-Gi-Oh!", "YGO", 59f / 86f),
+    MTG("Magic: The Gathering", "MTG", 63f / 88f)
 }
 
 object ReleaseDateFilter {

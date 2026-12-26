@@ -2,15 +2,17 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { archetypeOf, type GameSlug, GAMES } from '@/lib/games'
+import { archetypeHref, archetypeOf, type GameSlug, GAMES } from '@/lib/games'
 import { cards, countCards } from '@/lib/lists'
-import type { MetaDeck, MetaDeckSummary, Ranking } from '@/lib/types'
+import { type DeckFilters, filtersAsSearch } from '@/lib/meta-filters'
+import type { Banlist, MetaDeck, Ranking } from '@/lib/types'
 import { CardRow, rowGrid } from './card-row'
 import { CardVersions } from './card-versions'
+import { DeckFilterBar, DeckResultList, useDeckResults } from './deck-results'
 import { CopyDeck } from './deck-form'
 import { CardImage } from './card-sheet'
 import { ProgressBar } from './catalog'
-import { ActionLabel, actionButton, EmptyMessage, GameBadge } from './controls'
+import { ActionLabel, actionButton } from './controls'
 import { Icon } from './icons'
 import { ListForm } from './list-form'
 import { BackBar } from './set-cards'
@@ -25,7 +27,6 @@ const SOURCES = {
   yugioh: { name: 'YGOPRODeck', url: 'https://ygoprodeck.com/tournaments/top-archetypes/', what: 'TCG tournaments' },
   mtg: { name: 'TopDeck.gg', url: 'https://topdeck.gg', what: 'tournaments of 16 players or more' },
 }
-const archetypeHref = (id: string) => `/app/${archetypeOf(id).slug}/meta/${encodeURIComponent(id)}`
 
 function SourceLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
@@ -35,8 +36,16 @@ function SourceLink({ href, children }: { href: string; children: React.ReactNod
   )
 }
 
-export function MetaCredit({ slug, ranking }: { slug: GameSlug; ranking: Ranking }) {
+/** Where the results come from. Without the usual [ranking], only the decks count that were published. */
+export function MetaCredit({ slug, ranking }: { slug: GameSlug; ranking?: Ranking }) {
   const { name, url, what } = SOURCES[slug]
+  if (!ranking) {
+    return (
+      <p className="mt-3 text-sm text-dim">
+        Published decklists from {what}, by <SourceLink href={url}>{name}</SourceLink>.
+      </p>
+    )
+  }
   const since = new Date(`${ranking.since}T00:00:00Z`)
   const date = Number.isNaN(since.getTime())
     ? ''
@@ -49,17 +58,17 @@ export function MetaCredit({ slug, ranking }: { slug: GameSlug; ranking: Ranking
   )
 }
 
-export function ArchetypeCard(props: { id: string; archetype: Ranking['archetypes'][number]; rank: number; total: number }) {
+export function ArchetypeCard(props: { id: string; archetype: Ranking['archetypes'][number]; rank: number; total: number; search: string }) {
   const { id, archetype, rank, total } = props
   const share = archetype.decks / total
   return (
     <li className="panel relative flex items-center gap-3 px-2.5 py-2 transition-colors hover:border-muted">
       <span className="w-5 shrink-0 text-center font-mono text-xs text-muted">{rank}</span>
-      <CardImage src={archetype.imageUrl} className="w-[42px] rounded-[5px]" fallback={<GameBadge game={GAMES[archetypeOf(id).slug].game} />} />
+      <CardImage src={archetype.imageUrl} className="w-[42px] rounded-[5px]" game={GAMES[archetypeOf(id).slug].game} />
       <div className="min-w-0 flex-1">
         {/* The link covers the whole card. */}
         <Link
-          href={archetypeHref(id)}
+          href={`${archetypeHref(id)}${props.search}`}
           prefetch={false}
           className="block truncate text-sm font-semibold after:absolute after:inset-0 after:rounded-lg"
         >
@@ -75,11 +84,20 @@ export function ArchetypeCard(props: { id: string; archetype: Ranking['archetype
   )
 }
 
-const place = (deck: MetaDeckSummary) => [deck.placement, deck.players && `${deck.players} players`].filter(Boolean).join(' · ')
+const place = (deck: MetaDeck) => [deck.placement, deck.players && `${deck.players} players`].filter(Boolean).join(' · ')
 
-export function ArchetypeDecks({ archetype, decks }: { archetype: string; decks: MetaDeckSummary[] }) {
+/** The tournament decks of an archetype. */
+export function ArchetypeDecks(props: { archetype: string; filters: DeckFilters; banlists: Banlist[] }) {
+  const { archetype } = props
   const { slug, name } = archetypeOf(archetype)
-  const source = SOURCES[slug]
+  const format = slug === 'mtg' ? archetype.split(':')[1] : undefined
+  const [filters, setFilters] = useState(props.filters)
+  const found = useDeckResults({ archetype, ...(format && { format }) }, filters)
+  const change = (next: DeckFilters) => {
+    setFilters(next)
+    // For coming back from a deck.
+    window.history.replaceState(null, '', `${archetypeHref(archetype)}${filtersAsSearch(next)}`)
+  }
   return (
     <>
       <header className="sticky top-0 z-10 border-b border-border bg-bg">
@@ -87,41 +105,14 @@ export function ArchetypeDecks({ archetype, decks }: { archetype: string; decks:
           <BackBar
             href={`/app/${slug}/decks`}
             title={name}
-            subtitle={<p className="mono">{decks.length} tournament decklists</p>}
+            subtitle={<p className="mono">{found.results ? `${found.results.matching} tournament decklists` : 'Tournament decklists'}</p>}
           />
         </div>
       </header>
-      <main className="enter page pt-3 pb-28">
-        {decks.length === 0 ? (
-          <EmptyMessage title="No decklists yet">None of the players has published theirs.</EmptyMessage>
-        ) : (
-          <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
-            {decks.map((deck) => (
-              <li key={deck.id} className="panel relative px-3 py-2.5 transition-colors hover:border-muted">
-                <div className="flex items-center gap-2">
-                  <Link
-                    href={`${archetypeHref(archetype)}/${encodeURIComponent(deck.id)}`}
-                    prefetch={false}
-                    className="min-w-0 flex-1 truncate text-sm font-semibold after:absolute after:inset-0 after:rounded-lg"
-                  >
-                    {deck.name}
-                  </Link>
-                  <span className={`shrink-0 text-xs font-semibold ${deck.placement === 'Winner' ? 'text-gold' : 'text-dim'}`}>
-                    {deck.placement}
-                  </span>
-                </div>
-                <p className="mt-1 truncate text-xs text-dim">
-                  {deck.tournament}
-                  {deck.players && ` · ${deck.players} players`}
-                </p>
-                <p className="mt-0.5 truncate text-xs text-muted">{[deck.player, deck.played].filter(Boolean).join(' · ')}</p>
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="mt-5 text-sm text-muted">
-          Decklists from <SourceLink href={source.url}>{source.name}</SourceLink>.
-        </p>
+      <main className="enter page pt-1 pb-28">
+        <DeckFilterBar filters={filters} onChange={change} banlists={slug === 'mtg' ? [] : props.banlists} sortable />
+        <DeckResultList slug={slug} found={found} filters={filters} />
+        <MetaCredit slug={slug} />
       </main>
     </>
   )

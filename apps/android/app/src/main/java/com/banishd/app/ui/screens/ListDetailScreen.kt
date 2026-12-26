@@ -44,12 +44,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.banishd.app.data.local.model.CardListItem
 import com.banishd.app.data.model.CardListType
 import com.banishd.app.data.model.FuzzySearch
@@ -62,7 +60,6 @@ import com.banishd.app.data.remote.CardPrice
 import com.banishd.app.data.remote.PriceRequest
 import com.banishd.app.ui.components.AnimatedCounterText
 import com.banishd.app.ui.components.FoilBadge
-import com.banishd.app.ui.components.GameBadge
 import com.banishd.app.ui.components.PriceText
 import com.banishd.app.ui.components.QuantityStepButton
 import com.banishd.app.ui.components.SearchAndSort
@@ -76,7 +73,6 @@ import com.banishd.app.ui.theme.TextSecondary
 import com.banishd.app.ui.theme.VaultEmerald
 import com.banishd.app.ui.theme.VaultGold
 import com.banishd.app.ui.theme.VaultSurface
-import com.banishd.app.ui.theme.VaultSurfaceElevated
 import com.banishd.app.ui.viewmodel.EntrySort
 import com.banishd.app.ui.viewmodel.OpenListState
 import com.banishd.app.ui.viewmodel.TheirCard
@@ -518,25 +514,7 @@ private fun EntryRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .width(42.dp)
-                    .height(58.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(VaultSurfaceElevated),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!imageUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = imageUrl,
-                        contentDescription = name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize()
-                    )
-                } else {
-                    GameBadge(game = game)
-                }
-            }
+            Art(imageUrl, game, name)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = name,

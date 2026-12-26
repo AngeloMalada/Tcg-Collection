@@ -81,7 +81,7 @@ export function DuelLink({ slug }: { slug: GameSlug }) {
       aria-label="Duel mode"
       className="press flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface text-sm font-semibold sm:px-2.5"
     >
-      <Icon name="dice" className="size-[18px] text-accent" />
+      <Icon name="swords" className="size-[18px] text-accent" />
       <span className="max-sm:hidden">Duel mode</span>
     </Link>
   )

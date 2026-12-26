@@ -11,7 +11,7 @@ import { cards as countOf } from '@/lib/lists'
 import type { Binder, CollectedCard, CopyGroup } from '@/lib/types'
 import { CardRow, rowGrid } from './card-row'
 import { CardImage, CardSheet } from './card-sheet'
-import { ActionLabel, actionButton, EmptyMessage, FoilBadge, GameBadge, SearchBar } from './controls'
+import { ActionLabel, actionButton, EmptyMessage, FoilBadge, SearchBar } from './controls'
 import { Dialog } from './dialog'
 import { euros, Price } from './price'
 import { BackBar } from './set-cards'
@@ -45,7 +45,7 @@ export function Binders({ slug, binders }: { slug: GameSlug; binders: Binder[] }
                 href={`/app/${slug}/collection/binders/${binder.id}`}
                 className="panel flex items-center gap-3 px-3 py-2.5 transition-colors hover:border-muted"
               >
-                <CardImage src={binder.imageUrl} className="w-[42px] rounded-[5px]" fallback={<GameBadge game={GAMES[slug].game} />} />
+                <CardImage src={binder.imageUrl} className="w-[42px] rounded-[5px]" game={GAMES[slug].game} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{binder.name}</span>
                   <span className="mt-0.5 block truncate text-xs text-muted">

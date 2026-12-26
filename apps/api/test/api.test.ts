@@ -7,6 +7,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import * as catalog from '../src/catalog.js'
 import { JOBS } from '../src/jobs.js'
+import { dayOf, placeOf } from '../src/meta.js'
 import { db } from '../src/db.js'
 import app, { type AppType } from '../src/index.js'
 import { refreshMagicPrices } from '../src/prices.js'
@@ -1355,6 +1356,50 @@ test('the top archetypes and their decks are read once a day, and kept when that
   }
 })
 
+test('tournament decks are filtered by place, time and banlist, and sorted', async () => {
+  const results = async (query: Record<string, string>) => ok(await meta.results.$get({ query }))
+  const all = await results({})
+  expect(all).toMatchObject({ total: 4, matching: 4 }) // the same two decks for both archetypes
+  expect(all.archetypes.map((a) => [a.name, a.decks])).toEqual([['Blue-Eyes', 2], ["Duelist's HERO", 2]])
+  expect(count('getDecks')).toBe(2)
+  const ids = async (query: Record<string, string>) => (await results({ archetype: 'Blue-Eyes', ...query })).decks.map((d) => d.id)
+  expect(await ids({ sort: 'new' })).toEqual(['new-8', 'blue-eyes-turbo-7']) // without a date, it counts as from today
+  expect(await ids({ sort: 'place' })).toEqual(['blue-eyes-turbo-7', 'new-8'])
+  expect(await ids({ sort: 'players' })).toEqual(['blue-eyes-turbo-7', 'new-8'])
+  expect(await ids({ top: '1' })).toEqual(['blue-eyes-turbo-7'])
+  expect(await ids({ days: '3' })).toEqual(['new-8'])
+  expect(await ids({ q: 'seto' })).toEqual(['blue-eyes-turbo-7'])
+  expect(await ids({ offset: '1' })).toEqual(['blue-eyes-turbo-7'])
+  expect(await ids({ archetype: 'Nothing' })).toEqual([])
+  expect(count('getDecks')).toBe(2)
+
+  const { banlists } = await ok(await meta.banlists.$get())
+  expect(banlists.slice(0, 2)).toEqual([{ since: '2026-10-19', until: null }, { since: '2026-09-21', until: '2026-10-18' }])
+  expect((await meta.results.$get({ query: { banlist: '2020-01-01' } })).status).toBe(404)
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  // An answer for other days than those asked for is not taken for the right one.
+  expect((await meta.results.$get({ query: { banlist: '2026-09-21' } })).status).toBe(502)
+  log.mockRestore()
+  const answer = upstream['getTopArchetypes.php']
+  upstream['getTopArchetypes.php'] = { ...(answer as object), dateCutoffStart: '2026-09-21', dateCutoffEnd: '2026-10-18' }
+  try {
+    expect((await results({ banlist: '2026-09-21' })).total).toBe(4)
+    await age()
+    await results({ banlist: '2026-09-21' })
+    expect(count('getDecks')).toBe(4) // what is over is read once
+  } finally {
+    upstream['getTopArchetypes.php'] = answer
+  }
+})
+
+test('the day and the place of a tournament deck are read from words', () => {
+  const now = new Date('2026-12-26T12:00:00Z')
+  expect(['4 days ago', '1 week ago', '2 months ago', '5 hours ago', '20 December', '28 December', ''].map((p) => dayOf(p, now))).toEqual([
+    '2026-12-22', '2026-12-19', '2026-10-27', '2026-12-26', '2026-12-20', '2025-12-28', '2026-12-26',
+  ])
+  expect(['Winner', 'Runner-Up', '2nd', 'Top 8', 'Top 32'].map(placeOf)).toEqual([1, 2, 2, 8, 32])
+})
+
 test('Magic tournament decks come from TopDeck.gg, once there is a key', async () => {
   const as = await signIn()
   expect(await ok(await meta.formats.$get())).toEqual({ formats: [] })
@@ -1411,6 +1456,10 @@ test('Magic tournament decks come from TopDeck.gg, once there is a key', async (
       { id: 'mtg:EDH:new:ann', name: 'Kraum + Tymna', player: 'Ann', tournament: 'New', placement: 'Winner', players: 20, played: '20 December' },
       { id: 'mtg:EDH:old:di', name: 'Kraum + Tymna', player: 'Di', tournament: 'Old', placement: 'Winner', players: 16, played: '19 December' },
     ])
+    const winners = await ok(await meta.results.$get({ query: { format: 'EDH', top: '1' } }))
+    expect(winners.decks.map((d) => [d.archetype, d.player])).toEqual([['mtg:EDH:Kraum + Tymna', 'Ann'], ['mtg:EDH:Kraum + Tymna', 'Di']])
+    expect(winners.archetypes).toEqual([{ name: 'Kraum + Tymna', decks: 2, imageUrl: null }])
+    expect((await meta.results.$get({ query: { format: 'Nothing' } })).status).toBe(404)
     expect((await meta.decks.$get({ query: { archetype: 'mtg:EDH:Nothing' } })).status).toBe(404)
     expect((await meta.decks.$get({ query: { archetype: 'mtg:Nothing:x' } })).status).toBe(404)
     expect(count('topdeck.gg/api/v2/tournaments')).toBe(1)

@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -248,9 +249,10 @@ fun SetDetailScreen(
                 else -> {
                     LazyVerticalGrid(
                         state = gridState,
-                        columns = GridCells.Adaptive(minSize = 156.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        // Three next to each other on a phone, so that whole cards fit on the screen.
+                        columns = GridCells.Adaptive(minSize = if (LocalConfiguration.current.screenWidthDp < 600) 100.dp else 140.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = bottomContentPadding)
                     ) {
                         items(cards, key = { it.card.id }) { item ->
@@ -320,7 +322,7 @@ private fun SetCardTile(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(0.72f)
+                    .aspectRatio(card.game.cardRatio)
                     .clip(RoundedCornerShape(6.dp))
                     .background(VaultSurfaceElevated)
                     .alpha(artworkAlpha),
@@ -387,32 +389,33 @@ private fun SetCardTile(
             }
 
             Spacer(modifier = Modifier.height(7.dp))
+            Text(
+                text = card.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = TextPrimary,
+                minLines = 2, // so that what is below lines up
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = card.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (item.variantCount > 1) {
-                            "${card.collectorNumber} +${item.variantCount - 1}"
-                        } else {
-                            card.collectorNumber
-                        },
-                        fontFamily = MonoFont,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextMuted,
-                        maxLines = 1
-                    )
-                }
+                Text(
+                    text = if (item.variantCount > 1) {
+                        "${card.collectorNumber} +${item.variantCount - 1}"
+                    } else {
+                        card.collectorNumber
+                    },
+                    modifier = Modifier.weight(1f),
+                    fontFamily = MonoFont,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 FavoriteStarButton(
                     isFavorite = card.isFavorite,
                     onClick = onToggleFavorite,

@@ -8,7 +8,7 @@ import { search } from '@banishd/api/search'
 import type { FoundCard, OwnedSet, Precon } from '@/lib/types'
 import { CardImage } from './card-sheet'
 import { CardVersions } from './card-versions'
-import { CodeBadge, EmptyMessage, FavoriteButton, GameBadge, SearchBar, Spinner } from './controls'
+import { CodeBadge, EmptyMessage, FavoriteButton, SearchBar, Spinner } from './controls'
 import { Icon } from './icons'
 import { useGlide } from './motion'
 import { NewPrecon, PreconCard, PreconSheet } from './precons'
@@ -192,7 +192,7 @@ function CardRow({ slug, card, onOpen }: { slug: GameSlug; card: FoundCard; onOp
   return (
     <li className="panel grid transition-colors hover:border-muted">
       <button type="button" className="flex min-w-0 items-center gap-3 px-2.5 py-2 text-left" onClick={onOpen}>
-        <CardImage src={card.imageUrl} className="w-[42px] rounded-[5px]" fallback={<GameBadge game={GAMES[slug].game} />} />
+        <CardImage src={card.imageUrl} className="w-[42px] rounded-[5px]" game={GAMES[slug].game} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold">{card.name}</span>
           <span className="mt-0.5 block truncate text-xs text-muted">{card.cardType}</span>

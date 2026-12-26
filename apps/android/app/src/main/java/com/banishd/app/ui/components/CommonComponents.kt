@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -495,7 +496,7 @@ fun CardDetailBottomSheet(
                 Box(
                     modifier = Modifier
                         .width(104.dp)
-                        .height(146.dp)
+                        .aspectRatio(card.game.cardRatio)
                         .clip(RoundedCornerShape(6.dp))
                         .background(VaultSurfaceElevated),
                     contentAlignment = Alignment.Center

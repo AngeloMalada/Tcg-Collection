@@ -8,6 +8,7 @@ import com.banishd.app.data.local.entity.CardListEntity
 import com.banishd.app.data.local.entity.CollectionEntryEntity
 import com.banishd.app.data.local.entity.TcgCardEntity
 import com.banishd.app.data.model.CardListType
+import com.banishd.app.data.model.DeckFilters
 import com.banishd.app.data.model.OwnedMetaDeck
 import com.banishd.app.data.model.TcgGame
 import com.banishd.app.data.model.archetypeName
@@ -84,8 +85,8 @@ class MetaDecksTest {
         assertEquals("/v1/catalog/meta?format=EDH", server.takeRequest().path)
 
         val archetype = magicArchetype("EDH", "Kraum + Tymna")
-        server.enqueue(MockResponse().setBody("""{"decks":[]}"""))
-        api.fetchMetaDecks(archetype)
+        server.enqueue(MockResponse().setBody("""{"total":0,"archetypes":[],"matching":0,"decks":[]}"""))
+        api.fetchDeckResults("EDH", archetype, "", DeckFilters())
         assertEquals("mtg:EDH:Kraum + Tymna", server.takeRequest().requestUrl!!.queryParameter("archetype"))
         assertEquals(listOf("Kraum + Tymna", "Blue-Eyes"), listOf(archetypeName(archetype), archetypeName("Blue-Eyes")))
 

@@ -24,6 +24,7 @@ export const CATEGORIES: Record<GameSlug, string[]> = {
  */
 const MAGIC = 'mtg:'
 export const magicArchetype = (format: string, name: string) => `${MAGIC}${format}:${name}`
+export const archetypeHref = (id: string) => `/app/${archetypeOf(id).slug}/meta/${encodeURIComponent(id)}`
 export function archetypeOf(id: string): { slug: GameSlug; name: string } {
   if (!id.startsWith(MAGIC)) return { slug: 'yugioh', name: id }
   return { slug: 'mtg', name: id.split(':').slice(2).join(':') }

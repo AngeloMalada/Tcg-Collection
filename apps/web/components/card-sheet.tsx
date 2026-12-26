@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import { changeList, findOnLists, readCardText } from '@/lib/actions'
 import { rarityColor, type ShownCard } from '@/lib/cards'
-import { slugOf } from '@/lib/games'
+import { type Game, slugOf } from '@/lib/games'
 import { LIST_TYPES } from '@/lib/lists'
 import { draftCard, leaveTrade } from '@/lib/trade-draft'
 import { CardCopies } from './card-copies'
@@ -18,15 +18,15 @@ import { Dialog } from './dialog'
 import { fadeIn } from './motion'
 import { Reload, useChange } from './use-change'
 
-/** Card art, or [fallback] when there is none. */
-export function CardImage(props: { src: string | null | undefined; className: string; fallback: React.ReactNode }) {
+/** Card art in the shape of the cards of its game, so that nothing is cut off. Without any it is the [fallback], or the game's name. */
+export function CardImage(props: { src: string | null | undefined; game: Game; className: string; fallback?: React.ReactNode }) {
   return (
-    <span className={`flex aspect-[0.72] shrink-0 items-center justify-center overflow-hidden bg-raised ${props.className}`}>
+    <span className={`flex ${props.game === 'MTG' ? 'aspect-[63/88]' : 'aspect-[59/86]'} shrink-0 items-center justify-center overflow-hidden bg-raised ${props.className}`}>
       {props.src ? (
         // Card art comes from our API or Scryfall, already sized for this.
         <img src={props.src} alt="" loading="lazy" decoding="async" onLoad={fadeIn} className="size-full object-cover" />
       ) : (
-        props.fallback
+        (props.fallback ?? <GameBadge game={props.game} />)
       )}
     </span>
   )
@@ -72,7 +72,7 @@ export function CardDetails({ card, signedIn = true }: { card: ShownCard; signed
   return (
     <>
       <div className="flex gap-4">
-        <CardImage src={card.imageUrl} className="w-28 self-start rounded-md sm:w-44" fallback={<GameBadge game={card.game} />} />
+        <CardImage src={card.imageUrl} className="w-28 self-start rounded-md sm:w-44" game={card.game} />
         <div className="grid min-w-0 flex-1 content-start gap-1.5">
           <h2 className="text-lg leading-snug font-semibold">{card.name}</h2>
           <p className="text-sm text-dim">{card.cardType}</p>

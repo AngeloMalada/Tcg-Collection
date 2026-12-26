@@ -12,7 +12,7 @@ import { missingListName } from './lists'
 import type { SharedLine } from './shared-list'
 import { newsOf } from './chat'
 import type { CopyKind } from './copies'
-import type { BulkAction, CopyGroup, DeckSection, ListType, Message, NewTrade, Ranking } from './types'
+import type { BulkAction, CopyGroup, DeckSection, ListType, Message, NewTrade, DeckResults, Ranking } from './types'
 
 /*
  * Everything the browser can ask this server to do. The API validates all input and checks the
@@ -345,6 +345,17 @@ export async function searchCards(game: Game, q: string) {
 export async function readRanking(format: string): Promise<Ranking | { error: string }> {
   try {
     const res = await publicApi.catalog.meta.$get({ query: { format } })
+    return res.ok ? await res.json() : ((await res.json()) as { error: string })
+  } catch (err) {
+    console.error(err)
+    return { error: UNREACHABLE }
+  }
+}
+
+/** Tournament decks, by what the API's meta/results takes. */
+export async function readDeckResults(query: Record<string, string>): Promise<DeckResults | { error: string }> {
+  try {
+    const res = await publicApi.catalog.meta.results.$get({ query })
     return res.ok ? await res.json() : ((await res.json()) as { error: string })
   } catch (err) {
     console.error(err)

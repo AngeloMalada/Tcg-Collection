@@ -6,7 +6,7 @@ import { type Game, GAMES, type GameSlug } from '@/lib/games'
 import { LIST_TYPES } from '@/lib/lists'
 import type { CardPrice, ListSummary, Printing } from '@/lib/types'
 import { CardImage } from './card-sheet'
-import { actionButton, GameBadge, SearchBar, Spinner, StepButton, Switch } from './controls'
+import { actionButton, SearchBar, Spinner, StepButton, Switch } from './controls'
 import { Dialog } from './dialog'
 import { Icon } from './icons'
 import { Rolling } from './motion'
@@ -218,7 +218,7 @@ function Version(props: {
       onClick={props.onSelect}
       className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border-2 border-border transition-colors hover:border-muted px-2.5 py-1.5 text-left aria-checked:border-accent aria-checked:bg-raised"
     >
-      <CardImage src={props.imageUrl} className="w-9 rounded" fallback={<GameBadge game={GAMES[props.slug].game} />} />
+      <CardImage src={props.imageUrl} className="w-9 rounded" game={GAMES[props.slug].game} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{props.title}</span>
         <span className="mono block">{props.subtitle}</span>

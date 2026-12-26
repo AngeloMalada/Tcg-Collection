@@ -5,10 +5,12 @@ import Link from 'next/link'
 import { useDeferredValue, useState } from 'react'
 import { GAMES, type GameSlug, magicArchetype } from '@/lib/games'
 import { cards } from '@/lib/lists'
-import type { DeckSummary, Decks as AllDecks, MagicFormat, Ranking } from '@/lib/types'
+import { type DeckFilters, filtersAsSearch, isFiltering, NO_FILTERS } from '@/lib/meta-filters'
+import type { Banlist, DeckSummary, Decks as AllDecks, MagicFormat, Ranking } from '@/lib/types'
 import { CardImage } from './card-sheet'
 import { ProgressBar } from './catalog'
 import { ActionLabel, actionButton, EmptyMessage, GameBadge, SearchBar, Spinner } from './controls'
+import { DeckFilterBar, DeckResultList, LoadError, useDeckResults } from './deck-results'
 import { DeckForm } from './deck-form'
 import { ArchetypeCard, MetaCredit } from './meta'
 import { useTourCategory } from './tour'
@@ -25,6 +27,7 @@ export function Decks(props: {
   ranking?: Ranking
   /** The formats of Magic there are tournament decks for. */
   metaFormats: MagicFormat[]
+  banlists: Banlist[]
 } & AllDecks) {
   const { slug, own, community, formats } = props
   const [chosen, setSection] = useRemembered<Section>(`decks:${slug}:section`, 'own')
@@ -67,7 +70,7 @@ export function Decks(props: {
         </>
       )}
       {section === 'community' && <Community decks={community} />}
-      {section === 'meta' && <Meta slug={slug} ranking={props.ranking} formats={props.metaFormats} />}
+      {section === 'meta' && <Meta slug={slug} ranking={props.ranking} formats={props.metaFormats} banlists={props.banlists} />}
       {creating && <DeckForm slug={slug} formats={formats} onClose={() => setCreating(false)} />}
     </>
   )
@@ -81,7 +84,7 @@ export function DeckRows({ decks, detail, badge }: { decks: Row[]; detail: (deck
       {decks.map((deck) => (
         <li key={deck.id}>
           <Link href={`/decks/${deck.id}`} className="panel flex items-center gap-3 px-2.5 py-2 transition-colors hover:border-muted">
-            <CardImage src={deck.imageUrl} className="w-[42px] rounded-[5px]" fallback={<GameBadge game={deck.game} />} />
+            <CardImage src={deck.imageUrl} className="w-[42px] rounded-[5px]" game={deck.game} />
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
                 <span className="truncate text-sm font-semibold">{deck.name}</span>
@@ -122,17 +125,29 @@ function Community({ decks }: { decks: DeckSummary[] }) {
   )
 }
 
-/** The archetypes that do best in tournaments. */
-function Meta({ slug, formats, ranking: ofYugioh }: { slug: GameSlug; formats: MagicFormat[]; ranking?: Ranking }) {
+/** The archetypes that do best in tournaments, or one by one the decks that did. */
+function Meta(props: { slug: GameSlug; formats: MagicFormat[]; ranking?: Ranking; banlists: Banlist[] }) {
+  const { slug, formats, banlists, ranking: ofYugioh } = props
   const screen = `meta:${slug}`
   const [query, setQuery] = useRemembered(`${screen}:query`, '')
   const [format, setFormat] = useRemembered(`${screen}:format`, formats[0]?.id)
+  const [view, setView] = useRemembered<'archetypes' | 'decks'>(`${screen}:view`, 'archetypes')
+  const [filters, setFilters] = useRemembered<DeckFilters>(`${screen}:filters`, NO_FILTERS)
+  const isFiltered = isFiltering(filters)
+  const byDeck = view === 'decks'
   const magic = useMagicRanking(format, slug === 'mtg')
   const ranking = slug === 'mtg' ? magic.ranking : ofYugioh
   const wanted = useDeferredValue(query)
-  const ranked = (ranking?.archetypes ?? []).map((archetype, i) => ({ archetype, rank: i + 1 }))
+  const wantsResults = (byDeck || isFiltered) && !(slug === 'mtg' && !format)
+  // The archetypes are searched here, whatever their filters are; sorting is for decks.
+  const found = useDeckResults(
+    wantsResults ? { ...(format && { format }), ...(byDeck && wanted.trim() && { q: wanted.trim() }) } : undefined,
+    byDeck ? filters : { ...filters, sort: 'new' },
+  )
+  const shown = isFiltered ? found.results : ranking
+  const ranked = (shown?.archetypes ?? []).map((archetype, i) => ({ archetype, rank: i + 1 }))
   const archetypes = search(ranked, wanted, (a) => [a.archetype.name]).sort((a, b) => a.rank - b.rank)
-  const [visible, end] = useGrowing(archetypes, screen, `${wanted}|${format}`)
+  const [visible, end] = useGrowing(archetypes, screen, `${wanted}|${format}|${JSON.stringify(filters)}`)
   if (slug === 'mtg' ? formats.length === 0 : !ranking) {
     return <EmptyMessage title="Could not load the decks">Please try again in a moment.</EmptyMessage>
   }
@@ -148,9 +163,24 @@ function Meta({ slug, formats, ranking: ofYugioh }: { slug: GameSlug; formats: M
           ))}
         </div>
       )}
-      {ranking ? (
+      <div role="group" aria-label="Show" className="mt-2.5 flex gap-1.5">
+        {(['archetypes', 'decks'] as const).map((key) => (
+          <button key={key} type="button" className="pill" aria-pressed={key === view} onClick={() => setView(key)}>
+            {key === 'archetypes' ? 'By archetype' : 'All decks'}
+          </button>
+        ))}
+      </div>
+      <DeckFilterBar filters={filters} onChange={setFilters} banlists={slug === 'mtg' ? [] : banlists} sortable={byDeck} />
+      {byDeck ? (
         <>
-          <MetaCredit slug={slug} ranking={ranking} />
+          <MetaCredit slug={slug} />
+          <DeckResultList slug={slug} found={found} filters={filters} named />
+        </>
+      ) : isFiltered && found.error ? (
+        <LoadError error={found.error} onRetry={found.retry} />
+      ) : shown ? (
+        <>
+          <MetaCredit slug={slug} ranking={isFiltered ? undefined : ranking} />
           {archetypes.length === 0 && <EmptyMessage title="No matching decks">Try a different search.</EmptyMessage>}
           <ul className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-3">
             {visible.map((row) => (
@@ -158,18 +188,14 @@ function Meta({ slug, formats, ranking: ofYugioh }: { slug: GameSlug; formats: M
                 key={row.archetype.name}
                 {...row}
                 id={slug === 'mtg' ? magicArchetype(format!, row.archetype.name) : row.archetype.name}
-                total={ranking.total}
+                total={shown.total}
+                search={filtersAsSearch(filters)}
               />
             ))}
           </ul>
         </>
       ) : magic.error ? (
-        <EmptyMessage title="Could not load the decks">
-          {magic.error}{' '}
-          <button type="button" className="text-ink underline underline-offset-2" onClick={magic.retry}>
-            Try again
-          </button>
-        </EmptyMessage>
+        <LoadError error={magic.error} onRetry={magic.retry} />
       ) : (
         <p className="mt-6 flex justify-center">
           <Spinner label="Loading decks..." />

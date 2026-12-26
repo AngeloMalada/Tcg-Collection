@@ -7,11 +7,13 @@ export function SortMenu<K extends string>(props: {
   value: K
   onChange: (sort: K) => void
   className?: string
+  /** What is sorted. */
+  what?: string
 }) {
   const { sorts, value } = props
   return (
     <Menu
-      label={`Sort cards, now by ${sorts[value].label}`}
+      label={`Sort ${props.what ?? 'cards'}, now by ${sorts[value].label}`}
       align="right"
       className={`${props.className ?? 'pill'} font-mono text-ink`}
       items={(Object.keys(sorts) as K[]).map((key) => ({

@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import * as catalog from '../catalog.js'
-import { archetypeDecks, findMetaDeck, magicFormats, magicRanking, ranking } from '../meta.js'
+import { archetypeDecks, BANLISTS, DECK_SORTS, deckResults, findMetaDeck, magicFormats, magicRanking, ranking } from '../meta.js'
 import { limit } from '../limits.js'
 import { nameKey } from '../names.js'
 import { findPrices, findSettledPrices } from '../prices.js'
@@ -30,6 +30,16 @@ export const pricesSchema = z.object({
     .max(500),
 })
 export const searchSchema = z.object({ game: gameSchema, q: z.string().trim().min(2).max(100) })
+const resultsSchema = z.object({
+  format: z.string().max(50).optional(),
+  banlist: z.string().max(10).optional(),
+  archetype: z.string().min(1).max(200).optional(),
+  q: z.string().trim().max(100).default(''),
+  top: z.coerce.number().int().min(1).max(64).optional(),
+  days: z.coerce.number().int().min(1).max(365).optional(),
+  sort: z.enum(DECK_SORTS).default('new'),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
+})
 const byGame = validate('query', z.object({ game: gameSchema.optional() }))
 
 /** The same for everybody, so Vercel's CDN may keep it; the device itself always revalidates. */
@@ -132,6 +142,16 @@ export const catalogRoutes = new Hono()
     if (!found) return c.json({ error: 'No such format.' }, 404)
     c.header('Cache-Control', cacheFor(1))
     return c.json(found, 200)
+  })
+  /** The banlists whose Yu-Gi-Oh! decks can be asked for, the latest first. */
+  .get('/meta/banlists', (c) => c.json({ banlists: BANLISTS }, 200))
+  /** Tournament decks of all archetypes or one, filtered and sorted, some at a time. */
+  .get('/meta/results', validate('query', resultsSchema), async (c) => {
+    const found = await deckResults(c.req.valid('query'))
+    if (!found) return c.json({ error: 'No such results.' }, 404)
+    const { isComplete, ...results } = found
+    if (isComplete) c.header('Cache-Control', cacheFor(1))
+    return c.json(results, 200)
   })
   .get('/meta/decks', validate('query', z.object({ archetype: z.string().min(1).max(200) })), async (c) => {
     const decks = await archetypeDecks(c.req.valid('query').archetype)

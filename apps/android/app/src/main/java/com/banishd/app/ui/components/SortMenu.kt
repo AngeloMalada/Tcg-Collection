@@ -70,7 +70,7 @@ fun <T : SortOption> SortMenu(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Sort,
-                    contentDescription = "Sort cards",
+                    contentDescription = "Sort",
                     tint = VaultAccent,
                     modifier = Modifier.size(14.dp)
                 )

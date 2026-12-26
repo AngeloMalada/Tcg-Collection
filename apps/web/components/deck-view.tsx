@@ -9,7 +9,7 @@ import { CardRow, rowGrid } from './card-row'
 import { CardImage } from './card-sheet'
 import { CardVersions } from './card-versions'
 import { ProgressBar } from './catalog'
-import { ActionLabel, actionButton, EmptyMessage, GameBadge, Menu, SearchBar, Spinner, StepButton, Stepper } from './controls'
+import { ActionLabel, actionButton, EmptyMessage, Menu, SearchBar, Spinner, StepButton, Stepper } from './controls'
 import { CopyDeck, DeckForm } from './deck-form'
 import { Dialog } from './dialog'
 import { Icon } from './icons'
@@ -298,7 +298,7 @@ function FoundCard(props: { game: BuiltDeck['game']; card: Awaited<ReturnType<ty
   const [quantity, change, pending] = useChange(inside)
   return (
     <li className="flex items-center gap-2.5 rounded-lg border border-border bg-raised px-2.5 py-1.5">
-      <CardImage src={card.imageUrl} className="w-9 rounded" fallback={<GameBadge game={game} />} />
+      <CardImage src={card.imageUrl} className="w-9 rounded" game={game} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{card.name}</p>
         <p className="truncate text-xs text-muted">

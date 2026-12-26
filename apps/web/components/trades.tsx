@@ -9,7 +9,7 @@ import { longDate } from '@/lib/portfolio'
 import { tradeKind } from '@/lib/trade-draft'
 import type { RecordedTrade, Trades as AllTrades } from '@/lib/types'
 import { CardImage } from './card-sheet'
-import { ActionLabel, actionButton, EmptyMessage, FoilBadge, GameBadge } from './controls'
+import { ActionLabel, actionButton, EmptyMessage, FoilBadge } from './controls'
 import { Dialog } from './dialog'
 import { tone } from './portfolio'
 import { euros, signedEuros } from './price'
@@ -192,7 +192,7 @@ function CardsOf({ slug, title, cards }: { slug: GameSlug; title: string; cards:
       <ul className="mt-1 divide-y divide-border">
         {cards.map((card, i) => (
           <li key={i} className="flex items-center gap-2.5 py-1.5">
-            <CardImage src={card.imageUrl} className="w-8 rounded" fallback={<GameBadge game={GAMES[slug].game} />} />
+            <CardImage src={card.imageUrl} className="w-8 rounded" game={GAMES[slug].game} />
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1.5 text-sm">
                 <span className="truncate">
