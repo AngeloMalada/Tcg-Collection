@@ -1,6 +1,5 @@
 import { count, isNull, lt, sql } from 'drizzle-orm'
 import { sendAlerts } from './alerts.js'
-import { backUp } from './backup.js'
 import { refreshCatalog, reloadOwnedSets } from './catalog.js'
 import { db } from './db.js'
 import { recordPrices } from './history.js'
@@ -29,7 +28,6 @@ export const JOBS = {
   'price-history': recordPrices,
   alerts: sendAlerts,
   ranking: refreshRanking,
-  backup: backUp,
   cleanup: async () => {
     await forgetBatches()
     await forgetLimits()

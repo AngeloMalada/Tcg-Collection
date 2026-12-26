@@ -3,10 +3,8 @@ import { sql } from 'drizzle-orm'
 import { testClient } from 'hono/testing'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { Readable } from 'node:stream'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
-import { dump, restore, TABLES } from '../src/backup.js'
 import * as catalog from '../src/catalog.js'
 import { JOBS } from '../src/jobs.js'
 import { db } from '../src/db.js'
@@ -1744,30 +1742,4 @@ test('nobody can ask for more than their share', async () => {
   } finally {
     vi.useRealTimers()
   }
-})
-
-test('a backup brings back everything people entrusted to us', async () => {
-  const [yugi, kaiba] = [await signIn(), await signIn('kaiba')]
-  await makeList(yugi, { people: ['kaiba'], name: 'It’s "mine",\nreally' })
-  for (const [as, name] of [[yugi, 'kaiba'], [kaiba, 'yugi']] as const) await client.v1.me.friends[':name'].$put({ param: { name } }, as)
-  await ok(await client.v1.me.friends[':name'].messages.$post({ param: { name: 'kaiba' }, json: { text: 'Hi' } }, yugi))
-  await sync(yugi, { since: 0, changes: Array.from({ length: 1200 }, (_, i) => ({ kind: 'collection' as const, key: `card:${i}`, data: entry(i + 1) })) })
-  const contents = async () => {
-    const all: Record<string, unknown> = {}
-    for (const table of TABLES) all[table] = (await db.execute(sql`select row_to_json(t)::text as row from ${sql.identifier(table)} t order by 1`)).rows
-    return all
-  }
-  const before = await contents()
-  const file = await dump()
-  await expect(restore(Readable.from(file))).rejects.toThrow('already has users')
-  await db.execute(sql`truncate ${sql.join(TABLES.map((t) => sql.identifier(t)), sql`, `)} cascade`)
-  await restore(Readable.from(file))
-  expect(await contents()).toEqual(before)
-  await ok(await client.v1.me.friends[':name'].messages.$post({ param: { name: 'yugi' }, json: { text: 'Hello' } }, kaiba))
-  // Every table is either in the backup, or can be done without.
-  const { rows } = await db.execute<{ name: string }>(sql`select table_name as name from information_schema.tables where table_schema = 'public'`)
-  expect(rows.map((r) => r.name).filter((name) => !(TABLES as readonly string[]).includes(name)).sort()).toEqual([
-    'card_names', 'cards', 'deleted_accounts', 'job_runs', 'last_imports', 'magic_product_ids', 'magic_products', 'market_expansions',
-    'market_products', 'meta_pages', 'pictures', 'precon_cards', 'precons', 'rate_limits', 'sets', 'sync_batches',
-  ])
 })

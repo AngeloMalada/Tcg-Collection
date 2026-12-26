@@ -98,7 +98,7 @@ export default function PrivacyPage() {
           you choose.
         </li>
         <li>
-          <strong>Vercel</strong> runs the website and server and keeps our backups, and <strong>Neon</strong> the database. Both do so in
+          <strong>Vercel</strong> runs the website and server, and <strong>Neon</strong> the database. Both do so in
           Frankfurt, Germany; the companies are in the United States.
         </li>
         <li>
@@ -122,8 +122,8 @@ export default function PrivacyPage() {
       <h2>How long it is kept</h2>
       <p>
         Your data is kept for as long as you have an account. You can delete your account in the app, under Settings.
-        Your collection and everything else about you is then deleted right away. Our daily backups are deleted
-        after 14 days, and until then can still hold it, as can technical records of our hosting providers for a limited time.
+        Your collection and everything else about you is then deleted right away. Backups and technical records of our
+        hosting providers can still hold it for a limited time.
       </p>
 
       <h2>Your rights</h2>

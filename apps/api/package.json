@@ -16,12 +16,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx --env-file=.env scripts/migrate.ts",
-    "db:restore": "tsx --env-file=.env scripts/restore.ts"
+    "db:migrate": "tsx --env-file=.env scripts/migrate.ts"
   },
   "dependencies": {
     "@hono/zod-validator": "^0.9.2",
-    "@vercel/blob": "^3.0.1",
     "@vercel/functions": "^4.0.8",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.5",
