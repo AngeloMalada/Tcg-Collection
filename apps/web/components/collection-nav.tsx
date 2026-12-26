@@ -19,7 +19,7 @@ export function CollectionNav({ slug, open }: { slug: GameSlug; open: keyof type
           href={`/app/${slug}/${path}`}
           data-tour={`collection-${key}`}
           aria-current={key === open ? 'page' : undefined}
-          className="press flex h-9 flex-1 items-center justify-center rounded-md text-sm text-dim aria-[current]:bg-raised aria-[current]:font-semibold aria-[current]:text-ink"
+          className="press flex h-9 flex-1 items-center justify-center rounded-md text-sm text-dim aria-[current]:bg-primary aria-[current]:font-semibold aria-[current]:text-on-primary"
         >
           {name}
         </Link>

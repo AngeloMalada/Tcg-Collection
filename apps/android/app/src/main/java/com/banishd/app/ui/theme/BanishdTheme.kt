@@ -211,8 +211,10 @@ val MonoFont = FontFamily.Monospace
 
 private fun colorSchemeFor(p: VaultPalette) = if (p.isLight) {
     lightColorScheme(
-        primary = p.primary,
-        onPrimary = p.onPrimary,
+        // What Material colours by itself: text buttons, checkboxes, spinners. Big buttons name the main colour.
+        primary = p.accent,
+        onPrimary = p.onAccent,
+        surfaceTint = p.primary,
         secondary = p.textSecondary,
         onSecondary = p.surface,
         tertiary = p.emerald,
@@ -227,8 +229,10 @@ private fun colorSchemeFor(p: VaultPalette) = if (p.isLight) {
     )
 } else {
     darkColorScheme(
-        primary = p.primary,
-        onPrimary = p.onPrimary,
+        // What Material colours by itself: text buttons, checkboxes, spinners. Big buttons name the main colour.
+        primary = p.accent,
+        onPrimary = p.onAccent,
+        surfaceTint = p.primary,
         secondary = p.textSecondary,
         onSecondary = p.background,
         tertiary = p.emerald,

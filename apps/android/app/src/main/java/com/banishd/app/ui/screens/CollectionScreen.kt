@@ -257,7 +257,7 @@ private fun MetricCell(
             text = value,
             fontFamily = MonoFont,
             style = MaterialTheme.typography.headlineSmall,
-            color = TextPrimary,
+            color = VaultAccent,
             fontWeight = FontWeight.SemiBold
         )
     }

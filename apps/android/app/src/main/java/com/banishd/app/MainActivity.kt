@@ -733,13 +733,13 @@ private fun BanishdRoot(
                                     onClick = { showTourStep(0) },
                                     modifier = Modifier.size(40.dp).tourTarget("help")
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Guided tour", tint = TextSecondary)
+                                    Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Guided tour", tint = VaultAccent)
                                 }
                                 IconButton(
                                     onClick = { navController.navigate("duel") { launchSingleTop = true } },
                                     modifier = Modifier.size(40.dp).tourTarget("duel")
                                 ) {
-                                    Icon(Icons.Default.Casino, contentDescription = "Duel mode", tint = TextSecondary)
+                                    Icon(Icons.Default.Casino, contentDescription = "Duel mode", tint = VaultAccent)
                                 }
                                 IconButton(
                                     onClick = { navController.navigate("notifications") { launchSingleTop = true } },
@@ -750,7 +750,7 @@ private fun BanishdRoot(
                                         Icon(
                                             imageVector = Icons.Default.Notifications,
                                             contentDescription = if (hasNews) "Notifications, $unseen new" else "Notifications",
-                                            tint = TextSecondary
+                                            tint = VaultAccent
                                         )
                                     }
                                 }

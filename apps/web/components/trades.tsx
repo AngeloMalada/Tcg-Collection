@@ -188,7 +188,7 @@ function CardsOf({ slug, title, cards }: { slug: GameSlug; title: string; cards:
   const price = (amount: number | null) => (amount === null ? '?' : euros(amount))
   return (
     <section className="mt-4">
-      <h3 className="mono font-semibold uppercase">{title}</h3>
+      <h3 className="mono font-semibold uppercase text-accent">{title}</h3>
       <ul className="mt-1 divide-y divide-border">
         {cards.map((card, i) => (
           <li key={i} className="flex items-center gap-2.5 py-1.5">

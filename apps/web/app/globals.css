@@ -19,7 +19,7 @@
   --on-primary: #ffffff;
   /* A contrasting colour, for lines, icons, text and what should stand out. */
   --accent: #c6f135;
-  /* On something filled with the accent: the scan button, and how much is new. */
+  /* On something filled with the accent: chosen pills, plus buttons, the scan button. */
   --on-accent: #0d0818;
   /* The accent on something dark whatever the theme: the camera, and the tour’s shade. */
   --highlight: #c6f135;
@@ -171,7 +171,7 @@
   @apply -mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0;
 }
 @utility pill {
-  @apply press flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-dim aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-on-primary;
+  @apply press flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-dim aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-on-accent;
 }
 
 /* Something to press, which gives way a little. */

@@ -79,12 +79,11 @@ import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
+import com.banishd.app.ui.theme.VaultOnAccent
 import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultBackground
 import com.banishd.app.ui.theme.VaultEmerald
 import com.banishd.app.ui.theme.VaultGold
-import com.banishd.app.ui.theme.VaultOnPrimary
-import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.theme.VaultSurfaceElevated
 import com.banishd.app.ui.viewmodel.CardOwnershipFilter
@@ -192,15 +191,15 @@ fun SetDetailScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable { onFilterChange(filter) },
-                            color = if (selected) VaultPrimary else VaultSurface,
+                            color = if (selected) VaultAccent else VaultSurface,
                             shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(1.dp, if (selected) VaultPrimary else SubtleBorder)
+                            border = BorderStroke(1.dp, if (selected) VaultAccent else SubtleBorder)
                         ) {
                             Text(
                                 text = filter.label,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (selected) VaultOnPrimary else TextSecondary,
+                                color = if (selected) VaultOnAccent else TextSecondary,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }

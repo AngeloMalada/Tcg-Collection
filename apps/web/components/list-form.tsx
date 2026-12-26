@@ -160,7 +160,7 @@ function Choice<T extends string>(props: {
             type="button"
             role="radio"
             aria-checked={value === props.value}
-            className="press h-10 flex-1 rounded-lg border border-border text-sm text-dim aria-checked:border-accent aria-checked:bg-raised aria-checked:font-semibold aria-checked:text-ink"
+            className="press h-10 flex-1 rounded-lg border border-border text-sm text-dim aria-checked:border-accent aria-checked:bg-raised aria-checked:font-semibold aria-checked:text-accent"
             onClick={() => props.onChange(value)}
           >
             {name}

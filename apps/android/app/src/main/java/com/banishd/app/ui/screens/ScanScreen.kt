@@ -101,6 +101,7 @@ import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
+import com.banishd.app.ui.theme.VaultOnAccent
 import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultHighlight
 import com.banishd.app.ui.theme.VaultEmerald
@@ -465,8 +466,8 @@ private fun CameraPanel(
                             modifier = Modifier.align(Alignment.CenterEnd),
                             colors = IconButtonDefaults.iconToggleButtonColors(
                                 contentColor = TextSecondary,
-                                checkedContainerColor = VaultPrimary,
-                                checkedContentColor = VaultOnPrimary
+                                checkedContainerColor = VaultAccent,
+                                checkedContentColor = VaultOnAccent
                             )
                         ) {
                             Icon(

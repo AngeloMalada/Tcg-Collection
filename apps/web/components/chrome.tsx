@@ -81,7 +81,7 @@ export function DuelLink({ slug }: { slug: GameSlug }) {
       aria-label="Duel mode"
       className="press flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface text-sm font-semibold sm:px-2.5"
     >
-      <Icon name="dice" className="size-[18px] text-dim" />
+      <Icon name="dice" className="size-[18px] text-accent" />
       <span className="max-sm:hidden">Duel mode</span>
     </Link>
   )
@@ -146,7 +146,7 @@ export function NotificationsLink({ slug }: { slug: GameSlug }) {
       data-tour="notifications"
       aria-label={count > 0 ? `Notifications, ${count} new` : 'Notifications'}
       aria-current={useTab() === 'notifications' ? 'page' : undefined}
-      className="press relative flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-dim aria-[current]:border-accent aria-[current]:text-accent"
+      className="press relative flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-accent aria-[current]:border-accent aria-[current]:bg-accent/16"
     >
       <Icon name="bell" className="size-[18px]" />
       {count > 0 && (

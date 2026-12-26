@@ -29,7 +29,7 @@ export function ProfileView({ slug, profile }: { slug: GameSlug; profile: Profil
   return (
     <main className="enter page pt-6 pb-28">
       <div className="flex items-start gap-4">
-        <span aria-hidden className="flex size-14 shrink-0 items-center justify-center rounded-full bg-primary text-2xl font-semibold text-on-primary uppercase">
+        <span aria-hidden className="flex size-14 shrink-0 items-center justify-center rounded-full bg-accent text-2xl font-semibold text-on-accent uppercase">
           {username[0]}
         </span>
         <div className="min-w-0">

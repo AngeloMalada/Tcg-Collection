@@ -38,6 +38,7 @@ import com.banishd.app.ui.theme.MonoFont
 import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
+import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.viewmodel.EntrySort
 import com.banishd.app.ui.viewmodel.SortOption
@@ -70,7 +71,7 @@ fun <T : SortOption> SortMenu(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Sort,
                     contentDescription = "Sort cards",
-                    tint = TextSecondary,
+                    tint = VaultAccent,
                     modifier = Modifier.size(14.dp)
                 )
                 Text(

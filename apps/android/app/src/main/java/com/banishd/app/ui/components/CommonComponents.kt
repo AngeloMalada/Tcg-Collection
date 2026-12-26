@@ -1,8 +1,7 @@
 package com.banishd.app.ui.components
 
+import com.banishd.app.ui.theme.VaultOnAccent
 import com.banishd.app.ui.theme.VaultAccent
-import com.banishd.app.ui.theme.VaultOnPrimary
-import com.banishd.app.ui.theme.VaultPrimary
 import kotlinx.coroutines.flow.Flow
 import com.banishd.app.data.local.entity.TcgCardEntity
 import androidx.compose.runtime.collectAsState
@@ -436,12 +435,12 @@ fun QuantityStepButton(
 ) {
     val containerColor = when {
         !enabled -> VaultSurfaceElevated.copy(alpha = 0.4f)
-        isPrimary -> VaultPrimary
+        isPrimary -> VaultAccent
         else -> VaultSurfaceElevated
     }
     val contentColor = when {
         !enabled -> TextMuted.copy(alpha = 0.45f)
-        isPrimary -> VaultOnPrimary
+        isPrimary -> VaultOnAccent
         else -> TextPrimary
     }
 

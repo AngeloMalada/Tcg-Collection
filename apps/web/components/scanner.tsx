@@ -295,7 +295,7 @@ export function Scanner({
             type="button"
             aria-label="Flashlight"
             aria-pressed={torch}
-            className={`flex size-11 items-center justify-center justify-self-end rounded-full transition-colors ${torch ? 'bg-primary text-on-primary' : 'text-dim'}`}
+            className={`flex size-11 items-center justify-center justify-self-end rounded-full transition-colors ${torch ? 'bg-accent text-on-accent' : 'text-dim'}`}
             onClick={switchTorch}
           >
             <Icon name="flash" />

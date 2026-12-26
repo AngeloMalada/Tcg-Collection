@@ -60,7 +60,7 @@ export function ThemeMenu() {
     <Menu
       label="Theme"
       align="right"
-      className="press flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-dim"
+      className="press flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-accent"
       items={THEME_KEYS.map((key) => ({
         key,
         selected: key === theme,

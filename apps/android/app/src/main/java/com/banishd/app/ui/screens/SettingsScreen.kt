@@ -31,8 +31,8 @@ import com.banishd.app.ui.theme.MonoFont
 import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
-import com.banishd.app.ui.theme.VaultBackground
-import com.banishd.app.ui.theme.VaultEmerald
+import com.banishd.app.ui.theme.VaultOnAccent
+import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.theme.VaultSurfaceElevated
 
@@ -102,7 +102,7 @@ private fun SettingsSection(
             text = title,
             fontFamily = MonoFont,
             style = MaterialTheme.typography.labelMedium,
-            color = TextMuted,
+            color = VaultAccent,
             modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
         )
         Surface(
@@ -151,8 +151,8 @@ internal fun SettingsToggleRow(
             checked = checked,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = VaultBackground,
-                checkedTrackColor = VaultEmerald,
+                checkedThumbColor = VaultOnAccent,
+                checkedTrackColor = VaultAccent,
                 uncheckedThumbColor = TextMuted,
                 uncheckedTrackColor = VaultSurfaceElevated,
                 uncheckedBorderColor = SubtleBorder

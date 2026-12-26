@@ -23,7 +23,7 @@ export function PriceAlerts({ slug, alerts }: { slug: GameSlug; alerts: PriceAle
   return (
     <section className="mt-5">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="mono font-semibold uppercase">Price alerts</h2>
+        <h2 className="mono font-semibold uppercase text-accent">Price alerts</h2>
         <Link href={`/app/${slug}/settings`} className="text-sm text-muted underline underline-offset-4">
           Settings
         </Link>

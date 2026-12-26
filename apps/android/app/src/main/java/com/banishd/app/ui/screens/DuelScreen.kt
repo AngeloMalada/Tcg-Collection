@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -91,6 +92,8 @@ import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
+import com.banishd.app.ui.theme.VaultOnAccent
+import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultBackground
 import com.banishd.app.ui.theme.VaultOnPrimary
 import com.banishd.app.ui.theme.VaultPrimary
@@ -605,14 +608,14 @@ private fun SheetButton(label: String, modifier: Modifier, selected: Boolean = f
     modifier
         .height(48.dp)
         .clip(RoundedCornerShape(8.dp))
-        .background(if (selected) VaultPrimary else VaultSurfaceElevated)
-        .border(1.dp, if (selected) VaultPrimary else SubtleBorder, RoundedCornerShape(8.dp))
+        .background(if (selected) VaultAccent else VaultSurfaceElevated)
+        .border(1.dp, if (selected) VaultAccent else SubtleBorder, RoundedCornerShape(8.dp))
         .clickable(role = Role.Button, onClick = onClick),
     contentAlignment = Alignment.Center
 ) {
     Text(
         label,
-        color = if (selected) VaultOnPrimary else TextPrimary,
+        color = if (selected) VaultOnAccent else TextPrimary,
         fontWeight = FontWeight.SemiBold,
         style = MaterialTheme.typography.bodyMedium
     )
@@ -633,7 +636,11 @@ internal fun NewGameContent(game: TcgGame, duel: Duel, onStart: (Duel) -> Unit) 
     }
     if (mode.starts.size > 1) Choice("Life points", mode.starts, start, Int::toString) { start = it }
     if (mode.playerCounts.size > 1) Choice("Players", mode.playerCounts, count, Int::toString) { count = it }
-    Button(onClick = { onStart(Duel(mode, count, start)) }, modifier = Modifier.fillMaxWidth()) { Text("Start") }
+    Button(
+        onClick = { onStart(Duel(mode, count, start)) },
+        modifier = Modifier.fillMaxWidth(),
+        colors = ButtonDefaults.buttonColors(containerColor = VaultPrimary, contentColor = VaultOnPrimary)
+    ) { Text("Start") }
 }
 
 @Composable

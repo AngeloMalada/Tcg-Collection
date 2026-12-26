@@ -147,7 +147,7 @@ export function Catalog(props: { slug: GameSlug; sets: OwnedSet[]; precons: Prec
             ) : row.type === 'precon' ? (
               <PreconCard key={row.precon.id} precon={row.precon} onOpen={() => setOpenId(row.precon.id)} />
             ) : (
-              <li key={row.name} className="mono col-span-full flex min-h-7 items-center justify-between pt-1 uppercase">
+              <li key={row.name} className="mono col-span-full flex min-h-7 items-center justify-between pt-1 uppercase text-accent">
                 <h2 className="font-semibold">{row.name}</h2>
                 {row.type === 'heading' ? (
                   row.count

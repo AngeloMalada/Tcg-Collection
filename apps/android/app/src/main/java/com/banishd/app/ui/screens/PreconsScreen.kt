@@ -60,6 +60,7 @@ import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
+import com.banishd.app.ui.theme.VaultOnAccent
 import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultEmerald
 import com.banishd.app.ui.theme.VaultGold
@@ -419,7 +420,7 @@ fun PreconCard(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .clickable(enabled = !isAdding, onClick = onAdd),
-                        color = VaultPrimary,
+                        color = VaultAccent,
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Row(
@@ -431,19 +432,19 @@ fun PreconCard(
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(13.dp),
                                     strokeWidth = 1.8.dp,
-                                    color = VaultOnPrimary
+                                    color = VaultOnAccent
                                 )
                             } else {
                                 Icon(
                                     Icons.Default.Add,
                                     contentDescription = null,
-                                    tint = VaultOnPrimary,
+                                    tint = VaultOnAccent,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     text = if (owned) "+1" else "Add",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = VaultOnPrimary,
+                                    color = VaultOnAccent,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
