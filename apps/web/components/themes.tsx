@@ -29,7 +29,7 @@ function useTheme() {
 /** The colours of a theme, whichever one is on. */
 const Swatch = ({ theme }: { theme: Theme }) => (
   <span data-theme={theme} aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-full border border-muted bg-bg">
-    <span className="size-3 rounded-full bg-primary" />
+    <span className="size-3.5 rounded-full bg-linear-to-r from-primary from-50% to-accent to-50%" />
   </span>
 )
 

@@ -31,6 +31,7 @@ data class VaultPalette(
     val primary: Color,
     val onPrimary: Color,
     val accent: Color,
+    val onAccent: Color,
     val highlight: Color,
     /** Collected state & completion. */
     val emerald: Color,
@@ -55,8 +56,9 @@ enum class AppTheme(val key: String, val label: String, val palette: VaultPalett
             gold = Color(0xFFF59E0B),
             primary = Color(0xFF7B3FF2),
             onPrimary = Color(0xFFFFFFFF),
-            accent = Color(0xFFA97CFF),
-            highlight = Color(0xFFA97CFF),
+            accent = Color(0xFFC6F135),
+            onAccent = Color(0xFF0D0818),
+            highlight = Color(0xFFC6F135),
             emerald = Color(0xFF22C55E),
             textPrimary = Color(0xFFF6F2FF),
             textSecondary = Color(0xFFB6AAD0),
@@ -74,8 +76,9 @@ enum class AppTheme(val key: String, val label: String, val palette: VaultPalett
             gold = Color(0xFFFACC15),
             primary = Color(0xFFC2410C),
             onPrimary = Color(0xFFFFFFFF),
-            accent = Color(0xFFFB923C),
-            highlight = Color(0xFFFB923C),
+            accent = Color(0xFF38BDF8),
+            onAccent = Color(0xFF140C06),
+            highlight = Color(0xFF38BDF8),
             emerald = Color(0xFF22C55E),
             textPrimary = Color(0xFFFFF6EF),
             textSecondary = Color(0xFFD0B8A5),
@@ -90,11 +93,12 @@ enum class AppTheme(val key: String, val label: String, val palette: VaultPalett
             background = Color(0xFF070D1A),
             surface = Color(0xFF0D1628),
             surfaceElevated = Color(0xFF15223B),
-            gold = Color(0xFFF59E0B),
+            gold = Color(0xFFFACC15),
             primary = Color(0xFF2563EB),
             onPrimary = Color(0xFFFFFFFF),
-            accent = Color(0xFF60A5FA),
-            highlight = Color(0xFF60A5FA),
+            accent = Color(0xFFFB923C),
+            onAccent = Color(0xFF070D1A),
+            highlight = Color(0xFFFB923C),
             emerald = Color(0xFF22C55E),
             textPrimary = Color(0xFFF1F6FF),
             textSecondary = Color(0xFFA9B9D4),
@@ -112,8 +116,9 @@ enum class AppTheme(val key: String, val label: String, val palette: VaultPalett
             gold = Color(0xFFF59E0B),
             primary = Color(0xFF15803D),
             onPrimary = Color(0xFFFFFFFF),
-            accent = Color(0xFF4ADE80),
-            highlight = Color(0xFF4ADE80),
+            accent = Color(0xFFF472B6),
+            onAccent = Color(0xFF07130C),
+            highlight = Color(0xFFF472B6),
             emerald = Color(0xFF22C55E),
             textPrimary = Color(0xFFF0FDF4),
             textSecondary = Color(0xFFA8C7B3),
@@ -132,6 +137,7 @@ enum class AppTheme(val key: String, val label: String, val palette: VaultPalett
             primary = Color(0xFF111111),
             onPrimary = Color(0xFFFFFFFF),
             accent = Color(0xFF111111),
+            onAccent = Color(0xFFFFFFFF),
             highlight = Color(0xFFFFFFFF),
             emerald = Color(0xFF137638),
             textPrimary = Color(0xFF111111),
@@ -151,6 +157,7 @@ enum class AppTheme(val key: String, val label: String, val palette: VaultPalett
             primary = Color(0xFFFFFFFF),
             onPrimary = Color(0xFF000000),
             accent = Color(0xFFFFFFFF),
+            onAccent = Color(0xFF000000),
             highlight = Color(0xFFFFFFFF),
             emerald = Color(0xFF22C55E),
             textPrimary = Color(0xFFFFFFFF),
@@ -175,14 +182,17 @@ val VaultSurfaceElevated: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.surfaceElevated
 val VaultGold: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.gold
-/** Behind [VaultOnPrimary]: main buttons, chosen filters, the scan button. */
+/** Behind [VaultOnPrimary]: main buttons, chosen filters. */
 val VaultPrimary: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.primary
 val VaultOnPrimary: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.onPrimary
-/** The same colour as a line, an icon or text. */
+/** A contrasting colour, for lines, icons, text and what should stand out. */
 val VaultAccent: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.accent
+/** On something filled with [VaultAccent]: the scan button, and how much is new. */
+val VaultOnAccent: Color
+    @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.onAccent
 /** The accent on something dark whatever the theme: the camera, and the tour's shade. */
 val VaultHighlight: Color
     @Composable @ReadOnlyComposable get() = LocalVaultPalette.current.highlight

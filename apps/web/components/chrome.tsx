@@ -150,7 +150,7 @@ export function NotificationsLink({ slug }: { slug: GameSlug }) {
     >
       <Icon name="bell" className="size-[18px]" />
       {count > 0 && (
-        <span className="badge absolute -top-1.5 -right-1.5 min-w-[18px] rounded-full bg-primary px-1 text-center font-mono text-[11px] leading-[18px] font-semibold text-on-primary">
+        <span className="badge absolute -top-1.5 -right-1.5 min-w-[18px] rounded-full bg-accent px-1 text-center font-mono text-[11px] leading-[18px] font-semibold text-on-accent">
           {count > 99 ? '99+' : count}
         </span>
       )}
@@ -178,7 +178,7 @@ export function NavBar({ slug }: { slug: GameSlug }) {
           aria-current={key === tab ? 'page' : undefined}
           className={`press relative flex h-12 flex-1 items-center justify-center rounded-full ${
             key === 'scan'
-              ? 'bg-primary text-on-primary'
+              ? 'bg-accent text-on-accent'
               : 'text-muted hover:text-ink aria-[current]:bg-accent/16 aria-[current]:text-accent'
           }`}
         >

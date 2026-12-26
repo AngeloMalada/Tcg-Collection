@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,7 +68,11 @@ private fun ThemeOption(theme: AppTheme, isSelected: Boolean, onSelect: () -> Un
                     .border(1.dp, palette.textMuted, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Box(Modifier.size(12.dp).background(palette.primary, CircleShape))
+                Box(
+                    Modifier
+                        .size(14.dp)
+                        .background(Brush.horizontalGradient(0.5f to palette.primary, 0.5f to palette.accent), CircleShape)
+                )
             }
             Text(
                 text = theme.label,

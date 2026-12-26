@@ -33,6 +33,7 @@ describe('themes', () => {
       }
     }
     expect(contrast(colors['on-primary']!, colors.primary!)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(colors['on-accent']!, colors.accent!)).toBeGreaterThanOrEqual(4.5)
   })
 
   it('keeps the choice people made before there were themes', () => {

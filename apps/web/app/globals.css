@@ -14,13 +14,15 @@
   --ink: #f6f2ff;
   --dim: #b6aad0;
   --muted: #9a8db8;
-  /* Behind on-primary: main buttons, chosen filters, the scan button. */
+  /* Behind on-primary: main buttons, chosen filters. */
   --primary: #7b3ff2;
   --on-primary: #ffffff;
-  /* The same colour as a line, an icon or text. */
-  --accent: #a97cff;
+  /* A contrasting colour, for lines, icons, text and what should stand out. */
+  --accent: #c6f135;
+  /* On something filled with the accent: the scan button, and how much is new. */
+  --on-accent: #0d0818;
   /* The accent on something dark whatever the theme: the camera, and the tour’s shade. */
-  --highlight: #a97cff;
+  --highlight: #c6f135;
   --gold: #f59e0b;
   --emerald: #22c55e;
   --danger: #f87171;
@@ -36,8 +38,9 @@
   --muted: #b39a86;
   --primary: #c2410c;
   --on-primary: #ffffff;
-  --accent: #fb923c;
-  --highlight: #fb923c;
+  --accent: #38bdf8;
+  --on-accent: #140c06;
+  --highlight: #38bdf8;
   --gold: #facc15;
   --emerald: #22c55e;
   --danger: #f87171;
@@ -53,9 +56,10 @@
   --muted: #8c9dbb;
   --primary: #2563eb;
   --on-primary: #ffffff;
-  --accent: #60a5fa;
-  --highlight: #60a5fa;
-  --gold: #f59e0b;
+  --accent: #fb923c;
+  --on-accent: #070d1a;
+  --highlight: #fb923c;
+  --gold: #facc15;
   --emerald: #22c55e;
   --danger: #f87171;
 }
@@ -70,8 +74,9 @@
   --muted: #8aab96;
   --primary: #15803d;
   --on-primary: #ffffff;
-  --accent: #4ade80;
-  --highlight: #4ade80;
+  --accent: #f472b6;
+  --on-accent: #07130c;
+  --highlight: #f472b6;
   --gold: #f59e0b;
   --emerald: #22c55e;
   --danger: #f87171;
@@ -88,6 +93,7 @@
   --primary: #111111;
   --on-primary: #ffffff;
   --accent: #111111;
+  --on-accent: #ffffff;
   --highlight: #ffffff;
   --gold: #a84d08;
   --emerald: #137638;
@@ -105,6 +111,7 @@
   --primary: #ffffff;
   --on-primary: #000000;
   --accent: #ffffff;
+  --on-accent: #000000;
   --highlight: #ffffff;
   --gold: #f59e0b;
   --emerald: #22c55e;
@@ -125,6 +132,7 @@
   --color-emerald: var(--emerald);
   --color-danger: var(--danger);
   --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
   --color-highlight: var(--highlight);
 }
 

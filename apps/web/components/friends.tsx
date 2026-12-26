@@ -25,7 +25,7 @@ export function ListsOrFriends({ slug, open, news }: { slug: GameSlug; open: 'li
         >
           {key === 'lists' ? 'Lists' : 'Friends'}
           {key === 'friends' && news > 0 && (
-            <span className="rounded-full bg-primary px-1.5 text-xs font-semibold text-on-primary">
+            <span className="rounded-full bg-accent px-1.5 text-xs font-semibold text-on-accent">
               {news}
               <span className="sr-only"> unread messages and requests</span>
             </span>

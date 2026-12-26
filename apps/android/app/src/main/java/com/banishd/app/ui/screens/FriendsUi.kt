@@ -64,6 +64,8 @@ import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.VaultEmerald
+import com.banishd.app.ui.theme.VaultAccent
+import com.banishd.app.ui.theme.VaultOnAccent
 import com.banishd.app.ui.theme.VaultOnPrimary
 import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
@@ -107,14 +109,14 @@ fun ListsOrFriends(showsFriends: Boolean, news: Int, onSelect: (friends: Boolean
                         )
                         if (isFriends && news > 0) {
                             Surface(
-                                color = VaultPrimary,
+                                color = VaultAccent,
                                 shape = CircleShape,
                                 modifier = Modifier.semantics { contentDescription = "$news unread messages and requests" }
                             ) {
                                 Text(
                                     text = "$news",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = VaultOnPrimary,
+                                    color = VaultOnAccent,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
                                 )
                             }
