@@ -2,6 +2,7 @@ package com.banishd.app.ui.viewmodel
 
 import com.banishd.app.data.local.entity.TcgCardEntity
 import com.banishd.app.data.local.model.CardWithCollection
+import com.banishd.app.data.model.CopyKind
 import com.banishd.app.data.model.TcgGame
 import com.banishd.app.data.remote.CardPrice
 import org.junit.Assert.assertEquals
@@ -79,6 +80,10 @@ class UniqueCardsTest {
         assertEquals(
             "base",
             UniqueCards.cardIdToDecrement("base", members.map { if (it.card.id == "base") it.copy(ownedQuantity = 1) else it })
+        )
+        assertEquals(
+            "showcase",
+            UniqueCards.cardIdToDecrement("base", members.map { if (it.card.id == "showcase") it.copy(foilQuantity = 1) else it }, CopyKind.FOIL)
         )
         assertNull(UniqueCards.cardIdToDecrement("base", members.map { it.copy(ownedQuantity = 0) }))
     }

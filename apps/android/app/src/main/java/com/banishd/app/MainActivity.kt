@@ -100,6 +100,8 @@ import com.banishd.app.ui.components.CardDetailBottomSheet
 import com.banishd.app.ui.components.CardListActions
 import com.banishd.app.ui.components.LocalCardPrices
 import com.banishd.app.ui.components.LocalOpenOnCardmarket
+import com.banishd.app.ui.screens.Trouble
+import com.banishd.app.ui.screens.TroubleDialog
 import com.banishd.app.ui.screens.LocalPriceSource
 import com.banishd.app.ui.components.TopLeftGameSelector
 import com.banishd.app.data.remote.Portfolio
@@ -410,8 +412,11 @@ private fun BanishdRoot(
     val openFriend by friendsViewModel.open.collectAsState()
     val isChangingFriends by friendsViewModel.isBusy.collectAsState()
     var showsFriends by rememberSaveable { mutableStateOf(false) }
+    /** Whom the user is about to block or report. */
+    var trouble by remember { mutableStateOf<Pair<String, Trouble>?>(null) }
 
     val importPreview by transferViewModel.preview.collectAsState()
+    val lastImport by transferViewModel.lastImport.collectAsState()
 
     val market by cardmarketViewModel.state.collectAsState()
 
@@ -634,6 +639,8 @@ private fun BanishdRoot(
                         onAddPreconToCollection = viewModel::addPreconToCollection,
                         onRemovePreconFromCollection = viewModel::removePreconFromCollection,
                         onCreateCustomPrecon = viewModel::createCustomPrecon,
+                        onChangeCustomPrecon = viewModel::changeCustomPrecon,
+                        onDeleteCustomPrecon = viewModel::deleteCustomPrecon,
                         onToggleSetFavorite = viewModel::toggleSetFavorite,
                         onTogglePreconFavorite = viewModel::togglePreconFavorite,
                         ranking = if (selectedGame == TcgGame.MTG) magicRanking else ranking,
@@ -799,6 +806,7 @@ private fun BanishdRoot(
                         range = portfolioRange,
                         onSelectRange = portfolioViewModel::selectRange,
                         onOpenCard = listsViewModel::showDetails,
+                        onShowAll = { portfolioViewModel.showAll(selectedGame) },
                         onRetry = { portfolioViewModel.load(selectedGame, portfolioRange) },
                         onSignIn = viewModel::showAccountSheet,
                         bottomContentPadding = floatingBarClearance
@@ -841,6 +849,8 @@ private fun BanishdRoot(
                                 onRemove = { friendsViewModel.remove(it, viewModel::showBanner) },
                                 onOpen = { navController.navigate("friend/${Uri.encode(it)}") { launchSingleTop = true } },
                                 onChat = ::openChat,
+                                onTrouble = { name, kind -> trouble = name to kind },
+                                onUnblock = { friendsViewModel.unblock(it, viewModel::showBanner) },
                                 onSignIn = viewModel::showAccountSheet,
                                 onRetry = friendsViewModel::refresh,
                                 bottomContentPadding = floatingBarClearance
@@ -887,6 +897,7 @@ private fun BanishdRoot(
                         onRemove = {
                             friendsViewModel.remove(name, viewModel::showBanner, onDone = { navController.popBackStack() })
                         },
+                        onTrouble = { trouble = name to it },
                         onRetry = { friendsViewModel.openFriend(name, game) },
                         bottomContentPadding = floatingBarClearance
                     )
@@ -916,6 +927,7 @@ private fun BanishdRoot(
                         onDelete = { chatViewModel.delete(name, it, viewModel::showBanner) },
                         onOlder = { chatViewModel.loadOlder(name, viewModel::showBanner) },
                         onRetry = { attempt++ },
+                        onTrouble = { trouble = name to it },
                         bottomContentPadding = floatingBarClearance
                     )
                 }
@@ -1006,8 +1018,10 @@ private fun BanishdRoot(
                         transferSettings = {
                             TransferSettings(
                                 game = selectedGame,
+                                lastImport = lastImport,
                                 onExport = { transferViewModel.export(selectedGame, it, viewModel::showBanner) },
-                                onImport = { transferViewModel.read(selectedGame, it) }
+                                onImport = { transferViewModel.read(selectedGame, it) },
+                                onUndoImport = { transferViewModel.undoImport(viewModel::showBanner) }
                             )
                         },
                         bottomContentPadding = floatingBarClearance
@@ -1068,9 +1082,27 @@ private fun BanishdRoot(
         CardDetailBottomSheet(
             item = item,
             onDismiss = listsViewModel::hideDetails,
-            onAdjustQuantity = { viewModel.adjustCardQuantity(item.card.id, it) },
+            onAdjustQuantity = { delta, kind -> viewModel.adjustCardQuantity(item.card.id, delta, kind) },
             onToggleFavorite = { viewModel.toggleCardFavorite(item.card.id) },
             lists = cardLists
+        )
+    }
+
+    trouble?.let { (name, kind) ->
+        // Away from the screens of someone who is no friend any more.
+        val leave = {
+            trouble = null
+            if (!isTopLevel && !navController.popBackStack(TopLevelTab.LISTS.route, inclusive = false)) navController.popBackStack()
+        }
+        TroubleDialog(
+            name = name,
+            trouble = kind,
+            isBusy = isChangingFriends,
+            onBlock = { friendsViewModel.block(name, viewModel::showBanner, onDone = { leave() }) },
+            onReport = { reason, blocks ->
+                friendsViewModel.report(name, reason, blocks, viewModel::showBanner, onDone = { if (blocks) leave() else trouble = null })
+            },
+            onDismiss = { trouble = null }
         )
     }
 

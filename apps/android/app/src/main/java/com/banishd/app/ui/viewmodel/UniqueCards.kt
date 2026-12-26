@@ -3,6 +3,7 @@ package com.banishd.app.ui.viewmodel
 import com.banishd.app.data.local.model.CardWithCollection
 import com.banishd.app.data.local.model.CollectionStats
 import com.banishd.app.data.local.model.SetWithProgress
+import com.banishd.app.data.model.CopyKind
 
 /**
  * "Unique cards only" mode: every printing of the same card within a set (alternate art,
@@ -47,13 +48,14 @@ object UniqueCards {
 
     /**
      * Which printing a "-1" on a condensed entry should remove: the base printing if it is
-     * owned, otherwise the owned variant with the highest collector number.
+     * owned, otherwise the owned variant with the highest collector number. With a [kind], only
+     * copies of that kind count.
      */
-    fun cardIdToDecrement(representativeId: String, members: List<CardWithCollection>): String? {
-        members.firstOrNull { it.card.id == representativeId && it.ownedQuantity > 0 }
+    fun cardIdToDecrement(representativeId: String, members: List<CardWithCollection>, kind: CopyKind? = null): String? {
+        members.firstOrNull { it.card.id == representativeId && it.copies(kind) > 0 }
             ?.let { return it.card.id }
         return members
-            .filter { it.ownedQuantity > 0 }
+            .filter { it.copies(kind) > 0 }
             .maxWithOrNull(basePrintingOrder)
             ?.card?.id
     }

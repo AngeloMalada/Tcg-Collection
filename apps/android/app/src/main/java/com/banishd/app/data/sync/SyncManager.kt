@@ -6,6 +6,7 @@ import androidx.room.invalidationTrackerFlow
 import androidx.room.withTransaction
 import com.banishd.app.data.local.TcgDatabase
 import com.banishd.app.data.local.entity.CollectionEntryEntity
+import com.banishd.app.data.local.entity.SentChangeEntity
 import com.banishd.app.data.local.entity.SyncItemEntity
 import com.banishd.app.data.local.entity.SyncStateEntity
 import com.banishd.app.data.model.CustomPrecon
@@ -29,6 +30,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerializationException
 import java.io.IOException
+import java.util.UUID
 
 /** Something the user has to know or decide; [message] is written for them. */
 class SyncException(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -165,7 +167,7 @@ class SyncManager(
         signedIn = false
         database.withTransaction {
             for (deck in dao.getCustomPrecons()) {
-                dao.deleteCustomPrecon(deck.id, CustomPrecon.setIdFor(deck.game, deck.id))
+                database.tcgDao().deleteCustomDeck(deck.id, CustomPrecon.setIdFor(deck.game, deck.id))
             }
             dao.clearCollection()
             dao.clearLists()
@@ -173,6 +175,8 @@ class SyncManager(
             dao.clearSetFavorites()
             dao.clearCardFavorites()
             dao.clearPreconMarks()
+            dao.clearLastImport()
+            dao.clearSentChanges()
             dao.clearSyncItems()
             dao.clearState()
         }
@@ -218,15 +222,20 @@ class SyncManager(
 
     private suspend fun exchange() {
         val joinedRev = dao.getState()?.rev ?: return
+        // The last answer may not have come: the server might have these changes, or not.
+        val unanswered = dao.getSentChanges()
+        if (unanswered.isNotEmpty()) {
+            val changes = unanswered.mapNotNull { sent -> SyncKind.of(sent.kind)?.let { SyncKey(it, sent.key) to sent.data } }.toMap()
+            exchangeOnce(changes, unanswered.first().batch)
+        }
         applyWaitingItems()
         // On joining an account, look at what it already has before uploading anything.
         if (joinedRev == 0) takeSnapshot()
-        var changes = localChanges()
         do {
-            val batch = changes.entries.take(BATCH_SIZE).associate { it.key to it.value }
-            exchangeOnce(batch)
-            changes = changes - batch.keys
-        } while (changes.isNotEmpty())
+            // Looked up each time, as an answer can change what is here.
+            val changes = localChanges()
+            exchangeOnce(changes.entries.take(BATCH_SIZE).associate { it.key to it.value }, UUID.randomUUID().toString())
+        } while (changes.size > BATCH_SIZE)
     }
 
     /**
@@ -246,42 +255,58 @@ class SyncManager(
                 val mine = local[key]
                 val applied = when {
                     key !in edited || remote == null -> writeLocal(key, remote)
-                    key in synced || mine == null -> true // changed or removed here: the upload that follows says so
+                    key in synced -> keepEdit(key, remote, synced[key]?.data, mine)
+                    mine == null -> true
                     else -> writeLocal(key, SyncItems.merge(key.kind, mine, remote))
                 }
                 remember(key, remote, applied)
             }
             // Removed elsewhere, unless it was changed here since.
             for (key in synced.keys - items.map { it.first }.toSet()) {
-                if (local[key] == null || key !in edited) writeLocal(key, null)
+                if (key in edited) keepEdit(key, null, synced[key]?.data, local[key]) else writeLocal(key, null)
                 remember(key, null, applied = true)
             }
             dao.setState(state.copy(rev = response.rev))
         }
     }
 
+    /** Puts what was changed here since [base], into [mine], on top of what the account has. The next upload says so. */
+    private suspend fun keepEdit(key: SyncKey, remote: String?, base: String?, mine: String?): Boolean {
+        val kept = SyncItems.rebase(key.kind, current = remote, base = base, data = mine)
+        if (kept != mine) writeLocal(key, kept)
+        return true
+    }
+
     private suspend fun callSync(request: SyncRequest) = try {
         api.sync(currentToken() ?: throw SyncException("Your session has ended. Please sign in again."), request)
     } catch (e: ApiException) {
         if (e.status == 401) endSession()
+        // Refused for what is in it, so nothing of it was stored: the next sync starts from what is here by then.
+        else if (e.status in 400..499 && e.status !in listOf(408, 429)) dao.clearSentChanges()
         throw e
     }
 
-    private suspend fun exchangeOnce(changes: Map<SyncKey, String?>) {
+    /** Sends [changes] and takes over what is new in the account, on top of which stays what is changed here meanwhile. */
+    private suspend fun exchangeOnce(changes: Map<SyncKey, String?>, batch: String) {
         val state = dao.getState() ?: return
-        val before = readLocal()
-        val response =
-            callSync(SyncRequest(state.rev, changes.map { (key, data) -> SyncItems.toApi(key, data) }))
+        val base = syncedItems()
+        if (changes.isNotEmpty()) {
+            dao.insertSentChanges(changes.map { (key, data) -> SentChangeEntity(key.kind.wireName, key.key, data, batch) })
+        }
+        val sent = changes.map { (key, data) -> SyncItems.toApi(key, data, base[key]?.data) }
+        val response = callSync(SyncRequest(state.rev, sent, batch.takeIf { changes.isNotEmpty() }))
         database.withTransaction {
             for ((key, data) in changes) remember(key, data, applied = true)
-            val now = readLocal()
+            val edited = localChanges()
+            val known = syncedItems()
+            val local = readLocal()
             for ((key, item) in response.items.inApplyOrder()) {
                 val remote = SyncItems.canonical(key.kind, item)
-                // Edited here while the request was under way: keep it, the next sync uploads it.
-                val applied = now[key] != before[key] || writeLocal(key, remote)
+                val applied = if (key in edited) keepEdit(key, remote, known[key]?.data, local[key]) else writeLocal(key, remote)
                 remember(key, remote, applied)
             }
             dao.setState(state.copy(rev = response.rev))
+            dao.clearSentChanges()
         }
     }
 
@@ -369,7 +394,7 @@ class SyncManager(
             SyncKind.CUSTOM_PRECON -> {
                 if (data == null) {
                     database.tcgDao().getPreconById(id)?.let {
-                        dao.deleteCustomPrecon(id, CustomPrecon.setIdFor(it.game, id))
+                        database.tcgDao().deleteCustomDeck(id, CustomPrecon.setIdFor(it.game, id))
                     }
                 } else {
                     repository.saveCustomPrecon(id, SyncItems.decode(key.kind, data))
@@ -384,12 +409,15 @@ class SyncManager(
         }
     }
 
-    /** Whether the catalog row that carries this mark is here; other kinds have rows of their own. */
+    /**
+     * Whether the catalog row that carries this mark is here; other kinds have rows of their own. Decks
+     * that were typed in are only missing when the user deleted them.
+     */
     private suspend fun targetExists(key: SyncKey): Boolean = when (key.kind) {
         SyncKind.COLLECTION, SyncKind.CARD_LIST, SyncKind.LIST_CARD, SyncKind.CUSTOM_PRECON -> true
         SyncKind.FAVORITE_SET -> dao.hasSet(key.key)
-        SyncKind.FAVORITE_CARD -> dao.hasCard(key.key)
-        SyncKind.FAVORITE_PRECON, SyncKind.PRECON_OWNED -> dao.hasPrecon(key.key)
+        SyncKind.FAVORITE_CARD -> key.key.startsWith("custom:") || dao.hasCard(key.key)
+        SyncKind.FAVORITE_PRECON, SyncKind.PRECON_OWNED -> key.key.startsWith(CustomPrecon.PRECON_PREFIX) || dao.hasPrecon(key.key)
     }
 
     private suspend fun refreshAccount() {

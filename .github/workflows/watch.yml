@@ -1,0 +1,42 @@
+name: Watch the daily jobs
+
+# After the crons in apps/api/vercel.json. GitHub mails whoever an issue is assigned to.
+on:
+  schedule:
+    - cron: "17 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Ask the API how it is
+        run: |
+          # Opens an issue, unless there is an open one with this title.
+          tell() {
+            if [ "$(gh issue list --state open --search "in:title \"$1\"" --json number --jq length)" = 0 ]; then
+              gh issue create --title "$1" --body "$2" --assignee "$GITHUB_REPOSITORY_OWNER"
+            fi
+          }
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if ! status=$(curl -fsS --retry 5 --retry-delay 20 --retry-all-errors https://api.banishd.app/v1/status); then
+            tell "The API does not answer" "https://api.banishd.app/v1/status failed, see $run. Close this once it works again."
+            exit 0
+          fi
+          echo "$status"
+          late=$(jq -r '.jobs[] | select(.ok | not) | "- \(.name), which last worked \(.succeededAt // "never")"' <<< "$status")
+          if [ -n "$late" ]; then
+            tell "A daily job of the API failed" "$late
+
+          The logs of banishd-api on Vercel say why. Close this once it works again."
+          fi
+          if [ "$(jq .openReports <<< "$status")" -gt 0 ]; then
+            tell "Someone was reported" "Read it in the reports table of the database on Neon: \`select * from reports where closed_at is null\`. Once dealt with: \`update reports set closed_at = now() where id = …\`. Then close this."
+          fi

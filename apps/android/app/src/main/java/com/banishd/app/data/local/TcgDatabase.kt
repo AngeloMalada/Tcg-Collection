@@ -12,9 +12,11 @@ import com.banishd.app.data.local.dao.SyncDao
 import com.banishd.app.data.local.dao.TcgDao
 import com.banishd.app.data.local.entity.CardListEntity
 import com.banishd.app.data.local.entity.CollectionEntryEntity
+import com.banishd.app.data.local.entity.LastImportEntity
 import com.banishd.app.data.local.entity.ListCardEntity
 import com.banishd.app.data.local.entity.PreconCardEntity
 import com.banishd.app.data.local.entity.PreconDeckEntity
+import com.banishd.app.data.local.entity.SentChangeEntity
 import com.banishd.app.data.local.entity.SyncItemEntity
 import com.banishd.app.data.local.entity.SyncStateEntity
 import com.banishd.app.data.local.entity.TcgCardEntity
@@ -46,9 +48,11 @@ class TcgConverters {
         CardListEntity::class,
         ListCardEntity::class,
         SyncItemEntity::class,
-        SyncStateEntity::class
+        SyncStateEntity::class,
+        SentChangeEntity::class,
+        LastImportEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 @TypeConverters(TcgConverters::class)
@@ -174,9 +178,23 @@ abstract class TcgDatabase : RoomDatabase() {
             }
         }
 
+        // Changes that wait for an answer, and what the last import added.
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `sync_sent` (`kind` TEXT NOT NULL, `key` TEXT NOT NULL, `data` TEXT, " +
+                        "`batch` TEXT NOT NULL, PRIMARY KEY(`kind`, `key`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `last_import` (`cardId` TEXT NOT NULL, `quantity` INTEGER NOT NULL, " +
+                        "`foilQuantity` INTEGER NOT NULL, `importedAt` INTEGER NOT NULL, PRIMARY KEY(`cardId`))"
+                )
+            }
+        }
+
         internal val MIGRATIONS = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, NamedListsMigration, MIGRATION_7_8, MIGRATION_8_9,
-            MIGRATION_9_10
+            MIGRATION_9_10, MIGRATION_10_11
         )
 
         fun getInstance(context: Context): TcgDatabase {

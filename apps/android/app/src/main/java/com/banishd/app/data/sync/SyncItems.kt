@@ -12,6 +12,8 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 
 /*
  * How the user's data travels to their account: one item per thing they own or marked, identified
@@ -49,15 +51,20 @@ class FlagData
 data class OwnedData(val count: Int)
 
 /** Listed in the order items must be applied: custom decks first, as other items refer to them. */
-enum class SyncKind(val wireName: String, val serializer: KSerializer<*>) {
+enum class SyncKind(
+    val wireName: String,
+    val serializer: KSerializer<*>,
+    /** Whether changes on several devices add up. */
+    val isCounted: Boolean = false
+) {
     CUSTOM_PRECON("custom_precon", CustomPrecon.serializer()),
-    COLLECTION("collection", CollectionData.serializer()),
+    COLLECTION("collection", CollectionData.serializer(), isCounted = true),
     CARD_LIST("card_list", CardListData.serializer()),
-    LIST_CARD("list_card", ListCardData.serializer()),
+    LIST_CARD("list_card", ListCardData.serializer(), isCounted = true),
     FAVORITE_SET("fav_set", FlagData.serializer()),
     FAVORITE_PRECON("fav_precon", FlagData.serializer()),
     FAVORITE_CARD("fav_card", FlagData.serializer()),
-    PRECON_OWNED("precon_owned", OwnedData.serializer());
+    PRECON_OWNED("precon_owned", OwnedData.serializer(), isCounted = true);
 
     companion object {
         fun of(wireName: String): SyncKind? = entries.find { it.wireName == wireName }
@@ -82,8 +89,42 @@ object SyncItems {
     fun canonical(kind: SyncKind, item: ApiItem): String? =
         item.data?.let { encode(kind, decode<Any>(kind, it.toString())) }
 
-    fun toApi(key: SyncKey, data: String?) =
-        ApiItem(key.kind.wireName, key.key, data?.let(json::parseToJsonElement))
+    /** A change for the server. For what is counted it says what it started from, so that only the difference counts. */
+    fun toApi(key: SyncKey, data: String?, base: String?): ApiItem {
+        fun parsed(text: String?): JsonElement? = text?.let(json::parseToJsonElement)
+        return ApiItem(key.kind.wireName, key.key, parsed(data), base = if (key.kind.isCounted) parsed(base) ?: JsonNull else null)
+    }
+
+    /**
+     * What becomes of the [current] copy of an item when a device made [data] of what was [base]. The
+     * server does the same, in rebase() in items.ts. What is not counted is as the device has it.
+     */
+    fun rebase(kind: SyncKind, current: String?, base: String?, data: String?): String? = when (kind) {
+        SyncKind.COLLECTION -> {
+            val (now, from, to) = listOf(current, base, data).map { text -> text?.let { decode<CollectionData>(kind, it) } }
+            fun count(of: (CollectionData) -> Int) = (now?.let(of) ?: 0) + (to?.let(of) ?: 0) - (from?.let(of) ?: 0)
+            val quantity = count { it.quantity }
+            if (quantity <= 0) null
+            else encode(
+                kind,
+                CollectionData(
+                    quantity, count { it.foilQuantity }.coerceIn(0, quantity),
+                    maxOf(now?.updatedAt ?: 0, to?.updatedAt ?: System.currentTimeMillis())
+                )
+            )
+        }
+        SyncKind.PRECON_OWNED -> {
+            val (now, from, to) = listOf(current, base, data).map { text -> text?.let { decode<OwnedData>(kind, it).count } ?: 0 }
+            (now + to - from).takeIf { it > 0 }?.let { encode(kind, OwnedData(it)) }
+        }
+        // Whoever takes a card off a list wants it gone, however many there are.
+        SyncKind.LIST_CARD -> data?.let { text ->
+            val to = decode<ListCardData>(kind, text)
+            val (now, from) = listOf(current, base).map { other -> other?.let { decode<ListCardData>(kind, it).quantity } ?: 0 }
+            (now + to.quantity - from).takeIf { it > 0 }?.let { encode(kind, to.copy(quantity = it)) }
+        }
+        else -> data
+    }
 
     fun CollectionEntryEntity.toData() = CollectionData(quantity, foilQuantity, updatedAt)
 

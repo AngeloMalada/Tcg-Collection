@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import com.banishd.app.data.local.entity.CardListEntity
 import com.banishd.app.data.local.entity.CollectionEntryEntity
+import com.banishd.app.data.local.entity.LastImportEntity
 import com.banishd.app.data.local.entity.ListCardEntity
 import com.banishd.app.data.local.entity.PreconCardEntity
 import com.banishd.app.data.local.entity.PreconDeckEntity
@@ -17,6 +18,9 @@ import com.banishd.app.data.local.model.CardListWithCount
 import com.banishd.app.data.local.model.CardOnList
 import com.banishd.app.data.local.model.CardWithCollection
 import com.banishd.app.data.local.model.CollectionStats
+import com.banishd.app.data.local.model.CustomDeck
+import com.banishd.app.data.local.model.ImportedCard
+import com.banishd.app.data.local.model.LastImport
 import com.banishd.app.data.local.model.NameCount
 import com.banishd.app.data.local.model.PreconCardDetail
 import com.banishd.app.data.local.model.PreconWithSummary
@@ -188,48 +192,68 @@ interface TcgDao {
     @Query("DELETE FROM collection_entries WHERE cardId = :cardId")
     suspend fun deleteCollectionEntry(cardId: String)
 
+    /** Adds copies, or takes them away if negative: [quantity] in all, [foil] of them foil. Foil ones go last if that is not said. */
     @Transaction
-    suspend fun adjustCardQuantity(cardId: String, delta: Int) {
-        val existing = getCollectionEntry(cardId)
-        val newQty = (existing?.quantity ?: 0) + delta
-        if (newQty <= 0) {
-            deleteCollectionEntry(cardId)
-        } else {
-            upsertCollectionEntry(
-                CollectionEntryEntity(
-                    cardId = cardId,
-                    quantity = newQty,
-                    foilQuantity = existing?.foilQuantity ?: 0,
-                    updatedAt = System.currentTimeMillis()
-                )
-            )
-        }
+    suspend fun changeCopies(cardId: String, quantity: Int, foil: Int) {
+        val before = getCollectionEntry(cardId)
+        setCopies(cardId, (before?.quantity ?: 0) + quantity, (before?.foilQuantity ?: 0) + foil)
     }
 
+    suspend fun setCopies(cardId: String, quantity: Int, foil: Int) {
+        if (quantity <= 0) deleteCollectionEntry(cardId)
+        else upsertCollectionEntry(CollectionEntryEntity(cardId, quantity, foil.coerceIn(0, quantity)))
+    }
+
+    suspend fun adjustCardQuantity(cardId: String, delta: Int) = changeCopies(cardId, delta, foil = 0)
+
     @Transaction
-    suspend fun importCards(sets: List<TcgSetEntity>, cards: List<Pair<TcgCardEntity, Int>>, replace: Boolean) {
+    suspend fun setCardQuantity(cardId: String, quantity: Int) =
+        setCopies(cardId, quantity, getCollectionEntry(cardId)?.foilQuantity ?: 0)
+
+    /** Adds a copy of a card that may be new to the catalog. */
+    @Transaction
+    suspend fun addFoundCard(set: TcgSetEntity, card: TcgCardEntity) {
+        insertSetsIgnore(listOf(set))
+        upsertCards(listOf(card))
+        adjustCardQuantity(card.id, 1)
+    }
+
+    /** Remembers what it did, for [undoImport]. */
+    @Transaction
+    suspend fun importCards(sets: List<TcgSetEntity>, cards: List<ImportedCard>, replace: Boolean) {
         insertSetsIgnore(sets)
-        upsertCards(cards.map { it.first })
-        for ((card, quantity) in cards) {
-            if (replace) setCardQuantity(card.id, quantity) else adjustCardQuantity(card.id, quantity)
+        upsertCards(cards.map { it.card })
+        val before = cards.map { it.card.id }.distinct().associateWith { getCollectionEntry(it) }
+        for ((card, quantity, foil) in cards) {
+            if (replace) setCopies(card.id, quantity, foil) else changeCopies(card.id, quantity, foil)
         }
+        val now = System.currentTimeMillis()
+        clearLastImport()
+        insertLastImport(before.map { (id, had) ->
+            val has = getCollectionEntry(id)
+            LastImportEntity(
+                id, (has?.quantity ?: 0) - (had?.quantity ?: 0), (has?.foilQuantity ?: 0) - (had?.foilQuantity ?: 0), now
+            )
+        })
     }
 
+    @Query("SELECT * FROM last_import")
+    suspend fun getLastImport(): List<LastImportEntity>
+
+    @Query("SELECT importedAt, COUNT(*) AS cards FROM last_import GROUP BY importedAt LIMIT 1")
+    fun observeLastImport(): Flow<LastImport?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLastImport(changes: List<LastImportEntity>)
+
+    @Query("DELETE FROM last_import")
+    suspend fun clearLastImport()
+
+    /** Takes back what the last import did. Changes made since then stay. */
     @Transaction
-    suspend fun setCardQuantity(cardId: String, quantity: Int) {
-        if (quantity <= 0) {
-            deleteCollectionEntry(cardId)
-        } else {
-            val existing = getCollectionEntry(cardId)
-            upsertCollectionEntry(
-                CollectionEntryEntity(
-                    cardId = cardId,
-                    quantity = quantity,
-                    foilQuantity = existing?.foilQuantity ?: 0,
-                    updatedAt = System.currentTimeMillis()
-                )
-            )
-        }
+    suspend fun undoImport() {
+        for (change in getLastImport()) changeCopies(change.cardId, -change.quantity, -change.foilQuantity)
+        clearLastImport()
     }
 
     @Query(
@@ -586,5 +610,80 @@ interface TcgDao {
         for (deckCard in deckCards) {
             adjustCardQuantity(deckCard.cardId, -deckCard.quantityInDeck)
         }
+    }
+
+    // --- Decks the user typed in. Their cards belong to them alone. ---
+
+    @Transaction
+    suspend fun insertCustomDeck(deck: CustomDeck) {
+        upsertSet(deck.set)
+        upsertCards(deck.cards)
+        upsertPrecon(deck.precon)
+        insertPreconCards(deck.contents)
+    }
+
+    @Query("DELETE FROM precon_decks WHERE id = :id")
+    suspend fun deletePrecon(id: String)
+
+    @Query("DELETE FROM tcg_cards WHERE setId = :setId")
+    suspend fun deleteCardsOfSet(setId: String)
+
+    @Query("DELETE FROM tcg_sets WHERE id = :setId")
+    suspend fun deleteSet(setId: String)
+
+    @Query("DELETE FROM collection_entries WHERE cardId LIKE :setId || ':%'")
+    suspend fun deleteCopiesOfSet(setId: String)
+
+    @Query("DELETE FROM card_list_cards WHERE cardId LIKE :setId || ':%'")
+    suspend fun deleteListedOfSet(setId: String)
+
+    @Query("SELECT * FROM card_list_cards WHERE cardId = :cardId")
+    suspend fun getListedCopies(cardId: String): List<ListCardEntity>
+
+    /** Only the deck; copies of its cards are items of their own when this comes from the account. */
+    @Transaction
+    suspend fun deleteCustomDeck(preconId: String, setId: String) {
+        clearPreconCards(preconId)
+        deletePrecon(preconId)
+        deleteCardsOfSet(setId)
+        deleteSet(setId)
+    }
+
+    /** The deck, and its cards from the collection and the lists. */
+    @Transaction
+    suspend fun deleteCustomDeckWithCopies(preconId: String, setId: String) {
+        deleteCopiesOfSet(setId)
+        deleteListedOfSet(setId)
+        deleteCustomDeck(preconId, setId)
+    }
+
+    /**
+     * Puts [deck] in the place of [old], with the copies, stars and list entries of the cards in both:
+     * [same] has the old id for the new one. As replaceCustomPrecon does on the server.
+     */
+    @Transaction
+    suspend fun replaceCustomDeck(old: PreconDeckEntity, oldSetId: String, deck: CustomDeck, same: Map<String, String>) {
+        val inOldDeck = getPreconCards(old.id).associate { it.cardId to it.quantityInDeck }
+        val copies = deck.contents.mapNotNull { (_, _, cardId, _, inDeck) ->
+            val oldId = same[cardId]
+            val had = oldId?.let { getCollectionEntry(it) }
+            // Someone may have more or fewer than the decks they own hold; that difference stays.
+            val quantity = (had?.quantity ?: 0) + old.ownedCount * (inDeck - (oldId?.let(inOldDeck::get) ?: 0))
+            if (quantity <= 0) null
+            else CollectionEntryEntity(
+                cardId, quantity, minOf(had?.foilQuantity ?: 0, quantity), had?.updatedAt ?: System.currentTimeMillis()
+            )
+        }
+        val cards = deck.cards.map { card ->
+            card.copy(isFavorite = same[card.id]?.let { getCardById(it) }?.isFavorite == true)
+        }
+        val listed = same.flatMap { (id, oldId) -> getListedCopies(oldId).map { it.copy(entryKey = id, cardId = id) } }
+        deleteCustomDeckWithCopies(old.id, oldSetId)
+        upsertSet(deck.set)
+        upsertCardsRaw(cards)
+        upsertPrecon(deck.precon.copy(ownedCount = old.ownedCount, isFavorite = old.isFavorite))
+        insertPreconCards(deck.contents)
+        copies.forEach { upsertCollectionEntry(it) }
+        upsertListCards(listed)
     }
 }

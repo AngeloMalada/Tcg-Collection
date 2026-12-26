@@ -87,6 +87,7 @@ fun ChatScreen(
     onDelete: (Message) -> Unit,
     onOlder: () -> Unit,
     onRetry: () -> Unit,
+    onTrouble: (Trouble) -> Unit,
     bottomContentPadding: Dp = 24.dp
 ) {
     MakeRoomForKeyboard()
@@ -95,7 +96,7 @@ fun ChatScreen(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.ime.union(WindowInsets(bottom = bottomContentPadding - 8.dp)))
     ) {
-        Header(chat.name, "Chat", TextMuted, onBack)
+        Header(chat.name, "Chat", TextMuted, onBack) { TroubleMenu(chat.name, onTrouble) }
         HorizontalDivider(color = SubtleBorder)
         val page = (chat.page as? Load.Ready)?.value
         when {

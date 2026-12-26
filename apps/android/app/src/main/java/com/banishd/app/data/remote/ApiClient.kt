@@ -34,10 +34,17 @@ data class ApiUser(val id: String, val username: String)
 
 /** One thing the user owns or marked; [data] is null when it was removed. See data/sync/SyncItems.kt. */
 @Serializable
-data class ApiItem(val kind: String, val key: String, val data: JsonElement?)
+data class ApiItem(
+    val kind: String,
+    val key: String,
+    val data: JsonElement?,
+    /** With a change of something counted, what it started from: JsonNull for nothing. Left out of everything else. */
+    val base: JsonElement? = null
+)
 
+/** The server stores the [changes] of a [batch] only once, however often they are sent. */
 @Serializable
-data class SyncRequest(val since: Int, val changes: List<ApiItem>)
+data class SyncRequest(val since: Int, val changes: List<ApiItem>, val batch: String? = null)
 
 @Serializable
 data class SyncResponse(val rev: Int, val items: List<ApiItem>)
@@ -128,7 +135,7 @@ data class EnglishCard(val name: String, val imageUrl: String)
 private data class CardFile(val game: TcgGame, val text: String)
 
 @Serializable
-data class CardInFile(val card: ApiCard, val quantity: Int)
+data class CardInFile(val card: ApiCard, /** Foil ones included. */ val quantity: Int, val foilQuantity: Int = 0)
 
 /** The cards in a file, and its lines that do not say which version of which card they mean. */
 @Serializable
@@ -393,10 +400,13 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
         execute(Request.Builder().url("$WEB_APP/app/account").delete(), token)
     }
 
-    /** The value of the collection now and in the last [days], or since it was first recorded. */
-    suspend fun fetchPortfolio(token: String, game: TcgGame, days: Int?): Portfolio =
+    /** The value of the collection now and in the last [days], or since it was first recorded, with the [top] cards or all. */
+    suspend fun fetchPortfolio(token: String, game: TcgGame, days: Int?, top: Int?): Portfolio =
         get("me", "portfolio", token = token) {
-            addQueryParameter("game", game.name).apply { if (days != null) addQueryParameter("days", "$days") }
+            addQueryParameter("game", game.name).apply {
+                if (days != null) addQueryParameter("days", "$days")
+                if (top != null) addQueryParameter("top", "$top")
+            }
         }
 
     /** What a card costs and cost before. */
@@ -447,7 +457,7 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
         send<JsonElement>("PUT", "me/lists/$listId/people", json.encodeToString(People(people)), token)
     }
 
-    /** Other users whose name contains [query]. */
+    /** Other users whose name contains [query]; only a full name if that is under three letters. */
     suspend fun findPeople(token: String, query: String): List<String> =
         get<People>("me", "people", token = token) { addQueryParameter("q", query) }.people
 
@@ -463,6 +473,20 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
     /** Ends a friendship, declines a request or takes one back. */
     suspend fun removeFriend(token: String, name: String) {
         send<JsonElement>("DELETE", "me/friends/$name", null, token)
+    }
+
+    /** From then on neither can write to, ask or find the other. */
+    suspend fun block(token: String, name: String) {
+        send<JsonElement>("PUT", "me/blocked/$name", "", token)
+    }
+
+    suspend fun unblock(token: String, name: String) {
+        send<JsonElement>("DELETE", "me/blocked/$name", null, token)
+    }
+
+    /** Tells us about [name], with the last messages they wrote to the user. */
+    suspend fun report(token: String, name: String, reason: String) {
+        send<JsonElement>("POST", "me/reports", json.encodeToString(mapOf("name" to name, "reason" to reason)), token)
     }
 
     suspend fun friend(token: String, name: String): Friend = get("me", "friends", name, token = token)

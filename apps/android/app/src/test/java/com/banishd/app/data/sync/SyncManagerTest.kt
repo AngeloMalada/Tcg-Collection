@@ -24,7 +24,11 @@ import com.banishd.app.data.repository.TcgRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -47,6 +51,10 @@ class SyncManagerTest {
         private var rev = 0
         var offline = false
         var sessionEnded = false
+
+        /** Stores the next changes, but the device never hears of it. */
+        var losesAnswer = false
+        private val batches = mutableSetOf<String>()
         val renamed = mutableMapOf<String, String>()
 
         /** Runs while a sync request is under way, after the device has collected its changes. */
@@ -65,15 +73,30 @@ class SyncManagerTest {
             if (offline) throw IOException("no route to host")
             if (sessionEnded) throw ApiException(401, "Please sign in.")
             duringSync().also { duringSync = {} }
-            if (request.changes.isNotEmpty()) rev++
-            for (change in request.changes) {
-                // Postgres does not keep the order of object keys, so neither does this.
-                val data = (change.data as? JsonObject)?.let { JsonObject(it.entries.reversed().associate { e -> e.key to e.value }) }
-                items[change.kind to change.key] = Stored(change.copy(data = data), rev)
+            val known = mutableSetOf<Pair<String, String>>()
+            if (request.changes.isNotEmpty() && request.batch.let { it == null || batches.add(it) }) {
+                rev++
+                for (change in request.changes) {
+                    val kind = SyncKind.of(change.kind)!!
+                    fun canonical(data: JsonElement?) = SyncItems.canonical(kind, change.copy(data = data.takeUnless { it is JsonNull }))
+                    val sent = canonical(change.data)
+                    val stored =
+                        if (change.base == null) sent
+                        else SyncItems.rebase(kind, canonical(data(change.kind, change.key)), canonical(change.base), sent)
+                    if (stored == sent) known += change.kind to change.key
+                    // Postgres does not keep the order of object keys, so neither does this.
+                    val data = stored?.let { text ->
+                        JsonObject(Json.parseToJsonElement(text).jsonObject.entries.reversed().associate { e -> e.key to e.value })
+                    }
+                    items[change.kind to change.key] = Stored(ApiItem(change.kind, change.key, data), rev)
+                }
             }
-            val pushed = request.changes.map { it.kind to it.key }.toSet()
+            if (losesAnswer) {
+                losesAnswer = false
+                throw IOException("connection reset")
+            }
             val news = items.filter { (key, stored) ->
-                stored.rev > request.since && key !in pushed && (request.since > 0 || stored.item.data != null)
+                stored.rev > request.since && key !in known && (request.since > 0 || stored.item.data != null)
             }
             return SyncResponse(rev, news.values.map { it.item })
         }
@@ -217,10 +240,79 @@ class SyncManagerTest {
 
         server.duringSync = { phone.own("mtg:dmu:1", 7) }
         phone.sync.syncNow().getOrThrow()
-        assertEquals(7, phone.owned("mtg:dmu:1"))
+        assertEquals(8, phone.owned("mtg:dmu:1")) // six more here, and one more on the tablet
         phone.sync.syncNow().getOrThrow()
         tablet.sync.syncNow().getOrThrow()
-        assertEquals(7, tablet.owned("mtg:dmu:1"))
+        assertEquals(8, tablet.owned("mtg:dmu:1"))
+    }
+
+    @Test
+    fun copiesAddedOnTwoDevicesAddUp() = runBlocking {
+        val phone = Device().apply { addCatalog(); own("mtg:dmu:1", 1); signInAndSync() }
+        val tablet = Device().apply { addCatalog(); signInAndSync() }
+        phone.dao.changeCopies("mtg:dmu:1", 2, foil = 1)
+        tablet.dao.changeCopies("mtg:dmu:1", 3, foil = 2)
+        phone.dao.changeCopies("mtg:dmu:2", 1, foil = 0)
+        tablet.dao.changeCopies("mtg:dmu:2", 1, foil = 0)
+        for (device in listOf(phone, tablet, phone)) device.sync.syncNow().getOrThrow()
+
+        for (device in listOf(phone, tablet)) {
+            assertEquals(6 to 3, device.dao.getCollectionEntry("mtg:dmu:1")?.run { quantity to foilQuantity })
+            assertEquals(2, device.owned("mtg:dmu:2"))
+        }
+    }
+
+    @Test
+    fun changesWhoseAnswerGotLostAreNotCountedTwice() = runBlocking {
+        val phone = Device().apply { addCatalog(); own("mtg:dmu:1", 1); signInAndSync() }
+        phone.own("mtg:dmu:1", 3)
+        server.losesAnswer = true
+        assertTrue(phone.sync.syncNow().isFailure)
+        phone.own("mtg:dmu:1", 4)
+        val tablet = Device().apply { addCatalog(); signInAndSync() }
+        assertEquals(3, tablet.owned("mtg:dmu:1"))
+        tablet.own("mtg:dmu:1", 5)
+        tablet.sync.syncNow().getOrThrow()
+
+        phone.sync.syncNow().getOrThrow()
+        tablet.sync.syncNow().getOrThrow()
+        assertEquals(6, phone.owned("mtg:dmu:1"))
+        assertEquals(6, tablet.owned("mtg:dmu:1"))
+        assertEquals(emptyList<Any>(), phone.db.syncDao().getSentChanges())
+    }
+
+    @Test
+    fun aChangedDeckTakesThePlaceOfTheOldOneEverywhere() = runBlocking {
+        val phone = Device()
+        phone.repository.createAndAddCustomPrecon("My Deck", TcgGame.MTG, "Casual", 2020, "2 Sol Ring\n1 Opt", true)
+        val old = phone.db.syncDao().getCustomPrecons().single()
+        val solRing = phone.dao.getPreconCards(old.id).single { it.cardName == "Sol Ring" }.cardId
+        phone.dao.changeCopies(solRing, 1, foil = 1)
+        phone.db.syncDao().setCardFavorite(solRing, true)
+        phone.db.syncDao().setPreconFavorite(old.id, true)
+        phone.signInAndSync()
+        val tablet = Device().apply { signInAndSync() }
+
+        phone.repository.changeCustomPrecon(old.id, "Better Deck", "Casual", 2021, "1 Ponder\n3 Sol Ring")
+        phone.sync.syncNow().getOrThrow()
+        tablet.sync.syncNow().getOrThrow()
+        for (device in listOf(phone, tablet)) {
+            val deck = device.db.syncDao().getCustomPrecons().single()
+            assertEquals(listOf("Better Deck", 1, true), listOf(deck.name, deck.ownedCount, deck.isFavorite))
+            val copies = device.dao.getPreconCards(deck.id).associate { card ->
+                card.cardName to device.dao.getCollectionEntry(card.cardId)?.run { quantity to foilQuantity }
+            }
+            assertEquals(mapOf("Ponder" to (1 to 0), "Sol Ring" to (4 to 1)), copies)
+            assertEquals(2, device.db.syncDao().getCollection().size)
+            assertEquals(1, device.db.syncDao().getFavoriteCards().size)
+        }
+
+        tablet.repository.deleteCustomPrecon(tablet.db.syncDao().getCustomPrecons().single().id)
+        tablet.sync.syncNow().getOrThrow()
+        phone.sync.syncNow().getOrThrow()
+        assertEquals(emptyList<Any>(), phone.db.syncDao().getCustomPrecons())
+        assertEquals(emptyList<Any>(), phone.db.syncDao().getCollection())
+        assertNull(server.data("fav_precon", old.id))
     }
 
     @Test
@@ -244,7 +336,7 @@ class SyncManagerTest {
         assertEquals(1, tablet.dao.getPreconById("precon:1")?.ownedCount)
 
         // A catalog clean-up dropping the row must not remove the mark from the account either.
-        tablet.db.syncDao().deleteSet("mtg:dmu")
+        tablet.dao.deleteSet("mtg:dmu")
         tablet.sync.syncNow().getOrThrow()
         assertEquals("{}", server.data("fav_set", "mtg:dmu").toString())
     }
@@ -347,7 +439,7 @@ class SyncManagerTest {
         phone.sync.syncNow().getOrThrow()
         tablet.sync.syncNow().getOrThrow()
 
-        val expected = mapOf("same" to 5, "editedGone" to 7, "lowered" to 2, "raisedElsewhere" to 9, "new" to 1)
+        val expected = mapOf("same" to 5, "editedGone" to 2, "lowered" to 2, "raisedElsewhere" to 9, "new" to 1)
         assertEquals(expected, phone.listCounts())
         assertEquals(expected, tablet.listCounts())
     }

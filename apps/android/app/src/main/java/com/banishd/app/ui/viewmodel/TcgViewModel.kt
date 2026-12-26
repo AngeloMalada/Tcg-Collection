@@ -9,6 +9,7 @@ import com.banishd.app.data.local.model.CollectionStats
 import com.banishd.app.data.local.model.PreconCardDetail
 import com.banishd.app.data.local.model.PreconWithSummary
 import com.banishd.app.data.local.model.SetWithProgress
+import com.banishd.app.data.model.CopyKind
 import com.banishd.app.data.model.FuzzySearch
 import com.banishd.app.data.model.ReleaseDateFilter
 import com.banishd.app.data.model.SetCategoryClassifier
@@ -314,7 +315,7 @@ class TcgViewModel(
             val members = ownedVariantMembers
             val game = cards.firstOrNull()?.card?.game ?: TcgGame.YUGIOH
             game to cards.associate { entry ->
-                entry.card.id to (members[entry.card.id] ?: listOf(entry)).map { PriceRequest(it.card.id, it.card.name, foil = false) }
+                entry.card.id to (members[entry.card.id] ?: listOf(entry)).map { it.toPriceRequest() }
             }
         }
         .distinctUntilChanged()
@@ -499,17 +500,18 @@ class TcgViewModel(
         }
     }
 
-    fun adjustCardQuantity(cardId: String, delta: Int) {
+    /** With a [kind], changes the foil copies or the others. */
+    fun adjustCardQuantity(cardId: String, delta: Int, kind: CopyKind? = null) {
         // A condensed entry adds to its base printing, but removing must take a copy that
         // is actually owned, which may be one of the variant printings.
         val targetId = if (delta < 0 && _uniqueCardsOnly.value) {
             val members = setVariantMembers[cardId] ?: ownedVariantMembers[cardId]
-            members?.let { UniqueCards.cardIdToDecrement(cardId, it) } ?: cardId
+            members?.let { UniqueCards.cardIdToDecrement(cardId, it, kind) } ?: cardId
         } else {
             cardId
         }
         viewModelScope.launch {
-            repository.adjustCardQuantity(targetId, delta)
+            repository.adjustCardQuantity(targetId, delta, kind)
         }
     }
 
@@ -593,6 +595,20 @@ class TcgViewModel(
             } else {
                 "Saved custom precon '$name'."
             }
+        }
+    }
+
+    fun changeCustomPrecon(preconId: String, name: String, category: String, releaseYear: Int, cardLines: String) {
+        viewModelScope.launch {
+            repository.changeCustomPrecon(preconId, name, category, releaseYear, cardLines)
+            _statusBanner.value = "Saved '${name.trim()}'."
+        }
+    }
+
+    fun deleteCustomPrecon(preconId: String) {
+        viewModelScope.launch {
+            repository.deleteCustomPrecon(preconId)
+            _statusBanner.value = "The deck is deleted."
         }
     }
 

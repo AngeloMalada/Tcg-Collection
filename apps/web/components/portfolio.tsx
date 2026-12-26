@@ -214,7 +214,9 @@ function Cards<T extends { card: CollectedCard; from?: number; to?: number }>(pr
                       ? props.each(entry)
                       : from !== undefined && to !== undefined
                         ? `${euros(from)} → ${euros(to)} each`
-                        : card.price && `${euros(card.price.amount)} each`}
+                        : card.foilQuantity > 0 && card.foilQuantity < card.quantity
+                          ? `${card.foilQuantity} foil` // which have another price
+                          : card.price && `${euros(card.price.amount)} each`}
                   </p>
                 </>
               }

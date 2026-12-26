@@ -140,6 +140,8 @@ fun PortfolioScreen(
     range: PortfolioRange,
     onSelectRange: (PortfolioRange) -> Unit,
     onOpenCard: (id: String) -> Unit,
+    /** Loads the cards that are not among those worth the most. */
+    onShowAll: () -> Unit,
     onRetry: () -> Unit,
     onSignIn: () -> Unit,
     bottomContentPadding: Dp
@@ -236,12 +238,18 @@ fun PortfolioScreen(
                     }
                 }
                 if (portfolio.top.isNotEmpty()) {
-                    item(key = "top") { SectionTitle("Worth the most · ${portfolio.top.size}") }
+                    item(key = "top") { SectionTitle("Worth the most · ${portfolio.different}") }
                     items(portfolio.top, key = { "top:${it.card.id}" }) { (card, worth) ->
-                        val each = card.price?.let { "${euros(it.amount)} each" }.orEmpty()
+                        // Foil and other copies have a price each.
+                        val each =
+                            if (card.foilQuantity in 1 until card.quantity) "${card.foilQuantity} foil"
+                            else card.price?.let { "${euros(it.amount)} each" }.orEmpty()
                         val (amount, color) = if (card.price != null) euros(worth) to TextPrimary else "No price" to TextMuted
                         ValuedCard(card, each, amount, color) { onOpenCard(card.id) }
                     }
+                }
+                if (portfolio.top.size < portfolio.different) {
+                    item(key = "all") { ListActionButton("Show all ${portfolio.different}", onShowAll, Modifier.fillMaxWidth()) }
                 }
                 item(key = "note") {
                     Text(
