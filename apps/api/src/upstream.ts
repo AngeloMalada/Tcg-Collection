@@ -1,6 +1,7 @@
 import { yugiohBox, yugiohPreconType } from './categories.js'
 import { ownPicture } from './pictures.js'
 import type { MagicPrice, Product } from './cardmarket.js'
+import type { MagicRules } from './rules.js'
 import type { CardRow, Game } from './schema.js'
 
 /*
@@ -252,6 +253,23 @@ export async function fetchMtgCardsBy(identifiers: Record<string, string>[]): Pr
 export const fetchMtgCardsByName = (names: string[]) =>
   fetchMtgCardsBy(names.map((name) => ({ name: name.split(' // ')[0]! })))
 
+/** Where up to 75 cards may be played. Those that do not exist are left out. */
+export async function fetchMtgRules(names: string[]): Promise<{ name: string; rules: MagicRules }[]> {
+  const identifiers = names.map((name) => ({ name: name.split(' // ')[0]! }))
+  const { data } = await getJson('https://api.scryfall.com/cards/collection', { identifiers })
+  return data.map((c: Json) => {
+    const text = [c.oracle_text, ...(c.card_faces ?? []).map((f: Json) => f.oracle_text)].filter(Boolean).join('\n')
+    return {
+      name: c.name,
+      rules: {
+        legalities: c.legalities ?? {},
+        colors: c.color_identity ?? [],
+        any: /\bBasic\b/.test(c.type_line ?? '') || /deck can have any number of cards named/i.test(text),
+      },
+    }
+  })
+}
+
 export async function fetchMtgNames(): Promise<string[]> {
   return (await getJson('https://api.scryfall.com/catalog/card-names')).data
 }
@@ -468,6 +486,18 @@ const parseYugiohPrintings = (c: Json): YugiohPrinting[] =>
 export async function fetchYugiohPrintings(...names: string[]) {
   const root = await findJson(`${YGO}/cardinfo.php?name=${encodeURIComponent(names.join('|'))}`)
   return ((root?.data ?? []) as Json[]).flatMap(parseYugiohPrintings)
+}
+
+/** How many copies of a card a deck may have, by name; those not here may be there three times. */
+export async function fetchYugiohBanlist(list: 'tcg' | 'ocg'): Promise<Record<string, number>> {
+  const { data } = await getJson(`${YGO}/cardinfo.php?banlist=${list}`)
+  const most: Record<string, number> = { Forbidden: 0, Banned: 0, Limited: 1, 'Semi-Limited': 2 }
+  return Object.fromEntries(
+    data.flatMap((c: Json) => {
+      const limit = most[c.banlist_info?.[`ban_${list}`]]
+      return limit === undefined ? [] : [[c.name, limit]]
+    }),
+  )
 }
 
 export async function fetchYugiohNames(): Promise<string[]> {

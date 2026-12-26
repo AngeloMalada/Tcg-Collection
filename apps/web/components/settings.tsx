@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useOptimistic, useState, useTransition } fro
 import type { GameSlug } from '@/lib/games'
 import { saveSetting } from '@/lib/settings'
 import { stopNotifications } from '@/lib/push'
-import type { AlertSettings } from '@/lib/types'
+import type { AlertSettings, ProfileSettings } from '@/lib/types'
 import { AccountPicture } from './account-picture'
 import { AlertSettingsForm } from './alert-settings'
 import { DeviceNotifications } from './device-notifications'
@@ -14,9 +14,10 @@ import { useTheme } from './chrome'
 import { actionButton, Switch } from './controls'
 import { InstallHint } from './install-hint'
 import { crossfade } from './motion'
+import { ProfileForm } from './profile'
 import { Transfer } from './transfer'
 
-export function Settings(props: { slug: GameSlug; username: string; unique: boolean; alerts: AlertSettings }) {
+export function Settings(props: { slug: GameSlug; username: string; unique: boolean; alerts: AlertSettings; profile: ProfileSettings }) {
   const { slug, username, unique, alerts } = props
   const router = useRouter()
   const [theme, setTheme] = useTheme()
@@ -47,6 +48,11 @@ export function Settings(props: { slug: GameSlug; username: string; unique: bool
           </button>
         </div>
       </Section>
+      <div id="public-page" className="scroll-mt-20">
+        <Section title="Public page">
+          <ProfileForm key={props.profile.about} profile={props.profile} />
+        </Section>
+      </div>
       <Section title="Cards">
         <Switch
           label="Unique cards only"
@@ -110,7 +116,7 @@ function DeleteAccount() {
   return (
     <Section title="Delete account">
       <p className="text-sm">
-        This deletes your account with your whole collection, your lists, decks, favourites, alerts and value history, on every
+        This deletes your account with your whole collection, your lists, decks, binders, trades, favourites, alerts and value history, on every
         device you are signed in on. It cannot be undone.
       </p>
       {problem && <p className="mt-2 text-sm text-danger" role="alert">{problem}</p>}

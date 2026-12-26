@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,8 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -74,8 +71,6 @@ import com.banishd.app.ui.theme.TextSecondary
 import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultEmerald
 import com.banishd.app.ui.theme.VaultGold
-import com.banishd.app.ui.theme.VaultOnPrimary
-import com.banishd.app.ui.theme.VaultPrimary
 import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.theme.VaultSurfaceElevated
 import com.banishd.app.ui.viewmodel.Load
@@ -90,7 +85,7 @@ private fun siteOf(game: TcgGame) = when (game) {
     TcgGame.MTG -> Site("TopDeck.gg", "https://topdeck.gg", "tournaments of 16 players or more")
 }
 
-/** The archetypes with the most top places in tournaments, in the catalog. */
+/** The archetypes with the most top places in tournaments. */
 @Composable
 fun MetaRankingList(
     game: TcgGame,
@@ -216,6 +211,9 @@ fun ArchetypeScreen(
 fun MetaDeckScreen(
     state: Load<OwnedMetaDeck>,
     onBack: () -> Unit,
+    /** Makes it a deck of the user's own. */
+    onBuild: (OwnedMetaDeck) -> Unit,
+    isBuilding: Boolean,
     onCreateList: (OwnedMetaDeck) -> Unit,
     onOpenCard: (name: String) -> Unit,
     onRetry: () -> Unit,
@@ -238,13 +236,15 @@ fun MetaDeckScreen(
             trackColor = SubtleBorder,
             drawStopIndicator = {}
         )
-        Loaded(state, onRetry) { found -> DeckCards(found, { onCreateList(found) }, onOpenCard, bottomContentPadding) }
+        Loaded(state, onRetry) { found -> DeckCards(found, { onBuild(found) }, isBuilding, { onCreateList(found) }, onOpenCard, bottomContentPadding) }
     }
 }
 
 @Composable
 private fun DeckCards(
     found: OwnedMetaDeck,
+    onBuild: () -> Unit,
+    isBuilding: Boolean,
     onCreateList: () -> Unit,
     onOpenCard: (name: String) -> Unit,
     bottomContentPadding: Dp
@@ -261,17 +261,9 @@ private fun DeckCards(
                 Detail(joined(deck.placement, deck.players?.let { "$it players" }, deck.player), TextSecondary)
                 Source("From ", siteOf(found.game), deck.url, ". Copies of any version count as owned.")
                 Spacer(modifier = Modifier.height(10.dp))
-                Button(
-                    onClick = onCreateList,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 46.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = VaultPrimary, contentColor = VaultOnPrimary)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Create list", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ListActionButton("Build it", onBuild, Modifier.weight(1f), enabled = !isBuilding, primary = true)
+                    ListActionButton("Create list", onCreateList, Modifier.weight(1f), Icons.Default.Add)
                 }
             }
         }

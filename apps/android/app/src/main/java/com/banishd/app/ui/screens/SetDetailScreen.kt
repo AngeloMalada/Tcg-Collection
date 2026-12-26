@@ -12,7 +12,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +34,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -107,7 +105,6 @@ fun SetDetailScreen(
     onQueryChange: (String) -> Unit,
     onFilterChange: (CardOwnershipFilter) -> Unit,
     onSortChange: (CardSortOrder) -> Unit,
-    onCardQuickAdd: (String) -> Unit,
     onAdjustQuantity: (String, Int, CopyKind?) -> Unit,
     onToggleCardFavorite: (String) -> Unit,
     cardLists: CardListActions,
@@ -261,7 +258,6 @@ fun SetDetailScreen(
                             SetCardTile(
                                 item = item,
                                 price = prices[item.card.id],
-                                onTapAdd = { onCardQuickAdd(item.card.id) },
                                 onAdjust = { delta -> onAdjustQuantity(item.card.id, delta, null) },
                                 onInspect = { detailCardId = item.card.id },
                                 onToggleFavorite = { onToggleCardFavorite(item.card.id) },
@@ -290,7 +286,6 @@ fun SetDetailScreen(
 private fun SetCardTile(
     item: CardWithCollection,
     price: CardPrice?,
-    onTapAdd: () -> Unit,
     onAdjust: (Int) -> Unit,
     onInspect: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -317,10 +312,7 @@ private fun SetCardTile(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .combinedClickable(
-                onClick = onTapAdd,
-                onLongClick = onInspect
-            ),
+            .clickable(onClickLabel = "Details", onClick = onInspect),
         color = VaultSurface,
         shape = RoundedCornerShape(8.dp),
         border = BorderStroke(1.dp, cardBorderColor)
@@ -427,20 +419,6 @@ private fun SetCardTile(
                     onClick = onToggleFavorite,
                     sizeDp = 24
                 )
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(onClick = onInspect),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Default.Info,
-                        contentDescription = "Card Details",
-                        tint = TextMuted,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
             }
             // Its own line, as it can be all that tells two versions apart.
             Text(

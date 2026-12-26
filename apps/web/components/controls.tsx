@@ -218,7 +218,7 @@ export function Menu(props: {
         <div
           role="menu"
           aria-label={props.label}
-          className={`menu absolute top-full z-30 mt-1 min-w-[max(100%,13rem)] rounded-lg border border-border bg-surface py-1 shadow-xl ${props.align === 'right' ? 'right-0 origin-top-right' : 'left-0 origin-top-left'}`}
+          className={`menu absolute top-full max-h-[60dvh] overflow-y-auto z-30 mt-1 min-w-[max(100%,13rem)] rounded-lg border border-border bg-surface py-1 shadow-xl ${props.align === 'right' ? 'right-0 origin-top-right' : 'left-0 origin-top-left'}`}
         >
           {props.items.map((item) => (
             <button

@@ -7,6 +7,7 @@ import { GAMES, type GameSlug, isGameSlug } from '@/lib/games'
 import { cards, countCards, totalPrice } from '@/lib/lists'
 import { leaveDraft } from '@/lib/chat'
 import { balanceOf, offerAsText } from '@/lib/trade'
+import { draftCard, leaveTrade } from '@/lib/trade-draft'
 import type { Friend, Trade, TradeCard } from '@/lib/types'
 import { CardRow } from './card-row'
 import { CardVersions } from './card-versions'
@@ -143,7 +144,7 @@ function TradeTable({ slug, name, trade }: { slug: GameSlug; name: string; trade
         {column(`${name} wants`, give, `You have nothing from the want lists of ${name} you can see.`)}
         {column(`${name} offers`, get, `Nothing on the trade lists of ${name} you can see is on your want lists.`)}
       </div>
-      <p className="mt-3 text-sm text-muted">Set how many copies of each card change hands. Your collection stays as it is.</p>
+      <p className="mt-3 text-sm text-muted">Set how many copies of each card change hands. Your collection stays as it is until you record the trade. Cards in any version are left out of the record, as you choose which one it was there.</p>
       <button
         type="button"
         className={`mt-3 ${actionButton()}`}
@@ -154,6 +155,21 @@ function TradeTable({ slug, name, trade }: { slug: GameSlug; name: string; trade
         }}
       >
         <ActionLabel icon="chat">Write as a message</ActionLabel>
+      </button>
+      <button
+        type="button"
+        className={`mt-2 ${actionButton()}`}
+        disabled={countCards(give) + countCards(get) === 0}
+        onClick={() => {
+          const chosen = (cards: typeof give) =>
+            cards.flatMap(({ card, foil, quantity, price }) =>
+              card && quantity > 0 ? [draftCard(card, card.setCode, { foil, quantity, price: price?.amount ?? null })] : [],
+            )
+          leaveTrade({ partner: name, given: chosen(give), received: chosen(get) })
+          router.push(`/app/${slug}/collection/trades/new`)
+        }}
+      >
+        <ActionLabel icon="check">Record this trade</ActionLabel>
       </button>
       {openCard && <CardVersions game={GAMES[slug].game} name={openCard} signedIn onClose={() => setOpenCard(undefined)} />}
     </>

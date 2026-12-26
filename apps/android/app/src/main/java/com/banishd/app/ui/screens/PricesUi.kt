@@ -247,7 +247,7 @@ fun AlertSettings(
     Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
         Note(
             "Get a notification when a card becomes cheaper or dearer by your percentage. Prices are renewed once a day. " +
-                "A change of less than €0.50 is left out. You also find the alerts under Collection value."
+                "A change of less than €0.50 is left out. You also find the alerts under Value in your collection."
         )
         when (state) {
             null -> TextButton(onSignIn) { Text("Sign in to use this") }
@@ -281,7 +281,7 @@ fun NotificationSettings(isSignedIn: Boolean, notifies: Boolean, onNotify: (Bool
     val notify = askingPermission(onNotify, onRefused)
     SettingsToggleRow(
         "Notifications on this phone",
-        "About messages, friend requests and price alerts. They can arrive some time later, as Android saves battery.",
+        "About messages, friend requests, price alerts and target prices. They can arrive some time later, as Android saves battery.",
         checked = notifies && isSignedIn,
         onCheckedChange = { if (isSignedIn) notify(it) else onSignIn() }
     )

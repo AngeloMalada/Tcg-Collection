@@ -263,6 +263,16 @@ class TcgViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** The sets the user has cards of; null while they are not known. */
+    val startedSets: StateFlow<List<SetWithProgress>?> = combine(_selectedGame, _uniqueCardsOnly) { game, unique -> game to unique }
+        .flatMapLatest { (game, unique) ->
+            repository.observeSets(game, "").map { list ->
+                val started = list.filter { it.collectedUniqueCount > 0 && !it.set.id.startsWith("custom:") }
+                if (unique) started.map(UniqueCards::setProgress) else started
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     /** Single cards for the catalog's search. The previous results stay while there are no newer ones. */
     val cardSearch: StateFlow<CardSearch> = run {
         var game: TcgGame? = null
@@ -308,6 +318,9 @@ class TcgViewModel(
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The cards that an entry of [ownedCards] stands for. */
+    fun membersOf(cardId: String): List<String> = ownedVariantMembers[cardId]?.map { it.card.id } ?: listOf(cardId)
 
     /** What the entries of [ownedCards] cost, by card id; a condensed entry costs what its cheapest printing does. */
     val ownedPrices: StateFlow<Map<String, CardPrice>> = ownedCards
@@ -491,12 +504,6 @@ class TcgViewModel(
                 _setLoadError.value = "Could not load cards: ${err.localizedMessage ?: "Offline"}"
             }
             _isLoadingSetCards.value = false
-        }
-    }
-
-    fun onCardQuickAdd(cardId: String) {
-        viewModelScope.launch {
-            repository.toggleOrAddCard(cardId)
         }
     }
 

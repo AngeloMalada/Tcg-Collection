@@ -1,18 +1,22 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import { changeList, findOnLists, readCardText } from '@/lib/actions'
-import { type CopyKind, rarityColor, type ShownCard } from '@/lib/cards'
+import { rarityColor, type ShownCard } from '@/lib/cards'
 import { slugOf } from '@/lib/games'
 import { LIST_TYPES } from '@/lib/lists'
+import { draftCard, leaveTrade } from '@/lib/trade-draft'
+import { CardCopies } from './card-copies'
 import { CardPrice } from './card-price'
 import { CardPurchases } from './card-purchases'
+import { CardTargets } from './card-targets'
 import { CardmarketLink } from './cardmarket-link'
-import { FavoriteButton, GameBadge, ListBadge, Spinner, Stepper } from './controls'
+import { ActionLabel, actionButton, FavoriteButton, GameBadge, ListBadge, Spinner, Stepper } from './controls'
 import { Dialog } from './dialog'
 import { fadeIn } from './motion'
-import { Reload, useChange, useQuantity } from './use-change'
+import { Reload, useChange } from './use-change'
 
 /** Card art, or [fallback] when there is none. */
 export function CardImage(props: { src: string | null | undefined; className: string; fallback: React.ReactNode }) {
@@ -58,6 +62,15 @@ export function CardSheet(props: {
       still={props.still}
       onClose={props.onClose}
     >
+      <CardDetails card={card} signedIn={signedIn} />
+    </Dialog>
+  )
+}
+
+/** What the sheet shows, also for a page of its own. */
+export function CardDetails({ card, signedIn = true }: { card: ShownCard; signedIn?: boolean }) {
+  return (
+    <>
       <div className="flex gap-4">
         <CardImage src={card.imageUrl} className="w-28 self-start rounded-md sm:w-44" fallback={<GameBadge game={card.game} />} />
         <div className="grid min-w-0 flex-1 content-start gap-1.5">
@@ -75,36 +88,32 @@ export function CardSheet(props: {
       {signedIn && (
         <>
           {!card.id.startsWith('custom:') && <CardPrice cardId={card.id} />}
-          {card.game === 'MTG' && !card.id.startsWith('custom:') ? (
-            <div className="mt-4 grid gap-2">
-              <OwnedCopies card={card} kind="regular" label="Regular copies" />
-              <OwnedCopies card={card} kind="foil" label="Foil copies" />
-            </div>
-          ) : (
-            <div className="mt-4 grid">
-              <OwnedCopies card={card} label="Owned copies" />
-            </div>
-          )}
+          <CardCopies key={`copies:${card.id}`} card={card} />
+          {card.quantity > 0 && <SellOrTrade card={card} />}
           {!card.id.startsWith('custom:') && <CardPurchases cardId={card.id} quantity={card.quantity} />}
+          {!card.id.startsWith('custom:') && <CardTargets card={card} />}
           <CardLists card={card} />
         </>
       )}
-    </Dialog>
+    </>
   )
 }
 
-function OwnedCopies({ card, kind, label }: { card: ShownCard; kind?: CopyKind; label: string }) {
-  const [quantity, step] = useQuantity(card, kind)
+/** Opens the form for a trade or sale with this card in it. */
+function SellOrTrade({ card }: { card: ShownCard }) {
+  const router = useRouter()
+  const owned = card.versions?.find((v) => v.id === card.id && v.quantity > 0) ?? card.versions?.find((v) => v.quantity > 0) ?? card
   return (
-    <div
-      className={`flex items-center justify-between rounded-lg border bg-raised px-3.5 py-2.5 transition-colors ${quantity > 0 ? 'border-emerald/55' : 'border-border'}`}
+    <button
+      type="button"
+      className={`mt-2 ${actionButton()}`}
+      onClick={() => {
+        leaveTrade({ given: [draftCard(owned, owned.setCode, { price: card.versions ? null : (card.price?.amount ?? null) })], received: [] })
+        router.push(`/app/${slugOf(card.game)}/collection/trades/new`)
+      }}
     >
-      <div>
-        <p className="text-sm font-medium">{label}</p>
-        <p className={`text-xs ${quantity > 0 ? 'text-emerald' : 'text-muted'}`}>{quantity > 0 ? 'In collection' : 'Not in collection'}</p>
-      </div>
-      <Stepper value={quantity} of={`${label} of ${card.name}`} onStep={step} />
-    </div>
+      <ActionLabel icon="sell">Sell or trade</ActionLabel>
+    </button>
   )
 }
 

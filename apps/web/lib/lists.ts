@@ -25,3 +25,9 @@ export function totalPrice(entries: { quantity: number; price: CardPrice | null 
     unpriced: countCards(entries) - countCards(priced),
   }
 }
+
+/** What the API calls the want list for the missing cards of a set (its routes/copies.ts). */
+export function missingListName(set: string): string {
+  const name = `Missing from ${set}`
+  return name.length > 60 ? `${name.slice(0, 59)}…` : name
+}

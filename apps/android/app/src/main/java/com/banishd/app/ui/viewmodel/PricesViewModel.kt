@@ -4,11 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.banishd.app.BanishdApp
+import com.banishd.app.data.model.TcgGame
 import com.banishd.app.data.remote.AlertPercentages
 import com.banishd.app.data.remote.ApiClient
 import com.banishd.app.data.remote.CardPriceHistory
 import com.banishd.app.data.remote.CardPurchases
+import com.banishd.app.data.remote.NewPriceTarget
 import com.banishd.app.data.remote.PriceAlerts
+import com.banishd.app.data.remote.PriceTarget
 import com.banishd.app.data.sync.AccountState
 import com.banishd.app.data.sync.NewsNotifier
 import com.banishd.app.data.sync.SyncManager
@@ -44,6 +47,12 @@ class PricesViewModel(
     /** Whether this device shows notifications. */
     val notifies: StateFlow<Boolean> = _notifies.asStateFlow()
 
+    private val _targets = MutableStateFlow<Pair<TcgGame, Load<List<PriceTarget>>>?>(null)
+
+    /** The prices the user waits for, of the cards of one game. */
+    val targets: StateFlow<Pair<TcgGame, Load<List<PriceTarget>>>?> = _targets.asStateFlow()
+    private var targetsJob: Job? = null
+
     init {
         viewModelScope.launch {
             syncManager.account.collect {
@@ -51,6 +60,7 @@ class PricesViewModel(
                     _history.value = null
                     _purchases.value = null
                     _alerts.value = Load.Loading
+                    _targets.value = null
                 }
             }
         }
@@ -83,7 +93,7 @@ class PricesViewModel(
         viewModelScope.launch {
             syncManager.asUser(change)
                 .onSuccess { if (_purchases.value?.first == cardId) loadPurchases(cardId) }
-                .onFailure { onProblem(it.message ?: "Check your connection and try again.") }
+                .onFailure { onProblem(it.message ?: OFFLINE) }
         }
     }
 
@@ -101,8 +111,30 @@ class PricesViewModel(
         viewModelScope.launch {
             syncManager.asUser { api.setAlerts(it, percentages) }.onFailure {
                 _alerts.value = Load.Ready(before)
-                onProblem(it.message ?: "Check your connection and try again.")
+                onProblem(it.message ?: OFFLINE)
             }
+        }
+    }
+
+    /** What was known stays until there is something newer. */
+    fun loadTargets(game: TcgGame) {
+        targetsJob?.cancel()
+        if (_targets.value?.first != game) _targets.value = game to Load.Loading
+        targetsJob = viewModelScope.launch {
+            val loaded = syncManager.asUser { api.fetchTargets(it, game) }.toLoad()
+            if (loaded is Load.Ready || _targets.value?.second !is Load.Ready) _targets.value = game to loaded
+        }
+    }
+
+    fun addTarget(game: TcgGame, target: NewPriceTarget, onProblem: (String) -> Unit) = changeTargets(game, onProblem) { api.addTarget(it, target) }
+
+    fun removeTarget(game: TcgGame, id: Int, onProblem: (String) -> Unit) = changeTargets(game, onProblem) { api.removeTarget(it, id) }
+
+    private fun changeTargets(game: TcgGame, onProblem: (String) -> Unit, change: suspend (token: String) -> Unit) {
+        viewModelScope.launch {
+            syncManager.asUser(change)
+                .onSuccess { loadTargets(game) }
+                .onFailure { onProblem(it.message ?: OFFLINE) }
         }
     }
 
@@ -111,9 +143,6 @@ class PricesViewModel(
         notifier.set(on)
         _notifies.value = notifier.isOn
     }
-
-    private fun <T> Result<T>.toLoad(): Load<T> =
-        fold({ Load.Ready(it) }, { Load.Failed(it.message ?: "Check your connection and try again.") })
 
     class Factory(private val app: BanishdApp) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")

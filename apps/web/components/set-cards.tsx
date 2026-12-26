@@ -11,10 +11,11 @@ import { ProgressBar } from './catalog'
 import { FavoriteButton, GameBadge, SearchBar, Stepper } from './controls'
 import { Icon } from './icons'
 import { Rolling, useGlide } from './motion'
-import { Price } from './price'
+import { euros, Price } from './price'
 import { SortMenu } from './sort-menu'
 import { Copies, useCopies, useQuantity } from './use-change'
 import { useGrowing, useRemembered } from './use-remembered'
+import { WantMissing } from './want-missing'
 
 const FILTERS = {
   all: { label: 'All', matches: () => true },
@@ -103,6 +104,7 @@ export function SetCards(props: {
         <ProgressBar value={all.length > 0 ? collected / all.length : 0} className="h-0.5" />
       </header>
       <main className="enter page pt-3 pb-28">
+        {all.length > 0 && <Completion set={set} cards={all} hasPrices={prices !== undefined} unique={props.unique} />}
         <SearchBar value={query} onChange={setQuery} placeholder="Search cards in set..." />
         <div className="mt-2 flex items-center justify-between gap-2">
           <div role="group" aria-label="Filter cards" className="flex gap-1.5">
@@ -138,7 +140,32 @@ export function SetCards(props: {
   )
 }
 
-/** Tapping the art adds a copy; the info button opens the details. */
+/** How much of the set the user has, what the rest would cost, and a way to go looking for it. */
+function Completion(props: { set: Pick<OwnedSet, 'id' | 'name' | 'game'>; cards: ShownCard[]; hasPrices: boolean; unique: boolean }) {
+  const { cards } = props
+  const missing = cards.filter((c) => c.quantity === 0)
+  const share = (cards.length - missing.length) / cards.length
+  const unpriced = missing.filter((c) => !c.price).length
+  return (
+    <section className="panel mb-2.5 gap-4 px-3.5 py-3 sm:flex sm:items-center sm:justify-between" aria-label="Set completion">
+      <div>
+        <p className="text-sm font-semibold">{missing.length === 0 ? 'Set complete' : `${Math.floor(share * 100)}% complete`}</p>
+        <p className="mt-0.5 text-sm text-muted">
+          {missing.length === 0
+            ? `You have all ${cards.length} cards.`
+            : `${missing.length} missing${props.hasPrices && unpriced < missing.length ? `, about ${euros(missing.reduce((sum, c) => sum + (c.price?.amount ?? 0), 0))}${unpriced > 0 ? ` without ${unpriced} of unknown price` : ''}` : ''}`}
+        </p>
+      </div>
+      {missing.length > 0 && (
+        <div className="mt-2.5 sm:mt-0">
+          <WantMissing set={props.set} unique={props.unique} />
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Tapping the card opens its details; plus adds a copy. */
 function CardTile({ card, onOpen }: { card: ShownCard; onOpen: () => void }) {
   const [quantity, step] = useQuantity(card)
   const collected = quantity > 0
@@ -146,7 +173,7 @@ function CardTile({ card, onOpen }: { card: ShownCard; onOpen: () => void }) {
     <li
       className={`panel flex flex-col p-[7px] transition-colors ${card.favorite ? 'border-gold/70' : collected ? 'border-emerald/70' : ''}`}
     >
-      <button type="button" className="press relative block" aria-label={`Add ${card.name}`} onClick={() => step(1)}>
+      <button type="button" className="press relative block" aria-label={`Details of ${card.name}`} onClick={onOpen}>
         <CardImage
           src={card.imageUrl}
           className={`w-full rounded-md transition-opacity ${collected ? '' : 'opacity-[0.78]'}`}
@@ -165,24 +192,17 @@ function CardTile({ card, onOpen }: { card: ShownCard; onOpen: () => void }) {
         )}
       </button>
       <div className="mt-2 flex items-center gap-1">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium" title={card.name}>
+        {/* The same as the art, which is enough for those who go through it with the keyboard. */}
+        <button type="button" tabIndex={-1} aria-hidden className="min-w-0 flex-1 text-left" onClick={onOpen}>
+          <span className="block truncate text-sm font-medium" title={card.name}>
             {card.name}
-          </p>
-          <p className="truncate font-mono text-xs text-muted">
+          </span>
+          <span className="block truncate font-mono text-xs text-muted">
             {card.collectorNumber}
             {card.versions && ` +${card.versions.length - 1}`}
-          </p>
-        </div>
-        <FavoriteButton type="card" id={card.id} name={card.name} favorite={card.favorite} />
-        <button
-          type="button"
-          className="-m-1 flex size-8 shrink-0 items-center justify-center rounded-md text-muted"
-          aria-label={`Details of ${card.name}`}
-          onClick={onOpen}
-        >
-          <Icon name="info" className="size-4" />
+          </span>
         </button>
+        <FavoriteButton type="card" id={card.id} name={card.name} favorite={card.favorite} />
       </div>
       <p className="mt-0.5 flex">
         <Rarity card={card} />

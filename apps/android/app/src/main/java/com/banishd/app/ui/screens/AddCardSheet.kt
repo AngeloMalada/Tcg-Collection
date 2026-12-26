@@ -141,7 +141,7 @@ private fun SearchStep(
 
 /** A search field for card names and what it found. */
 @Composable
-private fun CardNameSearchResults(
+internal fun CardNameSearchResults(
     query: String,
     names: List<String>,
     isSearching: Boolean,
@@ -330,7 +330,14 @@ internal fun rememberPrices(printings: List<CardPrintingOption>?, foil: Boolean 
 
 /** One printing to choose from. */
 @Composable
-internal fun PrintingRow(printing: CardPrintingOption, price: CardPrice?, selected: Boolean, onClick: () -> Unit) {
+internal fun PrintingRow(
+    printing: CardPrintingOption,
+    price: CardPrice?,
+    selected: Boolean,
+    onClick: () -> Unit,
+    /** For a button that adds a copy to the collection. */
+    onAdd: (() -> Unit)? = null
+) {
     val card = printing.card
     VersionRow(
         selected = selected,
@@ -342,6 +349,7 @@ internal fun PrintingRow(printing: CardPrintingOption, price: CardPrice?, select
             .joinToString(" · "),
         owned = printing.ownedQuantity,
         price = price,
+        onAdd = onAdd,
         onClick = onClick
     )
 }
@@ -355,6 +363,7 @@ private fun VersionRow(
     subtitle: String,
     owned: Int,
     price: CardPrice? = null,
+    onAdd: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     Surface(
@@ -418,6 +427,7 @@ private fun VersionRow(
                     )
                 }
             }
+            if (onAdd != null) QuantityStepButton(Icons.Default.Add, "Add $title to your collection", onAdd, isPrimary = true, sizeDp = 32)
         }
     }
 }

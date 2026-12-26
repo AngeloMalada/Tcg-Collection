@@ -73,7 +73,7 @@ fun ListFormSheet(
     var name by rememberSaveable { mutableStateOf(form.list?.name ?: form.deck?.deck?.name.orEmpty().take(MAX_NAME_LENGTH)) }
     var type by rememberSaveable { mutableStateOf(form.list?.type ?: CardListType.WANT) }
     var isPublic by rememberSaveable { mutableStateOf(form.list?.isPublic ?: false) }
-    var missingOnly by rememberSaveable { mutableStateOf(false) }
+    var missingOnly by rememberSaveable { mutableStateOf(form.missingOnly) }
     val deckCards = form.deck?.let { if (missingOnly) it.missing else it.total }
     var isDeleting by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(isSignedIn) { if (isSignedIn) onLoadPeople() }

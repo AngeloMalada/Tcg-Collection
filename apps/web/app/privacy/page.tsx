@@ -25,8 +25,8 @@ export default function PrivacyPage() {
           own database only has your username and your Clerk number.
         </li>
         <li>
-          <strong>Your collection:</strong> your cards, favourites, decks and lists, who you share lists with, your friends, and which
-          lists you follow.
+          <strong>Your collection:</strong> your cards with their condition, language and binder, favourites, decks and lists, who you share
+          lists with, your friends, and which lists you follow.
         </li>
         <li>
           <strong>Your messages:</strong> what you and your friends write to each other, until the writer deletes a message or
@@ -45,11 +45,15 @@ export default function PrivacyPage() {
           see this.
         </li>
         <li>
-          <strong>Price alerts, if you turn them on:</strong> your percentages, and the alerts of the last 90 days.
+          <strong>Trades and sales, if you record them:</strong> the cards, the money, the day, your note, and the name you enter for the
+          other person. Only you see this.
         </li>
         <li>
-          <strong>Notifications, if you turn them on:</strong> for each browser that shows them, the address its maker
-          gave it.
+          <strong>Price alerts, if you turn them on:</strong> your percentages and target prices, and the alerts of the last 90 days.
+        </li>
+        <li>
+          <strong>Notifications:</strong> what you were told in the last 90 days, until you clear it. If you turn them on for a
+          browser, also the address its maker gave it.
         </li>
         <li>
           <strong>Technical records:</strong> like any website, our hosting providers log requests, including IP
@@ -75,6 +79,13 @@ export default function PrivacyPage() {
       <ul>
         <li>Other users can find your username, to share lists with you or ask you to be friends.</li>
         <li>A public list, with your username, can be seen by everyone who has its link, and by your friends.</li>
+        <li>
+          A public deck, with your username, can be seen by everyone: it is listed for all users, and opens for whoever has its link.
+        </li>
+        <li>
+          Your public page is off until you turn it on. It then shows your username, what you write about yourself, and your public lists
+          and decks to everyone with its link.
+        </li>
         <li>
           Friends see which cards of your public lists, and of those you shared with them, they could trade with you. They do not
           see your collection.

@@ -20,7 +20,9 @@ data class Portfolio(
     val top: List<PortfolioTop>,
     val different: Int = top.size,
     /** Null when the user did not say what they paid for any card. */
-    val profit: PortfolioProfit? = null
+    val profit: PortfolioProfit? = null,
+    /** Gained or lost with cards that were traded or sold; null when that is not known of any. */
+    val realised: Double? = null
 )
 
 /** [day] as in 2026-12-25. */

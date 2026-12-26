@@ -62,6 +62,7 @@ import com.banishd.app.data.remote.PortfolioCard
 import com.banishd.app.data.remote.PortfolioDay
 import com.banishd.app.data.remote.PortfolioMove
 import com.banishd.app.data.remote.PriceAlert
+import com.banishd.app.data.remote.PriceTarget
 import com.banishd.app.ui.components.euros
 import com.banishd.app.ui.components.signedEuros
 import com.banishd.app.ui.theme.LocalVaultPalette
@@ -137,6 +138,9 @@ fun PortfolioScreen(
     /** Price changes the user was told about. */
     alerts: List<PriceAlert>,
     onOpenAlert: (PriceAlert) -> Unit,
+    /** The prices the user waits for. */
+    targets: List<PriceTarget>,
+    onOpenTarget: (PriceTarget) -> Unit,
     range: PortfolioRange,
     onSelectRange: (PortfolioRange) -> Unit,
     onOpenCard: (id: String) -> Unit,
@@ -224,8 +228,20 @@ fun PortfolioScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TextMuted
                             )
+                            portfolio.realised?.let {
+                                Text(
+                                    text = "${signedEuros(it)} with cards you traded or sold",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = tone(it),
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
                         }
                     }
+                }
+                if (targets.isNotEmpty()) {
+                    item(key = "targets") { SectionTitle("Target prices · ${targets.size}") }
+                    items(targets, key = { "target:${it.id}" }) { target -> TargetRow(target) { onOpenTarget(target) } }
                 }
                 priceAlerts(alerts, allAlerts, onShowAll = { allAlerts = true }, onOpen = onOpenAlert)
                 moves("Biggest risers", portfolio.gained, onOpenCard)

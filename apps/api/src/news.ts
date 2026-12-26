@@ -1,9 +1,10 @@
-import { and, asc, eq, gt, max, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, like, max, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { alertNews } from './alerts.js'
 import { db } from './db.js'
-import { type Notification, notify } from './push.js'
-import { chatReads, friendships, messages, priceAlerts, users } from './schema.js'
+import { notify } from './notifications.js'
+import type { Notification } from './push.js'
+import { chatReads, friendships, messages, notifications, priceAlerts, users } from './schema.js'
 
 /*
  * What people are notified of besides prices, and all of it for the Android app, which cannot be sent a
@@ -14,55 +15,69 @@ const SHORT = 200
 const shorten = (text: string) => (text.length > SHORT ? `${text.slice(0, SHORT)}…` : text)
 const chatUrl = (name: string) => `/app/yugioh/friends/${encodeURIComponent(name)}/chat`
 
+export const chatTag = (from: string) => `chat:${from}`
+export const friendTag = (name: string) => `friend:${name}`
 /** Notifications with the same tag take each other's place. */
 const aboutMessages = (from: string, texts: string[]): Notification => ({
   title: texts.length === 1 ? from : `${from} (${texts.length} messages)`,
   body: shorten(texts.at(-1)!),
   url: chatUrl(from),
-  tag: `chat:${from}`,
+  tag: chatTag(from),
 })
 const aboutFriend = (name: string, state: 'sent' | 'friends'): Notification => ({
   title: state === 'friends' ? `${name} is your friend now` : `${name} wants to be your friend`,
   body: state === 'friends' ? 'See which cards you could trade.' : 'Open the app to accept or decline.',
   url: '/app/yugioh/friends',
-  tag: `friend:${name}`,
+  tag: friendTag(name),
 })
 
-export const tellOfMessage = (userId: string, from: string, text: string) => notify(userId, aboutMessages(from, [text]))
-export const tellOfFriend = (userId: string, name: string, state: 'sent' | 'friends') => notify(userId, aboutFriend(name, state))
+/** For after the answer: whoever wrote or asked need not know that telling the other one failed. */
+const tell = (userId: string, message: Notification) => notify(userId, message).catch((err) => console.error('Notification:', err))
+export const tellOfMessage = (userId: string, from: string, text: string) => tell(userId, aboutMessages(from, [text]))
+export const tellOfFriend = (userId: string, name: string, state: 'sent' | 'friends') => tell(userId, aboutFriend(name, state))
 
-/** The last alert, message and change among friends that somebody knows of. */
-type Seen = { alert: number; message: number; friend: number }
-const cursorOf = ({ alert, message, friend }: Seen) => [alert, message, friend].join('.')
-export const CURSOR = /^\d{1,10}\.\d{1,10}\.\d{1,15}$/
+/** The last alert, message, change among friends and reached price that somebody knows of. Older cursors lack the last. */
+type Seen = { alert: number; message: number; friend: number; target?: number }
+const cursorOf = ({ alert, message, friend, target }: Required<Seen>) => [alert, message, friend, target].join('.')
+export const CURSOR = /^\d{1,10}\.\d{1,10}\.\d{1,15}(?:\.\d{1,10})?$/
 function parseCursor(cursor: string): Seen {
-  const [alert, message, friend] = cursor.split('.').map(Number)
-  return { alert: alert!, message: message!, friend: friend! }
+  const [alert, message, friend, target] = cursor.split('.').map(Number)
+  return { alert: alert!, message: message!, friend: friend!, target }
 }
+const isTarget = like(notifications.tag, 'target:%')
 
-async function latest(userId: string): Promise<Seen> {
-  const [[alert], [message], [friend]] = await Promise.all([
+async function latest(userId: string): Promise<Required<Seen>> {
+  const [[alert], [message], [friend], [target]] = await Promise.all([
     db.select({ id: max(priceAlerts.id) }).from(priceAlerts).where(eq(priceAlerts.userId, userId)),
     db.select({ id: max(messages.id) }).from(messages).where(eq(messages.toId, userId)),
     db.select({ at: max(friendships.changedAt) }).from(friendships).where(or(eq(friendships.fromId, userId), eq(friendships.toId, userId))),
+    db.select({ id: max(notifications.id) }).from(notifications).where(and(eq(notifications.userId, userId), isTarget)),
   ])
-  return { alert: alert?.id ?? 0, message: message?.id ?? 0, friend: friend?.at ?? 0 }
+  return { alert: alert?.id ?? 0, message: message?.id ?? 0, friend: friend?.at ?? 0, target: target?.id ?? 0 }
 }
 
 /** The notifications since [cursor], which came with the answer before; without one there are none yet. */
 export async function news(userId: string, cursor?: string): Promise<{ cursor: string; notifications: Notification[] }> {
   if (!cursor) return { cursor: cursorOf(await latest(userId)), notifications: [] }
   const seen = parseCursor(cursor)
-  const [alerts, unread, changes] = await Promise.all([alertNews(userId, seen.alert), unreadSince(userId, seen.message), friendsSince(userId, seen.friend)])
+  const target = seen.target ?? (await latest(userId)).target
+  const [alerts, unread, changes, targets] = await Promise.all([
+    alertNews(userId, seen.alert),
+    unreadSince(userId, seen.message),
+    friendsSince(userId, seen.friend),
+    db.select().from(notifications).where(and(eq(notifications.userId, userId), isTarget, gt(notifications.id, target))).orderBy(asc(notifications.id)).limit(20),
+  ])
   const bySender = Map.groupBy(unread, (m) => m.from)
   return {
     cursor: cursorOf({
       alert: alerts.last,
       message: Math.max(seen.message, ...unread.map((m) => m.id)),
       friend: Math.max(seen.friend, ...changes.map((c) => c.at)),
+      target: Math.max(target, ...targets.map((t) => t.id)),
     }),
     notifications: [
       ...(alerts.notification ? [alerts.notification] : []),
+      ...targets.map(({ title, body, url, tag }) => ({ title, body, url, tag })),
       ...changes.map((c) => aboutFriend(c.name, c.state)),
       ...[...bySender].map(([from, sent]) => aboutMessages(from, sent.map((m) => m.text))),
     ],

@@ -18,7 +18,11 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import type { MarketProduct } from './cardmarket.js'
+import type { Condition, CopyGroup, Language } from './copies.js'
+import type { DeckEntry } from './decks.js'
+import type { MagicRules } from './rules.js'
 import { TIERS } from './tiers.js'
+import type { TradedCard } from './trades.js'
 
 export type Game = 'YUGIOH' | 'MTG'
 
@@ -42,6 +46,10 @@ export const users = pgTable(
     alertWants: integer('alert_wants'),
     /** Who has premium features, see tiers.ts. Accounts from before the premium model are LEGACY. */
     tier: text({ enum: TIERS }).notNull().default('LEGACY'),
+    /** Whether anyone may see their page with their public lists and decks (see profiles.ts). */
+    publicProfile: boolean('public_profile').notNull().default(false),
+    /** What they say about themselves there. */
+    about: text().notNull().default(''),
   },
   (t) => [check('users_tier', sql`${t.tier} in ('LEGACY', 'FREE', 'PREMIUM')`)],
 )
@@ -96,6 +104,9 @@ export const lastImports = pgTable('last_imports', {
     .references(() => users.id, { onDelete: 'cascade' }),
   /** By card id: how many copies the import added, and how many of those are foil. */
   added: jsonb().$type<Record<string, [quantity: number, foil: number]>>().notNull(),
+  /** The copies of those cards before and after, by card id. Null for an import from before there were kinds of copies. */
+  before: jsonb().$type<Record<string, CopyGroup[]>>(),
+  after: jsonb().$type<Record<string, CopyGroup[]>>(),
   importedAt: timestamp('imported_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
@@ -455,8 +466,133 @@ export const purchases = pgTable(
     copies: integer().notNull(),
     /** In euros, of one copy. */
     price: doublePrecision().notNull(),
+    /** The trade that brought the copies, if one did. */
+    tradeId: integer('trade_id').references(() => trades.id, { onDelete: 'cascade' }),
   },
-  (t) => [index().on(t.userId, t.cardId)],
+  (t) => [index().on(t.userId, t.cardId), index().on(t.tradeId)],
+)
+
+// --- Copies, binders, decks, trades: only on the server, never part of the sync ---
+
+/** Where people keep their cards. */
+export const binders = pgTable(
+  'binders',
+  {
+    id: uuid().primaryKey(),
+    userId: ownerId(),
+    name: text().notNull(),
+    kind: text().$type<'BINDER' | 'BOX'>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index().on(t.userId)],
+)
+
+/**
+ * The copies in a collection that differ from the usual: near mint, English, in no binder. How many
+ * there are in all says the collection item; those that are not here are the usual ones (see copies.ts).
+ */
+export const copies = pgTable(
+  'copies',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    userId: ownerId(),
+    cardId: text('card_id').notNull(),
+    foil: boolean().notNull(),
+    condition: text().$type<Condition>().notNull(),
+    language: text().$type<Language>().notNull(),
+    binderId: uuid('binder_id').references(() => binders.id, { onDelete: 'cascade' }),
+    quantity: integer().notNull(),
+  },
+  (t) => [index().on(t.userId, t.cardId), index().on(t.binderId)],
+)
+
+/** The last change each user made to many cards at once, for taking it back (see copies.ts). */
+export const lastEdits = pgTable('last_edits', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  before: jsonb().$type<Record<string, CopyGroup[]>>().notNull(),
+  after: jsonb().$type<Record<string, CopyGroup[]>>().notNull(),
+  editedAt: timestamp('edited_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/** Decks that users build (see decks.ts). */
+export const decks = pgTable(
+  'decks',
+  {
+    id: uuid().primaryKey(),
+    userId: ownerId(),
+    game: text().$type<Game>().notNull(),
+    name: text().notNull(),
+    format: text().notNull(),
+    public: boolean().notNull().default(false),
+    cards: jsonb().$type<DeckEntry[]>().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index().on(t.userId), index().on(t.game, t.updatedAt).where(sql`${t.public}`)],
+)
+
+/** Where Magic cards may be played, by name (see rules.ts). */
+export const magicRules = pgTable('magic_rules', {
+  nameKey: text('name_key').primaryKey(),
+  data: jsonb().$type<MagicRules>().notNull(),
+  fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull(),
+})
+
+/** Trades and sales, with what the cards were worth on that day (see trades.ts). */
+export const trades = pgTable(
+  'trades',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    userId: ownerId(),
+    game: text().$type<Game>().notNull(),
+    /** With whom, in the user's own words. */
+    partner: text().notNull(),
+    note: text().notNull(),
+    day: date({ mode: 'string' }).notNull(),
+    given: jsonb().$type<TradedCard[]>().notNull(),
+    received: jsonb().$type<TradedCard[]>().notNull(),
+    /** In euros. */
+    moneyIn: doublePrecision('money_in').notNull(),
+    moneyOut: doublePrecision('money_out').notNull(),
+  },
+  (t) => [index().on(t.userId, t.game, t.day)],
+)
+
+/** Everything a user was told, for the list behind the bell (see notifications.ts). */
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    userId: ownerId(),
+    title: text().notNull(),
+    body: text().notNull(),
+    url: text().notNull(),
+    tag: text().notNull(),
+    /** In milliseconds. */
+    sentAt: bigint('sent_at', { mode: 'number' }).notNull(),
+    seen: boolean().notNull().default(false),
+  },
+  (t) => [index().on(t.userId, t.id)],
+)
+
+/** Prices people wait for (see targets.ts). */
+export const priceTargets = pgTable(
+  'price_targets',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    userId: ownerId(),
+    game: text().$type<Game>().notNull(),
+    cardId: text('card_id').notNull(),
+    foil: boolean().notNull(),
+    direction: text().$type<'BELOW' | 'ABOVE'>().notNull(),
+    /** In euros. */
+    price: doublePrecision().notNull(),
+    /** What it cost when it got there; null while waiting. */
+    reachedPrice: doublePrecision('reached_price'),
+    reachedOn: date('reached_on', { mode: 'string' }),
+  },
+  (t) => [index().on(t.userId, t.cardId), index().on(t.game).where(sql`${t.reachedPrice} is null`)],
 )
 
 export type SetRow = typeof sets.$inferSelect

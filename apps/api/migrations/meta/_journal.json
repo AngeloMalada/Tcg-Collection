@@ -148,6 +148,13 @@
       "when": 1798289157919,
       "tag": "0020_fix_issues",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798292074586,
+      "tag": "0021_collection_and_decks",
+      "breakpoints": true
     }
   ]
 }

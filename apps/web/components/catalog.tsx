@@ -1,30 +1,27 @@
 'use client'
 
 import Link from 'next/link'
-import { useDeferredValue, useEffect, useRef, useState } from 'react'
-import { CATEGORIES, GAMES, type GameSlug, magicArchetype } from '@/lib/games'
+import { type ReactNode, useDeferredValue, useEffect, useRef, useState } from 'react'
+import { CATEGORIES, GAMES, type GameSlug } from '@/lib/games'
 import { searchCards } from '@/lib/actions'
 import { search } from '@banishd/api/search'
-import type { FoundCard, MagicFormat, OwnedSet, Precon, Ranking } from '@/lib/types'
+import type { FoundCard, OwnedSet, Precon } from '@/lib/types'
 import { CardImage } from './card-sheet'
 import { CardVersions } from './card-versions'
 import { CodeBadge, EmptyMessage, FavoriteButton, GameBadge, SearchBar, Spinner } from './controls'
 import { Icon } from './icons'
-import { ArchetypeCard, MetaCredit } from './meta'
 import { useGlide } from './motion'
 import { NewPrecon, PreconCard, PreconSheet } from './precons'
 import { useTourCategory } from './tour'
 import { useGrowing, useRemembered, useRememberedScroll } from './use-remembered'
-import { useMagicRanking } from './use-magic-ranking'
 import { useSearch } from './use-search'
 
 const CARDS = 'Cards'
 const UNIVERSES_BEYOND = 'Universes Beyond'
 const PRECONS = 'Precons'
-const META = 'Meta'
 const ALL = 'All'
 
-const EMPTY: Record<string, string> = { [CARDS]: 'No matching cards', [META]: 'No matching decks', [PRECONS]: 'No matching precons' }
+const EMPTY: Record<string, string> = { [CARDS]: 'No matching cards', [PRECONS]: 'No matching precons' }
 
 const order = (sets: OwnedSet[]) =>
   sets.toSorted(
@@ -40,18 +37,9 @@ type Row =
   | { type: 'card'; card: FoundCard }
   | { type: 'set'; set: OwnedSet }
   | { type: 'precon'; precon: Precon }
-  | { type: 'archetype'; archetype: Ranking['archetypes'][number]; rank: number }
 
-export function Catalog(props: {
-  slug: GameSlug
-  sets: OwnedSet[]
-  precons: Precon[]
-  /** The Yu-Gi-Oh! archetypes that do best in tournaments. */
-  ranking?: Ranking
-  /** The formats of Magic there are tournament decks for. */
-  formats: MagicFormat[]
-}) {
-  const { slug, formats } = props
+export function Catalog(props: { slug: GameSlug; sets: OwnedSet[]; precons: Precon[] }) {
+  const { slug } = props
   const screen = `catalog:${slug}`
   const [chosen, setCategory] = useRemembered(`${screen}:category`, CATEGORIES[slug][0]!)
   const category = useTourCategory() ?? chosen
@@ -59,9 +47,6 @@ export function Catalog(props: {
   const [query, setQuery] = useRemembered(`${screen}:query`, '')
   const [openId, setOpenId] = useState<string>()
   const [openCard, setOpenCard] = useState<string>()
-  const [format, setFormat] = useRemembered(`${screen}:format`, formats[0]?.id)
-  const magic = useMagicRanking(format, slug === 'mtg' && category === META)
-  const ranking = slug === 'mtg' ? magic.ranking : props.ranking
   const glide = useGlide()
   const [creating, setCreating] = useState(false)
   useRememberedScroll(`${screen}:scroll`)
@@ -81,8 +66,6 @@ export function Catalog(props: {
   const cards = useSearch(game, query, searchCards)
   const sets = order(search(props.sets, wanted, (s) => [s.name, s.code]))
   const precons = search(props.precons, wanted, (p) => [p.name, p.category, p.setCode])
-  const ranked = (ranking?.archetypes ?? []).map((archetype, i) => ({ archetype, rank: i + 1 }))
-  const archetypes = search(ranked, wanted, (a) => [a.archetype.name]).sort((a, b) => a.rank - b.rank)
   const byCategory = Map.groupBy(sets, (s) => s.category)
   const groups = CATEGORIES[slug].flatMap((name) => {
     const found = byCategory.get(name)
@@ -96,7 +79,6 @@ export function Catalog(props: {
     ...groups.map((g): [string, number] => [g.name, g.sets.length]),
     ...(slug === 'mtg' ? [[UNIVERSES_BEYOND, beyond.sets.length + beyondPrecons.length] as [string, number]] : []),
     [PRECONS, precons.length],
-    ...(props.ranking || formats.length > 0 ? [[META, ranking && archetypes.length] as [string, number | undefined]] : []),
     [ALL, sets.length + precons.length + (cards.found?.length ?? 0)],
   ]
 
@@ -114,15 +96,12 @@ export function Catalog(props: {
     rows.push(...shownPrecons.map((precon) => ({ type: 'precon' as const, precon })))
   }
   // Below the sets with the same name, wherever sets are shown.
-  const showsCards = category !== META && category !== PRECONS
+  const showsCards = category !== PRECONS
   if (showsCards && cards.found?.length) {
     rows.push({ type: 'heading', name: CARDS, count: cards.found.length })
     rows.push(...cards.found.map((card) => ({ type: 'card' as const, card })))
   }
-  if (category === META) {
-    rows.push(...archetypes.map((a) => ({ type: 'archetype' as const, ...a })))
-  }
-  const [visible, end] = useGrowing(rows, screen, `${category}|${wanted}|${format}`)
+  const [visible, end] = useGrowing(rows, screen, `${category}|${wanted}`)
   const open = props.precons.find((p) => p.id === openId)
 
   return (
@@ -146,31 +125,8 @@ export function Catalog(props: {
           </button>
         ))}
       </div>
-      {category === META && formats.length > 0 && (
-        <div role="group" aria-label="Format" className="pills mt-2">
-          {formats.map(({ id, name }) => (
-            <button key={id} type="button" className="pill" aria-pressed={id === format} onClick={() => setFormat(id)}>
-              {name}
-            </button>
-          ))}
-        </div>
-      )}
-      {category === META && ranking && <MetaCredit slug={slug} ranking={ranking} />}
       {rows.length === 0 ? (
-        category === META && !ranking ? (
-          magic.error ? (
-            <EmptyMessage title="Could not load the decks">
-              {magic.error}{' '}
-              <button type="button" className="text-ink underline underline-offset-2" onClick={magic.retry}>
-                Try again
-              </button>
-            </EmptyMessage>
-          ) : (
-            <p className="mt-6 flex justify-center">
-              <Spinner label="Loading decks..." />
-            </p>
-          )
-        ) : showsCards && cards.searching ? (
+        showsCards && cards.searching ? (
           <p className="mt-6 flex justify-center">
             <Spinner label="Searching cards..." />
           </p>
@@ -184,14 +140,7 @@ export function Catalog(props: {
       ) : (
         <ul ref={glide} className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-3">
           {visible.map((row) =>
-            row.type === 'archetype' ? (
-              <ArchetypeCard
-                key={row.archetype.name}
-                {...row}
-                id={slug === 'mtg' ? magicArchetype(format!, row.archetype.name) : row.archetype.name}
-                total={ranking!.total}
-              />
-            ) : row.type === 'card' ? (
+            row.type === 'card' ? (
               <CardRow key={`card:${row.card.name}`} card={row.card} slug={slug} onOpen={() => setOpenCard(row.card.name)} />
             ) : row.type === 'set' ? (
               <SetCard key={row.set.id} slug={slug} set={row.set} />
@@ -254,7 +203,7 @@ function CardRow({ slug, card, onOpen }: { slug: GameSlug; card: FoundCard; onOp
   )
 }
 
-function SetCard({ slug, set }: { slug: GameSlug; set: OwnedSet }) {
+export function SetCard({ slug, set, children }: { slug: GameSlug; set: OwnedSet; children?: ReactNode }) {
   const progress = set.cardCount > 0 ? Math.min(1, set.collected / set.cardCount) : 0
   const type = set.setType.replaceAll('_', ' ')
   return (
@@ -282,6 +231,7 @@ function SetCard({ slug, set }: { slug: GameSlug; set: OwnedSet }) {
         </span>
         <span>{Math.floor(progress * 100)}%</span>
       </div>
+      {children}
     </li>
   )
 }

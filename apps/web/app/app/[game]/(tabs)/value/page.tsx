@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
+import { CollectionNav } from '@/components/collection-nav'
 import { PriceAlerts } from '@/components/price-alerts'
+import { PriceTargets } from '@/components/price-targets'
 import { Portfolio } from '@/components/portfolio'
 import { gameFrom, read, userApi } from '@/lib/api'
 import { DEFAULT_RANGE, isRange, RANGES } from '@/lib/portfolio'
@@ -12,13 +14,25 @@ export default async function ValuePage({ params, searchParams }: PageProps<'/ap
   const range = isRange(wanted) ? wanted : DEFAULT_RANGE
   const days = RANGES[range].days?.toString()
   const { me } = await userApi()
-  const [portfolio, { alerts }] = await Promise.all([read(me.portfolio.$get({ query: { game, days, top: '60' } })), read(me.alerts.$get())])
+  const [portfolio, { alerts }, { targets }] = await Promise.all([
+    read(me.portfolio.$get({ query: { game, days, top: '60' } })),
+    read(me.alerts.$get()),
+    read(me.targets.$get({ query: { game } })),
+  ])
   return (
-    <Portfolio
-      slug={slug}
-      range={range}
-      portfolio={portfolio}
-      alerts={<PriceAlerts slug={slug} alerts={alerts.filter((a) => a.game === game)} />}
-    />
+    <>
+      <CollectionNav slug={slug} open="value" />
+      <Portfolio
+        slug={slug}
+        range={range}
+        portfolio={portfolio}
+        alerts={
+          <>
+            <PriceTargets slug={slug} targets={targets} />
+            <PriceAlerts slug={slug} alerts={alerts.filter((a) => a.game === game)} />
+          </>
+        }
+      />
+    </>
   )
 }

@@ -43,6 +43,7 @@ fun SettingsScreen(
     accountSettings: @Composable () -> Unit,
     notificationSettings: @Composable () -> Unit,
     alertSettings: @Composable () -> Unit,
+    pageSettings: @Composable () -> Unit,
     transferSettings: @Composable () -> Unit,
     bottomContentPadding: Dp = 24.dp
 ) {
@@ -74,6 +75,9 @@ fun SettingsScreen(
         }
         item {
             SettingsSection(title = "PRICE ALERTS", content = alertSettings)
+        }
+        item {
+            SettingsSection(title = "PUBLIC PAGE", content = pageSettings)
         }
         item {
             SettingsSection(title = "EXPORT AND IMPORT", content = transferSettings)

@@ -79,6 +79,7 @@ class NewsNotifierTest {
         assertEquals(3, server.requestCount)
         assertEquals(emptyList<WorkInfo>(), works())
         assertEquals(NewsTarget.Friends, NewsTarget.of("/app/yugioh/friends"))
+        assertEquals(NewsTarget.Card(TcgGame.MTG, "mtg:c21:1"), NewsTarget.of("/app/mtg/card/mtg%3Ac21%3A1"))
         server.shutdown()
     }
 

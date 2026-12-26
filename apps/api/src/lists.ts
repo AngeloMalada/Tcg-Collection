@@ -141,6 +141,17 @@ export async function listsOfFriend(friend: { id: string; username: string }, us
   return lists.map((l) => summary(l, cards))
 }
 
+/** Those lists of somebody that anyone may see: what they trade first, then what they want. */
+export async function publicListsOf(owner: { id: string; username: string }) {
+  const order = ['TRADE', 'WANT', 'OTHER']
+  const lists = [...(await readItems(owner.id, 'card_list'))]
+    .filter(([, l]) => l.public)
+    .map(([id, l]) => ({ ...l, id, owner: owner.username, ownerId: owner.id }))
+    .sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type) || a.name.localeCompare(b.name))
+  const cards = await countCards(lists)
+  return lists.map((l) => summary(l, cards))
+}
+
 /** Lists of other people: those the user follows, and those only shared with them so far. */
 export async function othersLists(userId: string) {
   const [follows, shares] = await Promise.all([

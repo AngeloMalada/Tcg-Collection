@@ -20,9 +20,7 @@ fun magicArchetype(format: String, name: String) = "$MAGIC$format:$name"
 fun archetypeName(id: String): String = if (id.startsWith(MAGIC)) id.split(":", limit = 3).last() else id
 
 /** A tournament deck next to what the user owns: copies of any version count. */
-class OwnedMetaDeck(val deck: MetaDeck, ownedByName: Map<String, Int>) {
-    val game: TcgGame = gameOfMeta(deck.id)
-
+class OwnedMetaDeck(val deck: MetaDeck, ownedByName: Map<String, Int>, val game: TcgGame = gameOfMeta(deck.id)) {
     /** The user's copies are handed out over the places a card has in the deck, as in the backend's meta.ts. */
     val cards: List<OwnedMetaCard> = run {
         val left = ownedByName.toMutableMap()

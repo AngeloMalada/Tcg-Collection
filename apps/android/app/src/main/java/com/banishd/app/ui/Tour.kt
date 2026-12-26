@@ -83,12 +83,12 @@ val TOUR = listOf(
     ),
     TourStep(
         "Find any card or set",
-        "Search the catalog by name. Open a set to see every version of its cards with their prices, and press + for the ones you own.",
+        "Search the catalog by name. Open a set to see every version of its cards with their prices. Press a card for its details, and + for the ones you own.",
         "search", "sets"
     ),
     TourStep(
         "Whole decks",
-        "Under Precons you find every structure deck, and boxes like Duel Devastator, to add to your collection in one go. Meta shows the Yu-Gi-Oh! decks that do best in tournaments, and turns one into a list of the cards you’re missing.",
+        "Under Precons you find every structure deck, and boxes like Duel Devastator, to add to your collection in one go.",
         "categories", "sets", SetCategoryClassifier.PRECONS_CATEGORY
     ),
     TourStep(
@@ -98,8 +98,13 @@ val TOUR = listOf(
     ),
     TourStep(
         "Your collection",
-        "All your cards with their prices. Search and sort them, mark favourites, and open a card to see how its price moved.",
+        "All your cards with their prices. Open one to note its condition and language, what you paid, or a price to wait for. Select changes many cards at once.",
         "nav-collection", "collection"
+    ),
+    TourStep(
+        "Sets, binders, trades and value",
+        "See how complete your sets are, which binder each card is in, how much you gained with every trade or sale, and what it’s all worth over time.",
+        "collection", "collection"
     ),
     TourStep(
         "Check a price",
@@ -107,8 +112,13 @@ val TOUR = listOf(
         "nav-scan"
     ),
     TourStep(
+        "Decks",
+        "Build decks and see what you’re missing and whether they are legal. Next to yours are decks other people share, and the meta decks that do best in tournaments.",
+        "nav-decks", "decks"
+    ),
+    TourStep(
         "Lists",
-        "Collect the cards you want, trade or build a deck with, and see what they cost together. Share a list with a link, or copy it as text.",
+        "Collect the cards you want or trade, and see what they cost together. Share a list with a link, or copy it as text.",
         "nav-lists", "lists"
     ),
     TourStep(
@@ -117,19 +127,18 @@ val TOUR = listOf(
         "friends", "lists"
     ),
     TourStep(
-        "What it’s all worth",
-        "Follow the value of your collection over time, and see which cards rose and fell the most. " +
-            "Enter what you paid for a card to see your profit.",
-        "nav-value", "value"
-    ),
-    TourStep(
         "Duel mode",
         "Count life points for Yu-Gi-Oh!, standard Magic and Commander, roll dice and toss a coin. You can also scan a Yu-Gi-Oh! card in another language to see the English one.",
         "duel", "sets"
     ),
     TourStep(
+        "Notifications",
+        "Friend requests, messages and prices you wait for are all here. Turn them on for this phone to be told soon after.",
+        "notifications", "sets"
+    ),
+    TourStep(
         "Account and settings",
-        "Set price alerts for cards you have or want, export or import your collection, and manage your account.",
+        "Set price alerts for cards you have or want, make a public page to share, export or import your collection, and manage your account.",
         "settings", "sets"
     ),
     TourStep(

@@ -31,10 +31,6 @@ export function cheapest(prices: (CardPrice | null)[]): CardPrice | null {
   return { amount: Math.min(...known.map((p) => p.amount)), from: prices.length > 1 || known[0]!.from }
 }
 
-/** The kinds of copies there can be of a card; without one, those that are not foil go first. */
-export type CopyKind = 'foil' | 'regular'
-export const copiesOf = (card: Pick<OwnedCard, 'quantity' | 'foilQuantity'>, kind?: CopyKind) =>
-  kind === 'foil' ? card.foilQuantity : kind === 'regular' ? card.quantity - card.foilQuantity : card.quantity
 /** What [card] has with [delta] more copies. */
 export function withCopies<C extends Pick<OwnedCard, 'quantity' | 'foilQuantity'>>(card: C, delta: number, foil = false): C {
   const quantity = Math.max(0, card.quantity + delta)
@@ -42,8 +38,8 @@ export function withCopies<C extends Pick<OwnedCard, 'quantity' | 'foilQuantity'
 }
 
 /** Which printing to take a copy from: the one shown if it is owned, else the highest-numbered owned one. */
-export function idToRemove(card: ShownCard, kind?: CopyKind): string {
-  const owned = card.versions?.filter((v) => copiesOf(v, kind) > 0) ?? []
+export function idToRemove(card: ShownCard): string {
+  const owned = card.versions?.filter((v) => v.quantity > 0) ?? []
   return (owned.find((v) => v.id === card.id) ?? owned.toSorted(byNumber).at(-1) ?? card).id
 }
 

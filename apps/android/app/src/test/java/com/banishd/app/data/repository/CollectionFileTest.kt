@@ -11,6 +11,8 @@ import com.banishd.app.data.model.CollectionFile
 import com.banishd.app.data.model.CopyKind
 import com.banishd.app.data.model.TcgGame
 import com.banishd.app.data.remote.ApiClient
+import com.banishd.app.data.remote.CardCondition
+import com.banishd.app.data.remote.CopyGroup
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -36,10 +38,21 @@ class CollectionFileTest {
         repository.importCards(listOf(ImportedCard(card, 3, 1)), replace = true)
 
         assertEquals(
-            "Quantity,Name,Set code,Set name,Collector number,Rarity,Card ID,Foil\r\n" +
-                "2,\"Fire // \"\"Ice\"\", the\",C21,C21,007,Rare,mtg:c21:1,\r\n" +
-                "1,\"Fire // \"\"Ice\"\", the\",C21,C21,007,Rare,mtg:c21:1,foil\r\n",
+            "Quantity,Name,Set code,Set name,Collector number,Rarity,Card ID,Foil,Condition,Language\r\n" +
+                "2,\"Fire // \"\"Ice\"\", the\",C21,C21,007,Rare,mtg:c21:1,,Near Mint,English\r\n" +
+                "1,\"Fire // \"\"Ice\"\", the\",C21,C21,007,Rare,mtg:c21:1,foil,Near Mint,English\r\n",
             CollectionFile.write(repository.ownedCards(TcgGame.MTG))
+        )
+        // As the server says what the copies are like, whichever binder they are in.
+        val kinds = listOf(
+            CopyGroup(quantity = 1),
+            CopyGroup(foil = true, condition = CardCondition.LP, quantity = 1),
+            CopyGroup(binderId = "red", quantity = 1)
+        )
+        assertEquals(
+            listOf("2,,Near Mint,English", "1,foil,Light Played,English"),
+            CollectionFile.write(repository.ownedCards(TcgGame.MTG), mapOf(card.id to kinds)).trim().lines().drop(1)
+                .map { it.substringBefore(',') + it.substringAfter(card.id) }
         )
         assertEquals(emptyList<Any>(), repository.ownedCards(TcgGame.YUGIOH))
         db.close()

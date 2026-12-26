@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { readNews } from '@/lib/actions'
 import { GAMES, type GameSlug, isGameSlug } from '@/lib/games'
 import { saveSetting, type Settings } from '@/lib/settings'
@@ -17,16 +17,19 @@ const TABS = [
   ['sets', 'Catalog', 'catalog'],
   ['collection', 'Collection', 'collection'],
   ['scan', 'Scan', 'scan'],
+  ['decks', 'Decks', 'decks'],
   ['lists', 'Lists', 'lists'],
-  ['value', 'Collection value', 'value'],
 ] as const
 
 /** The tab this screen is on, or was reached from. */
 function useTab() {
   const [, root, , screen] = usePathname().split('/')
-  if (root !== 'app') return 'lists' // these are at /lists/<id>, for whoever has the link
-  if (screen === 'settings') return 'settings'
+  // These are at /lists/<id> and so on, for whoever has the link.
+  if (root !== 'app') return root === 'decks' ? 'decks' : 'lists'
+  if (screen === 'settings' || screen === 'notifications') return screen
   if (screen === 'friends') return 'lists'
+  if (screen === 'value') return 'collection'
+  if (screen === 'meta') return 'decks'
   return TABS.find(([key]) => key === screen)?.[0] ?? 'sets'
 }
 
@@ -122,15 +125,32 @@ export function SettingsLink({ slug }: { slug: GameSlug }) {
   )
 }
 
-/** Whether friends wrote or asked something the user has not seen to, looked up on every screen and on coming back. */
-function useHasNews() {
+/** What the user has not seen to yet, for the bell and the bar at the bottom, which are in different layouts. */
+const NOTHING = { friends: 0, notifications: 0 }
+let news = NOTHING
+const listeners = new Set<() => void>()
+export function setNews(next: Partial<typeof news>) {
+  news = { ...news, ...next }
+  for (const listener of listeners) listener()
+}
+const useNews = () =>
+  useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    () => news,
+    () => NOTHING,
+  )
+
+/** Looks for something new on every screen and on coming back. */
+function useNewsReader() {
   const path = usePathname()
-  const [hasNews, setHasNews] = useState(false)
   useEffect(() => {
     let isCurrent = true
     const look = () => {
       if (document.hidden) return
-      readNews().then((news) => isCurrent && setHasNews(news > 0), console.error)
+      readNews().then((found) => isCurrent && setNews(found), console.error)
     }
     look()
     document.addEventListener('visibilitychange', look)
@@ -139,13 +159,34 @@ function useHasNews() {
       document.removeEventListener('visibilitychange', look)
     }
   }, [path])
-  return hasNews
+}
+
+/** The bell, with how many notifications are new. */
+export function NotificationsLink({ slug }: { slug: GameSlug }) {
+  const count = useNews().notifications
+  return (
+    <Link
+      href={`/app/${slug}/notifications`}
+      data-tour="notifications"
+      aria-label={count > 0 ? `Notifications, ${count} new` : 'Notifications'}
+      aria-current={useTab() === 'notifications' ? 'page' : undefined}
+      className="press relative flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-dim aria-[current]:border-accent aria-[current]:text-accent"
+    >
+      <Icon name="bell" className="size-[18px]" />
+      {count > 0 && (
+        <span className="badge absolute -top-1.5 -right-1.5 min-w-[18px] rounded-full bg-primary px-1 text-center font-mono text-[11px] leading-[18px] font-semibold text-white">
+          {count > 99 ? '99+' : count}
+        </span>
+      )}
+    </Link>
+  )
 }
 
 /** The floating bar at the bottom of every screen. Scanning, in the middle, stands out. */
 export function NavBar({ slug }: { slug: GameSlug }) {
   const tab = useTab()
-  const hasNews = useHasNews()
+  const hasNews = useNews().friends > 0
+  useNewsReader()
   useFreshScreens()
   return (
     <nav

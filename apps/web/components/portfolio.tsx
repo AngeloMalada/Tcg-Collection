@@ -99,7 +99,7 @@ export function Portfolio(props: { slug: GameSlug; range: Range; portfolio: Port
                 <Part name="Cards added or removed" note="At today’s prices" amount={change.cards} />
               </dl>
             )}
-            <Profit profit={profit} />
+            <Profit profit={profit} realised={portfolio.realised} />
             {alerts}
             <Cards title="Biggest risers" cards={gained} onOpen={setOpenId} detail={(c) => <Move {...c} />} />
             <Cards title="Biggest droppers" cards={lost} onOpen={setOpenId} detail={(c) => <Move {...c} />} />
@@ -137,7 +137,7 @@ export function Portfolio(props: { slug: GameSlug; range: Range; portfolio: Port
 }
 
 /** What the cards the user entered a purchase for brought them. */
-function Profit({ profit }: { profit: PortfolioData['profit'] }) {
+function Profit({ profit, realised }: Pick<PortfolioData, 'profit' | 'realised'>) {
   return (
     <section className="panel mt-3 px-3 py-2.5 text-sm">
       <h2 className="flex items-center justify-between gap-3">
@@ -154,6 +154,15 @@ function Profit({ profit }: { profit: PortfolioData['profit'] }) {
           ? `You paid ${euros(profit.paid)} for ${profit.copies} ${profit.copies === 1 ? 'copy' : 'copies'}, now worth ${euros(profit.worth)}`
           : 'Open a card you own and add what you paid for it.'}
       </p>
+      {realised !== null && (
+        <p className="mt-1.5 flex items-center justify-between gap-3 border-t border-border pt-1.5">
+          <span>
+            On cards traded and sold
+            <span className="block text-xs text-muted">Over what you had paid for them</span>
+          </span>
+          <span className={`font-mono font-medium ${tone(realised)}`}>{signedEuros(realised)}</span>
+        </p>
+      )}
     </section>
   )
 }

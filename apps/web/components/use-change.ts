@@ -1,7 +1,7 @@
 import { usePathname, useRouter } from 'next/navigation'
 import { createContext, useCallback, useContext, useEffect, useMemo, useOptimistic, useState, useTransition } from 'react'
 import { changeQuantity } from '@/lib/actions'
-import { copiesOf, type CopyKind, idToRemove, type ShownCard, withCopies } from '@/lib/cards'
+import { idToRemove, type ShownCard, withCopies } from '@/lib/cards'
 import type { OwnedCard } from '@/lib/types'
 import { toast } from './toast'
 
@@ -90,17 +90,17 @@ export function useChange<T>(value: T, reloads = true) {
   return [shown, change, pending] as const
 }
 
-/** The owned copies of a card, all or of one [kind], and a function that adds or removes one. */
-export function useQuantity(card: ShownCard, kind?: CopyKind) {
+/** The owned copies of a card, and a function that adds or removes one of the usual kind. */
+export function useQuantity(card: ShownCard) {
   const count = useContext(Copies)
-  const [quantity, change] = useChange(copiesOf(card, kind), !count)
+  const [quantity, change] = useChange(card.quantity, !count)
   const step = (delta: 1 | -1) => {
-    const id = delta > 0 ? card.id : idToRemove(card, kind)
+    const id = delta > 0 ? card.id : idToRemove(card)
     change(quantity + delta, async () => {
-      const failed = await changeQuantity(id, delta, count !== null, kind === 'foil')
+      const failed = await changeQuantity(id, delta, count !== null)
       if (!failed && count) {
         noteChange()
-        count(id, delta, kind === 'foil')
+        count(id, delta, false)
       }
       return failed
     })

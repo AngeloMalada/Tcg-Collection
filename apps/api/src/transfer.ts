@@ -1,5 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { getCards, saveMagicCards, saveYugiohPrintings } from './catalog.js'
+import type { Condition, Language } from './copies.js'
 import { db } from './db.js'
 import { nameKey } from './names.js'
 import { plainNumber } from './scan.js'
@@ -11,14 +12,19 @@ import * as upstream from './upstream.js'
  * with their set. The Android app writes the same columns (CollectionFile.kt).
  */
 
-const COLUMNS = ['Quantity', 'Name', 'Set code', 'Set name', 'Collector number', 'Rarity', 'Card ID', 'Foil']
+const COLUMNS = ['Quantity', 'Name', 'Set code', 'Set name', 'Collector number', 'Rarity', 'Card ID', 'Foil', 'Condition', 'Language']
 
-type Exported = Pick<CardRow, 'id' | 'name' | 'collectorNumber' | 'rarity'> & { quantity: number; foil: boolean; setCode: string; setName: string }
+const CONDITION_NAMES: Record<Condition, string> = { MT: 'Mint', NM: 'Near Mint', EX: 'Excellent', GD: 'Good', LP: 'Light Played', PL: 'Played', PO: 'Poor' }
+const LANGUAGE_NAMES: Record<Language, string> = {
+  EN: 'English', DE: 'German', FR: 'French', IT: 'Italian', ES: 'Spanish', PT: 'Portuguese', JA: 'Japanese', KO: 'Korean', ZH: 'Chinese', RU: 'Russian',
+}
+
+type Exported = Pick<CardRow, 'id' | 'name' | 'collectorNumber' | 'rarity'> & { quantity: number; foil: boolean; condition: Condition; language: Language; setCode: string; setName: string }
 
 const quoted = (value: string) => (/[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value)
 
 export const toCsv = (rows: Exported[]) =>
-  [COLUMNS, ...rows.map((c) => [String(c.quantity), c.name, c.setCode, c.setName, c.collectorNumber, c.rarity, c.id, c.foil ? 'foil' : ''])]
+  [COLUMNS, ...rows.map((c) => [String(c.quantity), c.name, c.setCode, c.setName, c.collectorNumber, c.rarity, c.id, c.foil ? 'foil' : '', CONDITION_NAMES[c.condition], LANGUAGE_NAMES[c.language]])]
     .map((row) => `${row.map(quoted).join(',')}\r\n`)
     .join('')
 
@@ -34,6 +40,8 @@ export type Row = {
   /** Of our own, or of Scryfall. */
   id: string
   foil: boolean
+  condition: Condition
+  language: Language
 }
 
 /** What other apps call the columns, without spaces and capitals. */
@@ -45,6 +53,27 @@ const NAMES: Record<Exclude<keyof Row, 'text'>, string[]> = {
   rarity: ['rarity', 'cardrarity'],
   id: ['cardid', 'scryfallid', 'id'],
   foil: ['foil', 'printing', 'finish', 'isfoil', 'foiling'],
+  condition: ['condition', 'cardcondition', 'grade'],
+  language: ['language', 'lang', 'cardlanguage'],
+}
+
+/** By how apps begin the name of a condition, or shorten it. Near mint and lightly played come first, as M and P are in both. */
+const CONDITION_WORDS: [RegExp, Condition][] = [
+  [/^(?:nm|near)/i, 'NM'],
+  [/^(?:lp|sp|light|slight|very ?good|vg)/i, 'LP'],
+  [/^(?:mp|moderate|pl|hp|heav|played)/i, 'PL'],
+  [/^(?:mt|mint|m$|gem)/i, 'MT'],
+  [/^ex/i, 'EX'],
+  [/^(?:gd|good|g$)/i, 'GD'],
+  [/^(?:po|poor|dm|dmg|damaged|d$)/i, 'PO'],
+]
+const conditionOf = (text: string): Condition => CONDITION_WORDS.find(([pattern]) => pattern.test(text.replaceAll('_', ' ')))?.[1] ?? 'NM'
+
+function languageOf(text: string): Language {
+  const wanted = text.toLowerCase()
+  const found = (Object.entries(LANGUAGE_NAMES) as [Language, string][]).find(([code, name]) => wanted === code.toLowerCase() || wanted.includes(name.toLowerCase()))
+  const others: Record<string, Language> = { jp: 'JA', sp: 'ES', kr: 'KO', zhs: 'ZH', zht: 'ZH', cn: 'ZH', cs: 'ZH', ct: 'ZH', deutsch: 'DE', ph: 'EN' }
+  return found?.[0] ?? others[wanted] ?? 'EN'
 }
 
 /** How apps say that a card is foil. Etched ones are too, and only come that way. */
@@ -62,12 +91,15 @@ export function parseFile(text: string): Row[] {
     const keys = names!.map((name) => name.toLowerCase().replace(/[^a-z]/g, ''))
     const columnOf = (key: keyof typeof NAMES) =>
       NAMES[key].map((name) => keys.indexOf(name)).find((i) => i >= 0) ?? -1
-    const [quantity, name, setCode, number, rarity, id, foil] = (['quantity', 'name', 'setCode', 'number', 'rarity', 'id', 'foil'] as const).map(columnOf)
+    const [quantity, name, setCode, number, rarity, id, foil, condition, language] = (['quantity', 'name', 'setCode', 'number', 'rarity', 'id', 'foil', 'condition', 'language'] as const).map(columnOf)
     if (name! >= 0 || id! >= 0 || number! >= 0) {
       return rows.flatMap((row) => {
         const cell = (column: number) => row[column]?.trim() ?? ''
         const amount = cell(quantity!) ? Number.parseInt(cell(quantity!), 10) : 1
-        const found = { name: cell(name!), setCode: cell(setCode!), number: cell(number!), rarity: cell(rarity!), id: cell(id!), foil: FOIL.test(cell(foil!)) }
+        const found = {
+          name: cell(name!), setCode: cell(setCode!), number: cell(number!), rarity: cell(rarity!), id: cell(id!), foil: FOIL.test(cell(foil!)),
+          condition: conditionOf(cell(condition!)), language: languageOf(cell(language!)),
+        }
         if (!(amount > 0) || !(found.name || found.id || found.number)) return []
         const where = found.number || found.setCode
         return [{ ...found, quantity: amount, text: `${amount}x ${found.name || found.id || where}${found.name && where ? ` (${where})` : ''}` }]
@@ -80,7 +112,7 @@ export function parseFile(text: string): Row[] {
     // "3x Sol Ring (C21) 263", "2 Dark Hole (SDK-022)"
     const [, quantity, name, setCode, number] = /^(?:(\d+)\s*[xX]?\s+)?(.+?)(?:\s+[([]([A-Za-z0-9-]+)[)\]](?:\s+(\S+))?.*)?$/.exec(text) ?? []
     return name && quantity !== '0'
-      ? [{ text: line.trim(), quantity: Number(quantity ?? 1), name, setCode: setCode ?? '', number: number ?? '', rarity: '', id: '', foil }]
+      ? [{ text: line.trim(), quantity: Number(quantity ?? 1), name, setCode: setCode ?? '', number: number ?? '', rarity: '', id: '', foil, condition: 'NM', language: 'EN' }]
       : []
   })
 }
@@ -112,15 +144,24 @@ function parseCsv(text: string, separator: string): string[][] {
 /** The cards that [rows] mean, each once, and the rows that do not say which printing of which card they are. */
 export async function matchRows(game: Game, rows: Row[]) {
   const found = await (game === 'MTG' ? matchMagic(rows) : matchYugioh(rows))
-  const matched = new Map<string, { card: CardRow; quantity: number; foilQuantity: number }>()
+  type Kind = { foil: boolean; condition: Condition; language: Language; quantity: number }
+  /** [kinds] are those of the copies that are not near mint and English. */
+  const matched = new Map<string, { card: CardRow; quantity: number; foilQuantity: number; kinds: Kind[] }>()
   const unknown: string[] = []
   rows.forEach((row, i) => {
     const card = found[i]
     if (!card) return unknown.push(row.text.slice(0, 200))
-    const { quantity = 0, foilQuantity = 0 } = matched.get(card.id) ?? {}
+    const { quantity = 0, foilQuantity = 0, kinds = [] } = matched.get(card.id) ?? {}
     // A Yu-Gi-Oh! card is as shiny as its rarity says.
     const foil = game === 'MTG' && row.foil ? row.quantity : 0
-    matched.set(card.id, { card, quantity: quantity + row.quantity, foilQuantity: foilQuantity + foil })
+    const { condition, language } = row
+    const isUsual = condition === 'NM' && language === 'EN'
+    matched.set(card.id, {
+      card,
+      quantity: quantity + row.quantity,
+      foilQuantity: foilQuantity + foil,
+      kinds: isUsual ? kinds : [...kinds, { foil: foil > 0, condition, language, quantity: row.quantity }],
+    })
   })
   return { cards: [...matched.values()], unknown }
 }
