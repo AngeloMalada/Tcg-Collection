@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useState, useTransition } from 'react'
-import { changeOwnedPrecon, createPrecon, openDeck } from '@/lib/actions'
+import { changeOwnedPrecon, changePrecon, createPrecon, deletePrecon, openDeck } from '@/lib/actions'
 import { rarityColor } from '@/lib/cards'
-import { GAMES, type GameSlug, isGameSlug } from '@/lib/games'
+import { GAMES, type GameSlug, isGameSlug, slugOf } from '@/lib/games'
 import type { DeckCard, Precon } from '@/lib/types'
 import { actionButton, CodeBadge, FavoriteButton, GameBadge, Spinner, StepButton } from './controls'
 import { Dialog } from './dialog'
@@ -77,7 +77,10 @@ export function PreconCard({ precon, onOpen }: { precon: Precon; onOpen: () => v
   )
 }
 
+const isCustom = (precon: Precon) => precon.id.startsWith('precon:custom:')
+
 export function PreconSheet({ precon, onClose }: { precon: Precon; onClose: () => void }) {
+  const [editing, setEditing] = useState(false)
   const [owned, step, pending] = useOwned(precon)
   const [deck, setDeck] = useState<{ description: string; cards: DeckCard[] }>()
   const [failed, setFailed] = useState(false)
@@ -93,6 +96,7 @@ export function PreconSheet({ precon, onClose }: { precon: Precon; onClose: () =
     }
   }, [precon.id, precon.owned])
 
+  if (editing && deck) return <PreconForm slug={slugOf(precon.game)} deck={{ ...precon, cards: deck.cards }} onClose={onClose} />
   return (
     <Dialog
       title={precon.name}
@@ -152,16 +156,64 @@ export function PreconSheet({ precon, onClose }: { precon: Precon; onClose: () =
           ))}
         </ul>
       )}
+      {isCustom(precon) && deck && (
+        <div className="mt-4 grid gap-2">
+          <button type="button" className={actionButton()} onClick={() => setEditing(true)}>
+            Edit deck
+          </button>
+          <DeletePrecon precon={precon} onDeleted={onClose} />
+        </div>
+      )}
     </Dialog>
+  )
+}
+
+/** Deletes a deck the user typed in, after a second look. */
+function DeletePrecon({ precon, onDeleted }: { precon: Precon; onDeleted: () => void }) {
+  const [asking, setAsking] = useState(false)
+  const [busy, start] = useTransition()
+  if (!asking) {
+    return (
+      <button type="button" className="h-10 text-sm text-danger" onClick={() => setAsking(true)}>
+        Delete deck…
+      </button>
+    )
+  }
+  return (
+    <>
+      <p className="text-sm">Delete {precon.name}? Its cards belong to this deck alone, so they leave your collection and lists too.</p>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" className={actionButton()} disabled={busy} onClick={() => setAsking(false)}>
+          Keep it
+        </button>
+        <button
+          type="button"
+          className={`text-danger ${actionButton()}`}
+          disabled={busy}
+          onClick={() =>
+            start(async () => {
+              if (!(await save(deletePrecon(precon.id)))) return
+              toast(`Deleted ${precon.name}.`)
+              onDeleted()
+            })
+          }
+        >
+          Delete
+        </button>
+      </div>
+    </>
   )
 }
 
 const DEFAULT_CATEGORY: Record<GameSlug, string> = { yugioh: 'Structure Deck', mtg: 'Commander Precon' }
 
 /** Adds a deck the catalog does not have, from a typed or pasted decklist. */
-export function NewPrecon({ slug, onClose }: { slug: GameSlug; onClose: () => void }) {
+export const NewPrecon = (props: { slug: GameSlug; onClose: () => void }) => <PreconForm {...props} />
+
+/** The same for changing a [deck] the user typed in before. */
+function PreconForm({ slug, deck, onClose }: { slug: GameSlug; deck?: Precon & { cards: DeckCard[] }; onClose: () => void }) {
   const [game, setGame] = useState(slug)
-  const [category, setCategory] = useState(DEFAULT_CATEGORY[slug])
+  const [category, setCategory] = useState(deck?.category ?? DEFAULT_CATEGORY[slug])
   const [saving, startSaving] = useTransition()
   const [saved, setSaved] = useState(false)
 
@@ -171,26 +223,23 @@ export function NewPrecon({ slug, onClose }: { slug: GameSlug; onClose: () => vo
     const name = String(form.get('name')).trim()
     const addToCollection = form.has('add')
     startSaving(async () => {
-      const ok = await save(
-        createPrecon({
-          game: GAMES[game].game,
-          name,
-          category,
-          releaseYear: Number(form.get('year')),
-          decklist: String(form.get('decklist')),
-          addToCollection,
-        }),
-      )
-      if (!ok) return
+      const typed = {
+        game: GAMES[game].game,
+        name,
+        category,
+        releaseYear: Number(form.get('year')),
+        decklist: String(form.get('decklist')),
+      }
+      if (!(await save(deck ? changePrecon(deck.id, typed) : createPrecon({ ...typed, addToCollection })))) return
       toast(addToCollection ? `Created ${name} and added it to your collection.` : `Saved ${name}.`)
       setSaved(true)
     })
   }
 
   return (
-    <Dialog title="Add custom precon" closed={saved} onClose={onClose}>
+    <Dialog title={deck ? `Edit ${deck.name}` : 'Add custom precon'} closed={saved} onClose={onClose}>
       <form onSubmit={submit} className="grid gap-3.5">
-        <div role="group" aria-label="Game" className="flex gap-2">
+        <div role="group" aria-label="Game" className="flex gap-2" hidden={deck !== undefined}>
           {Object.keys(GAMES)
             .filter(isGameSlug)
             .map((key) => (
@@ -210,7 +259,7 @@ export function NewPrecon({ slug, onClose }: { slug: GameSlug; onClose: () => vo
         </div>
         <label className="field-label">
           Product / precon name
-          <input className="field" name="name" maxLength={500} placeholder="e.g. Foundations Starter Collection" required />
+          <input className="field" name="name" maxLength={500} defaultValue={deck?.name} placeholder="e.g. Foundations Starter Collection" required />
         </label>
         <div className="grid grid-cols-[1fr_6rem] gap-3">
           <label className="field-label">
@@ -225,7 +274,7 @@ export function NewPrecon({ slug, onClose }: { slug: GameSlug; onClose: () => vo
               type="number"
               min={1990}
               max={2100}
-              defaultValue={new Date().getFullYear()}
+              defaultValue={deck?.releaseYear ?? new Date().getFullYear()}
               required
             />
           </label>
@@ -235,14 +284,19 @@ export function NewPrecon({ slug, onClose }: { slug: GameSlug; onClose: () => vo
           <textarea
             className="field h-32 py-2"
             name="decklist"
+            defaultValue={deck?.cards.map((card) => `${card.inDeck} ${card.name}`).join('\n')}
             placeholder={game === 'mtg' ? '1 Sol Ring\n1 Arcane Signet\n1 Command Tower' : '3 Blue-Eyes White Dragon\n1 Kuriboh'}
             required
           />
         </label>
-        <label className="flex items-center gap-2.5 text-sm">
-          <input type="checkbox" name="add" defaultChecked className="size-4 accent-primary" />
-          Add precon and cards to my collection now
-        </label>
+        {deck ? (
+          deck.owned > 0 && <p className="text-sm text-muted">The cards in your collection change with the deck.</p>
+        ) : (
+          <label className="flex items-center gap-2.5 text-sm">
+            <input type="checkbox" name="add" defaultChecked className="size-4 accent-primary" />
+            Add precon and cards to my collection now
+          </label>
+        )}
         <button className={actionButton(true)} disabled={saving}>
           {saving ? 'Saving…' : 'Save'}
         </button>

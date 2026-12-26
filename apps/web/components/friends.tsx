@@ -2,14 +2,15 @@
 
 import Link from 'next/link'
 import { useState, useTransition } from 'react'
-import { addFriend, findPeople, removeFriend } from '@/lib/actions'
+import { addFriend, findPeople, removeFriend, unblockPerson } from '@/lib/actions'
 import type { GameSlug } from '@/lib/games'
 import type { Friends as FriendLists } from '@/lib/types'
-import { actionButton, EmptyMessage, SearchBar, Spinner } from './controls'
+import { BlockOrReport, type Trouble } from './block-report'
+import { actionButton, EmptyMessage, Menu, SearchBar, Spinner } from './controls'
 import { Icon } from './icons'
 import { toast } from './toast'
 import { save } from './use-change'
-import { usePeople } from './use-search'
+import { nobodyCalled, usePeople } from './use-search'
 
 /** Switches between the two halves of the Lists tab. [news] is how many requests and messages the user has not seen to. */
 export function ListsOrFriends({ slug, open, news }: { slug: GameSlug; open: 'lists' | 'friends'; news: number }) {
@@ -38,7 +39,7 @@ export function ListsOrFriends({ slug, open, news }: { slug: GameSlug; open: 'li
 export const friendHref = (slug: GameSlug, name: string) => `/app/${slug}/friends/${encodeURIComponent(name)}`
 
 /** The user's friends, requests in both directions, and a search for more. */
-export function Friends({ slug, friends, received, sent, chats }: { slug: GameSlug } & FriendLists) {
+export function Friends({ slug, friends, received, sent, chats, blocked }: { slug: GameSlug } & FriendLists) {
   const chatWith = new Map(chats.map((c) => [c.name, c]))
   // Those who wrote last come first.
   const sorted = [...chatWith.keys(), ...friends.filter((name) => !chatWith.has(name))]
@@ -50,6 +51,8 @@ export function Friends({ slug, friends, received, sent, chats }: { slug: GameSl
     start(async () => {
       if (await save(addFriend(name))) toast(received.includes(name) ? `You and ${name} are friends now.` : `${name} can now accept your request.`)
     })
+  const unblock = (name: string) => start(async () => void (await save(unblockPerson(name))))
+  const [trouble, setTrouble] = useState<{ kind: Trouble; name: string }>()
   const remove = (name: string) => start(async () => void (await save(removeFriend(name))))
   const button = (label: string, name: string, onClick: (name: string) => void, primary = false) => (
     <button
@@ -72,7 +75,7 @@ export function Friends({ slug, friends, received, sent, chats }: { slug: GameSl
             <Spinner />
           ) : !found?.length ? (
             <p className="py-2 text-sm text-muted">
-              {found === null ? 'People could not be loaded. Please try again.' : `Nobody is called “${wanted}”.`}
+              {found === null ? 'People could not be loaded. Please try again.' : nobodyCalled(wanted)}
             </p>
           ) : (
             <People names={found}>
@@ -96,6 +99,17 @@ export function Friends({ slug, friends, received, sent, chats }: { slug: GameSl
           <People names={received}>
             {(name) => (
               <>
+                <Menu
+                  label={`More about ${name}`}
+                  className="relative z-1 flex size-9 items-center justify-center text-muted"
+                  align="right"
+                  items={[
+                    { key: 'report', label: 'Report…', onSelect: () => setTrouble({ kind: 'report', name }) },
+                    { key: 'block', label: 'Block…', onSelect: () => setTrouble({ kind: 'block', name }) },
+                  ]}
+                >
+                  <Icon name="more" className="size-5" />
+                </Menu>
                 {button('Decline', name, remove)}
                 {button('Accept', name, add, true)}
               </>
@@ -142,6 +156,14 @@ export function Friends({ slug, friends, received, sent, chats }: { slug: GameSl
           <People names={sent}>{(name) => button('Take back', name, remove)}</People>
         </section>
       )}
+
+      {blocked.length > 0 && (
+        <section className="mt-6">
+          <h2 className="text-lg font-semibold">Blocked</h2>
+          <People names={blocked}>{(name) => button('Unblock', name, unblock)}</People>
+        </section>
+      )}
+      {trouble && <BlockOrReport trouble={trouble.kind} name={trouble.name} onClose={() => setTrouble(undefined)} />}
     </>
   )
 }

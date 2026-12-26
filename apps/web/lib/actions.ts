@@ -4,7 +4,7 @@ import { auth } from '@clerk/nextjs/server'
 import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { publicApi, read, userApi } from './api'
+import { publicApi, read, userApi, visitorApi } from './api'
 import type { Game, GameSlug } from './games'
 import type { TextLine } from './ocr'
 import type { Settings } from './settings'
@@ -14,7 +14,8 @@ import type { ListType, Message, Ranking } from './types'
 
 /*
  * Everything the browser can ask this server to do. The API validates all input and checks the
- * session, so nothing here has to.
+ * session, so nothing here has to. What anyone may ask is asked in the user's name where the answer is
+ * not cached, so that the API can tell visitors apart when somebody asks too much.
  */
 
 const UNREACHABLE = 'Could not reach the server. Please try again.'
@@ -42,8 +43,8 @@ export async function rememberTour() {
   ;(await cookies()).set('tour' satisfies keyof Settings, 'seen', { maxAge: 31536000, sameSite: 'lax' })
 }
 
-export async function changeQuantity(cardId: string, delta: number, stays = false) {
-  return send((await userApi()).me.collection.$post({ json: { cardId, delta } }), stays)
+export async function changeQuantity(cardId: string, delta: number, stays = false, foil = false) {
+  return send((await userApi()).me.collection.$post({ json: { cardId, delta, foil } }), stays)
 }
 
 /** Puts one more copy of a card in the collection, and tells how many there are now. */
@@ -51,7 +52,7 @@ export async function addCopy(game: Game, name: string, cardId: string) {
   const failed = await changeQuantity(cardId, 1, true)
   if (failed) return failed
   const printing = await findPrintings(game, name).then((all) => all.find((p) => p.card.id === cardId), () => undefined)
-  return { quantity: printing?.owned ?? 1, favorite: printing?.favorite ?? false }
+  return { quantity: printing?.owned ?? 1, foilQuantity: printing?.foilQuantity ?? 0, favorite: printing?.favorite ?? false }
 }
 
 /** What is written on a card; null if that could not be found out. */
@@ -64,6 +65,11 @@ export async function readCardText(cardId: string) {
 export async function readCardPrices(cardId: string) {
   const res = await (await userApi()).me.cards[':id'].prices.$get({ param: { id: cardId } })
   return res.ok ? await res.json() : null
+}
+
+/** Every card of a game by what its copies are worth; the page itself has only the first. */
+export async function readAllByWorth(game: Game) {
+  return (await read((await userApi()).me.portfolio.$get({ query: { game } }))).top
 }
 
 /** What the user paid for a card; null if that could not be found out. */
@@ -97,14 +103,22 @@ export async function removePushTarget(endpoint: string) {
 
 /** The cards in the text of a file (see the API's transfer.ts). */
 export async function readCardFile(game: Game, text: string) {
-  const res = await publicApi.catalog.import.$post({ json: { game, text } })
+  const res = await (await visitorApi()).catalog.import.$post({ json: { game, text } })
   if (!res.ok) return { error: ((await res.json()) as { error: string }).error }
   const { cards, unknown } = await res.json()
-  return { cards: cards.map(({ card, quantity }) => ({ id: card.id, quantity })), unknown }
+  return { cards: cards.map(({ card, quantity, foilQuantity }) => ({ id: card.id, quantity, foilQuantity })), unknown }
 }
 
-export async function importCards(cards: { id: string; quantity: number }[], replace: boolean) {
+export async function importCards(cards: { id: string; quantity: number; foilQuantity: number }[], replace: boolean) {
   return send((await userApi()).me.import.$post({ json: { cards, replace } }))
+}
+
+/** The import that can be undone, if there is one. */
+export async function readLastImport() {
+  return (await read((await userApi()).me.import.$get())).last
+}
+export async function undoImport() {
+  return send((await userApi()).me.import.undo.$post())
 }
 
 export async function setFavorite(type: 'set' | 'precon' | 'card', id: string, favorite: boolean) {
@@ -159,28 +173,29 @@ export async function followList(id: string, follow: boolean) {
   return send(follow ? list.$put({ param: { id } }) : list.$delete({ param: { id } }))
 }
 
-export async function createPrecon(precon: {
-  game: Game
-  name: string
-  category: string
-  releaseYear: number
-  decklist: string
-  addToCollection: boolean
-}) {
+type CustomPrecon = { game: Game; name: string; category: string; releaseYear: number; decklist: string }
+
+export async function createPrecon(precon: CustomPrecon & { addToCollection: boolean }) {
   return send((await userApi()).me.precons.$post({ json: precon }))
+}
+export async function changePrecon(id: string, precon: CustomPrecon) {
+  return send((await userApi()).me.precons[':id'].$put({ param: { id }, json: precon }))
+}
+export async function deletePrecon(id: string) {
+  return send((await userApi()).me.precons[':id'].$delete({ param: { id } }))
 }
 
 // --- Lookups for things that open on top of a page ---
 
 /** The card whose printed code is in this text. */
 export async function findCardByCode(game: Game, lines: TextLine[]) {
-  const { printing, rarities } = await read(publicApi.catalog.scan.$post({ json: { game, lines } }))
+  const { printing, rarities } = await read((await visitorApi()).catalog.scan.$post({ json: { game, lines } }))
   return printing && { ...printing, rarities }
 }
 
 /** The English version of a Yu-Gi-Oh! card in any language, by the numbers printed on it. */
 export async function findEnglishCard(lines: TextLine[]) {
-  return (await read(publicApi.catalog.scan.english.$post({ json: { lines } }))).card
+  return (await read((await visitorApi()).catalog.scan.english.$post({ json: { lines } }))).card
 }
 
 export async function searchNames(game: Game, q: string) {
@@ -209,7 +224,7 @@ export async function findPrintings(game: Game, name: string) {
 
 async function withPrices<P extends { card: { id: string; name: string } }>(game: Game, printings: P[]) {
   const cards = printings.slice(0, 500).map(({ card }) => ({ cardId: card.id, name: card.name, foil: false }))
-  const prices = await read(publicApi.catalog.prices.$post({ json: { game, cards } })).then((r) => r.prices, () => [])
+  const prices = await read((await visitorApi()).catalog.prices.$post({ json: { game, cards } })).then((r) => r.prices, () => [])
   return printings.map((p, i) => ({ ...p, price: prices[i] ?? null }))
 }
 
@@ -217,7 +232,7 @@ async function withPrices<P extends { card: { id: string; name: string } }>(game
 export async function openPrintings(game: Game, name: string, signedIn: boolean) {
   if (signedIn) return findPrintings(game, name)
   const { printings } = await read(publicApi.catalog.printings.$get({ query: { game, name } }))
-  return withPrices(game, printings.map((p) => ({ ...p, owned: 0, favorite: false })))
+  return withPrices(game, printings.map((p) => ({ ...p, owned: 0, foilQuantity: 0, favorite: false })))
 }
 
 export async function openDeck(id: string) {
@@ -237,6 +252,17 @@ export async function findPeople(q: string) {
 /** Asks someone to be a friend, or accepts their request. */
 export async function addFriend(name: string) {
   return send((await userApi()).me.friends[':name'].$put({ param: { name } }))
+}
+
+/** From then on neither can write to, ask or find the other. */
+export async function blockPerson(name: string) {
+  return send((await userApi()).me.blocked[':name'].$put({ param: { name } }))
+}
+export async function unblockPerson(name: string) {
+  return send((await userApi()).me.blocked[':name'].$delete({ param: { name } }))
+}
+export async function reportPerson(name: string, reason: string) {
+  return send((await userApi()).me.reports.$post({ json: { name, reason } }))
 }
 
 /** Ends a friendship, declines a request or takes one back. From the friend's own page, [leaveTo] is the game to go on with. */
@@ -278,5 +304,5 @@ export async function sharedWith(id: string) {
 /** The cards inside a link from an old version of the Android app. */
 export async function readSharedList(game: Game, lines: SharedLine[]) {
   const json = { game, lines: lines.map(({ name, setCode, collectorNumber }) => ({ name, setCode, collectorNumber })) }
-  return (await read(publicApi.catalog['shared-list'].$post({ json }))).entries
+  return (await read((await visitorApi()).catalog['shared-list'].$post({ json }))).entries
 }

@@ -33,6 +33,7 @@ export const JOBS = {
   cleanup: async () => {
     await forgetBatches()
     await forgetLimits()
+    await db.delete(reports).where(lt(reports.closedAt, sql`now() - interval '30 days'`))
     await db.delete(lastImports).where(lt(lastImports.importedAt, sql`now() - interval '30 days'`))
   },
 } satisfies Record<string, () => Promise<unknown>>

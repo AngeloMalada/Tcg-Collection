@@ -9,7 +9,7 @@ import { actionButton, SearchBar, Spinner } from './controls'
 import { Dialog } from './dialog'
 import { Icon } from './icons'
 import { save } from './use-change'
-import { usePeople } from './use-search'
+import { nobodyCalled, usePeople } from './use-search'
 
 const MAX_NAME = 60 // the API's limit too
 
@@ -206,8 +206,8 @@ function PeoplePicker({ chosen, onChange }: { chosen: string[]; onChange: (peopl
             {found === null
               ? 'People could not be loaded. Please try again.'
               : wanted
-                ? `Nobody is called “${wanted}”.`
-                : 'Nobody else is here yet.'}
+                ? nobodyCalled(wanted)
+                : 'Type a username to find someone.'}
           </p>
         ) : (
           found.map((name) => (

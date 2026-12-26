@@ -1,7 +1,7 @@
 import { usePathname, useRouter } from 'next/navigation'
 import { createContext, useCallback, useContext, useEffect, useMemo, useOptimistic, useState, useTransition } from 'react'
 import { changeQuantity } from '@/lib/actions'
-import { idToRemove, type ShownCard } from '@/lib/cards'
+import { copiesOf, type CopyKind, idToRemove, type ShownCard, withCopies } from '@/lib/cards'
 import type { OwnedCard } from '@/lib/types'
 import { toast } from './toast'
 
@@ -11,23 +11,23 @@ type Result = { error: string } | undefined
 export const Reload = createContext<() => Promise<void>>(async () => {})
 
 /** Set by screens that count copies themselves, so that the whole screen need not be loaded after each one. */
-export const Copies = createContext<((cardId: string, delta: number) => void) | null>(null)
+export const Copies = createContext<((cardId: string, delta: number, foil: boolean) => void) | null>(null)
 
 /** The [cards] with the copies added and removed since they were loaded, and the value for [Copies]. */
 export function useCopies<C extends OwnedCard>(cards: C[]) {
-  const [state, setState] = useState({ cards, deltas: new Map<string, number>() })
+  const [state, setState] = useState({ cards, deltas: new Map<string, [delta: number, foil: boolean][]>() })
   const add = useCallback(
-    (id: string, delta: number) =>
+    (id: string, delta: number, foil: boolean) =>
       setState((before) => {
         const deltas = new Map(before.cards === cards ? before.deltas : [])
-        return { cards, deltas: deltas.set(id, (deltas.get(id) ?? 0) + delta) }
+        return { cards, deltas: deltas.set(id, [...(deltas.get(id) ?? []), [delta, foil]]) }
       }),
     [cards],
   )
   // Cards loaded later have them already.
   const deltas = state.cards === cards ? state.deltas : undefined
   const counted = useMemo(
-    () => (deltas?.size ? cards.map((c) => (deltas.has(c.id) ? { ...c, quantity: Math.max(0, c.quantity + deltas.get(c.id)!) } : c)) : cards),
+    () => (deltas?.size ? cards.map((c) => (deltas.get(c.id) ?? []).reduce((card, [delta, foil]) => withCopies(card, delta, foil), c)) : cards),
     [cards, deltas],
   )
   return [counted, add] as const
@@ -90,17 +90,17 @@ export function useChange<T>(value: T, reloads = true) {
   return [shown, change, pending] as const
 }
 
-/** The owned copies of a card, and a function that adds or removes one. */
-export function useQuantity(card: ShownCard) {
+/** The owned copies of a card, all or of one [kind], and a function that adds or removes one. */
+export function useQuantity(card: ShownCard, kind?: CopyKind) {
   const count = useContext(Copies)
-  const [quantity, change] = useChange(card.quantity, !count)
+  const [quantity, change] = useChange(copiesOf(card, kind), !count)
   const step = (delta: 1 | -1) => {
-    const id = delta > 0 ? card.id : idToRemove(card)
+    const id = delta > 0 ? card.id : idToRemove(card, kind)
     change(quantity + delta, async () => {
-      const failed = await changeQuantity(id, delta, count !== null)
+      const failed = await changeQuantity(id, delta, count !== null, kind === 'foil')
       if (!failed && count) {
         noteChange()
-        count(id, delta)
+        count(id, delta, kind === 'foil')
       }
       return failed
     })

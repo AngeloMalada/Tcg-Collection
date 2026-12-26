@@ -40,7 +40,11 @@ export function useSearch<T>(game: Game, query: string, find: (game: Game, q: st
   }
 }
 
-/** Usernames that contain what was typed, or anyone's before that. Null when they could not be loaded. */
+/** The API looks for part of a name from three letters on. */
+export const nobodyCalled = (wanted: string) =>
+  wanted.length < 3 ? 'Type at least three letters, or the whole name.' : `Nobody is called “${wanted}”.`
+
+/** Usernames that contain what was typed; none before that. Null when they could not be loaded. */
 export function usePeople(query: string, find: (q: string) => Promise<string[]>) {
   const [found, setFound] = useState<string[] | null>()
   const wanted = query.trim()

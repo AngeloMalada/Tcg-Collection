@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react'
 import { addCopy, findPrintings } from '@/lib/actions'
-import { rarityColor, type ShownCard } from '@/lib/cards'
+import { rarityColor, type ShownCard, withCopies } from '@/lib/cards'
 import { GAMES, type GameSlug } from '@/lib/games'
 import { CardRow, rowGrid } from './card-row'
 import { CardSheet, Rarity } from './card-sheet'
@@ -46,11 +46,11 @@ export function ScanToAdd({ slug }: { slug: GameSlug }) {
 
   const reload = async (card: ShownCard) => {
     const now = (await findPrintings(game, card.name)).find((p) => p.card.id === card.id)
-    if (now) setCards((all) => all.map((c) => (c.id === card.id ? { ...c, quantity: now.owned, favorite: now.favorite } : c)))
+    if (now) setCards((all) => all.map((c) => (c.id === card.id ? { ...c, quantity: now.owned, foilQuantity: now.foilQuantity, favorite: now.favorite } : c)))
   }
 
-  const count = (id: string, delta: number) =>
-    setCards((all) => all.map((c) => (c.id === id ? { ...c, quantity: Math.max(0, c.quantity + delta) } : c)))
+  const count = (id: string, delta: number, foil: boolean) =>
+    setCards((all) => all.map((c) => (c.id === id ? withCopies(c, delta, foil) : c)))
 
   const open = cards.find((c) => c.id === openId)
   return (

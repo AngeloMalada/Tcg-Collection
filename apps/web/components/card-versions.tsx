@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import { openPrintings } from '@/lib/actions'
+import { withCopies } from '@/lib/cards'
 import { type Game, slugOf } from '@/lib/games'
 import type { Printing } from '@/lib/types'
 import { PrintingOption } from './add-card'
@@ -28,18 +29,24 @@ export function CardVersions(props: { game: Game; name: string; signedIn: boolea
     if (changed) router.refresh()
     props.onClose()
   }
-  const count = (id: string, delta: number) => {
+  const count = (id: string, delta: number, foil: boolean) => {
     setChanged(true)
-    setPrintings((all) => all?.map((p) => (p.card.id === id ? { ...p, owned: Math.max(0, p.owned + delta) } : p)))
+    setPrintings((all) =>
+      all?.map((p) => {
+        if (p.card.id !== id) return p
+        const { quantity, foilQuantity } = withCopies({ quantity: p.owned, foilQuantity: p.foilQuantity }, delta, foil)
+        return { ...p, owned: quantity, foilQuantity }
+      }),
+    )
   }
 
   const chosen = printings?.length === 1 ? printings[0] : printings?.find((p) => p.card.id === chosenId)
   if (chosen) {
-    const { card, setName, setCode, owned: quantity, favorite } = chosen
+    const { card, setName, setCode, owned: quantity, foilQuantity, favorite } = chosen
     return (
       <Copies value={count}>
         <Reload value={load}>
-          <CardSheet card={{ ...card, setName, setCode, quantity, favorite }} signedIn={signedIn} still onClose={close} />
+          <CardSheet card={{ ...card, setName, setCode, quantity, foilQuantity, favorite }} signedIn={signedIn} still onClose={close} />
         </Reload>
       </Copies>
     )
