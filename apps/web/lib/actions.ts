@@ -8,9 +8,11 @@ import { publicApi, read, userApi, visitorApi } from './api'
 import type { Game, GameSlug } from './games'
 import type { TextLine } from './ocr'
 import type { Settings } from './settings'
+import { missingListName } from './lists'
 import type { SharedLine } from './shared-list'
 import { newsOf } from './chat'
-import type { ListType, Message, Ranking } from './types'
+import type { CopyKind } from './copies'
+import type { BulkAction, CopyGroup, DeckSection, ListType, Message, NewTrade, Ranking } from './types'
 
 /*
  * Everything the browser can ask this server to do. The API validates all input and checks the
@@ -43,8 +45,8 @@ export async function rememberTour() {
   ;(await cookies()).set('tour' satisfies keyof Settings, 'seen', { maxAge: 31536000, sameSite: 'lax' })
 }
 
-export async function changeQuantity(cardId: string, delta: number, stays = false, foil = false) {
-  return send((await userApi()).me.collection.$post({ json: { cardId, delta, foil } }), stays)
+export async function changeQuantity(cardId: string, delta: number, stays = false) {
+  return send((await userApi()).me.collection.$post({ json: { cardId, delta } }), stays)
 }
 
 /** Puts one more copy of a card in the collection, and tells how many there are now. */
@@ -53,6 +55,137 @@ export async function addCopy(game: Game, name: string, cardId: string) {
   if (failed) return failed
   const printing = await findPrintings(game, name).then((all) => all.find((p) => p.card.id === cardId), () => undefined)
   return { quantity: printing?.owned ?? 1, foilQuantity: printing?.foilQuantity ?? 0, favorite: printing?.favorite ?? false }
+}
+
+// --- Copies, binders and changing many cards ---
+
+/** The copies of the cards, by card id, and the binders they can go in. */
+export async function readCopies(game: Game, cardIds: string[]) {
+  const { me } = await userApi()
+  const [binders, ...copies] = await Promise.all([
+    read(me.binders.$get({ query: { game } })).then((r) => r.binders.map(({ id, name }) => ({ id, name }))),
+    ...cardIds.map((id) => read(me.cards[':id'].copies.$get({ param: { id } })).then((r) => [id, r.copies] as const)),
+  ])
+  return { binders, copies: Object.fromEntries(copies) as Record<string, CopyGroup[]> }
+}
+export async function changeCopies(cardId: string, kind: CopyKind, delta: number, stays: boolean) {
+  return send((await userApi()).me.cards[':id'].copies.$post({ param: { id: cardId }, json: { ...kind, delta } }), stays)
+}
+export async function moveCopies(cardId: string, from: CopyKind, to: CopyKind, quantity: number, stays: boolean) {
+  return send((await userApi()).me.cards[':id'].copies.move.$post({ param: { id: cardId }, json: { from, to, quantity } }), stays)
+}
+
+export async function changeMany(cardIds: string[], action: BulkAction) {
+  return send((await userApi()).me.collection.bulk.$post({ json: { cardIds, action } }))
+}
+export async function undoChange() {
+  return send((await userApi()).me.collection.bulk.undo.$post())
+}
+
+type BinderSettings = { name: string; kind: 'BINDER' | 'BOX' }
+export async function createBinder(settings: BinderSettings) {
+  return send((await userApi()).me.binders.$post({ json: { id: crypto.randomUUID(), ...settings } }))
+}
+export async function updateBinder(id: string, settings: BinderSettings) {
+  return send((await userApi()).me.binders[':id'].$patch({ param: { id }, json: settings }))
+}
+export async function deleteBinder(id: string, slug: GameSlug): Promise<Result> {
+  const failed = await send((await userApi()).me.binders[':id'].$delete({ param: { id } }))
+  if (failed) return failed
+  redirect(`/app/${slug}/collection/binders`)
+}
+
+/** The user's want lists for a game. */
+export async function readWantLists(game: Game) {
+  const { own } = await read((await userApi()).me.lists.$get({ query: { game } }))
+  return own.filter((list) => list.type === 'WANT').map(({ id, name }) => ({ id, name }))
+}
+/**
+ * Puts what is missing of a set on a want list, and says how many cards that were. Without [listId] they
+ * go on the list for the set, which is made if there is none.
+ */
+export async function wantMissing(set: { id: string; name: string; game: Game }, listId: string | null, unique: boolean): Promise<{ error: string } | { listId: string; added: number }> {
+  try {
+    const forSet = missingListName(set.name)
+    const id = listId ?? (await readWantLists(set.game)).find((list) => list.name === forSet)?.id ?? crypto.randomUUID()
+    const res = await (await userApi()).me.sets[':id'].missing.$post({ param: { id: set.id }, json: { listId: id, unique } })
+    if (!res.ok) return { error: ((await res.json()) as { error: string }).error }
+    revalidatePath('/', 'layout')
+    return { listId: id, added: (await res.json()).added }
+  } catch (err) {
+    if (err instanceof Error && 'digest' in err) throw err
+    console.error(err)
+    return { error: UNREACHABLE }
+  }
+}
+
+// --- Decks the user builds ---
+
+export type DeckSettings = { name: string; format: string; public: boolean }
+
+/** A deck that is empty, or has the cards of a [text], or those of another deck. Tells its id and the names nobody knows. */
+export async function createDeck(game: Game, settings: DeckSettings, from: { text?: string; copyOf?: string } = {}): Promise<{ error: string } | { id: string; unknown: string[] }> {
+  const id = crypto.randomUUID()
+  try {
+    const res = await (await userApi()).me['built-decks'].$post({ json: { id, game, ...settings, ...from } })
+    if (!res.ok) return { error: ((await res.json()) as { error: string }).error }
+    revalidatePath('/', 'layout')
+    return { id, unknown: (await res.json()).unknown }
+  } catch (err) {
+    if (err instanceof Error && 'digest' in err) throw err
+    console.error(err)
+    return { error: UNREACHABLE }
+  }
+}
+export async function updateDeck(id: string, settings: DeckSettings) {
+  return send((await userApi()).me['built-decks'][':id'].$patch({ param: { id }, json: settings }))
+}
+export async function deleteDeck(id: string, slug: GameSlug): Promise<Result> {
+  const failed = await send((await userApi()).me['built-decks'][':id'].$delete({ param: { id } }))
+  if (failed) return failed
+  redirect(`/app/${slug}/decks`)
+}
+/** Without a [section] the card goes to the main or extra deck, whichever it belongs in. */
+export async function changeDeckCard(id: string, card: { section: DeckSection | null; name: string; delta: number }) {
+  return send((await userApi()).me['built-decks'][':id'].cards.$post({ param: { id }, json: card }))
+}
+/** Another section for all copies of a card. */
+export async function moveDeckCard(id: string, name: string, quantity: number, from: DeckSection, to: DeckSection) {
+  return (await changeDeckCard(id, { section: to, name, delta: quantity })) ?? (await changeDeckCard(id, { section: from, name, delta: -quantity }))
+}
+
+// --- Trades and sales ---
+
+export async function recordTrade(trade: NewTrade, slug: GameSlug): Promise<Result> {
+  const failed = await send((await userApi()).me.trades.$post({ json: trade }))
+  if (failed) return failed
+  redirect(`/app/${slug}/collection/trades`)
+}
+export async function deleteTrade(id: number, undo: boolean) {
+  return send((await userApi()).me.trades[':id'].$delete({ param: { id: String(id) }, query: { undo: undo ? 'true' : 'false' } }))
+}
+
+// --- Notifications, prices to wait for, and the public page ---
+
+export async function markNotificationsSeen(last: number) {
+  return send((await userApi()).me.notifications.seen.$put({ json: { last } }), true)
+}
+export async function clearNotifications() {
+  return send((await userApi()).me.notifications.$delete())
+}
+
+export async function readTargets(cardId: string) {
+  return (await read((await userApi()).me.targets.$get({ query: { cardId } }))).targets
+}
+export async function addTarget(cardId: string, target: { foil: boolean; direction: 'BELOW' | 'ABOVE'; price: number }) {
+  return send((await userApi()).me.targets.$post({ json: { cardId, ...target } }), true)
+}
+export async function removeTarget(id: number, stays: boolean) {
+  return send((await userApi()).me.targets[':id'].$delete({ param: { id: String(id) } }), stays)
+}
+
+export async function saveProfile(settings: { public: boolean; about: string }) {
+  return send((await userApi()).me.profile.$put({ json: settings }))
 }
 
 /** What is written on a card; null if that could not be found out. */
@@ -106,10 +239,11 @@ export async function readCardFile(game: Game, text: string) {
   const res = await (await visitorApi()).catalog.import.$post({ json: { game, text } })
   if (!res.ok) return { error: ((await res.json()) as { error: string }).error }
   const { cards, unknown } = await res.json()
-  return { cards: cards.map(({ card, quantity, foilQuantity }) => ({ id: card.id, quantity, foilQuantity })), unknown }
+  return { cards: cards.map(({ card, quantity, foilQuantity, kinds }) => ({ id: card.id, quantity, foilQuantity, kinds })), unknown }
 }
 
-export async function importCards(cards: { id: string; quantity: number; foilQuantity: number }[], replace: boolean) {
+type ImportedCard = { id: string; quantity: number; foilQuantity: number; kinds: Omit<CopyGroup, 'binderId'>[] }
+export async function importCards(cards: ImportedCard[], replace: boolean) {
   return send((await userApi()).me.import.$post({ json: { cards, replace } }))
 }
 
@@ -277,10 +411,13 @@ export async function readMessages(name: string, before?: number) {
   return read((await userApi()).me.friends[':name'].messages.$get({ param: { name }, query: { before: before?.toString() } }))
 }
 
-/** How many requests and messages the user has not seen to. None for somebody without an account. */
+/** How many requests and messages the user has not seen to, and how many notifications. None for somebody without an account. */
 export async function readNews() {
   const { userId } = await auth()
-  return userId ? newsOf(await read((await userApi()).me.friends.$get())) : 0
+  if (!userId) return { friends: 0, notifications: 0 }
+  const { me } = await userApi()
+  const [friends, { unseen }] = await Promise.all([read(me.friends.$get()), read(me.notifications.unseen.$get())])
+  return { friends: newsOf(friends), notifications: unseen }
 }
 
 /** The message as it was sent, or what went wrong. */

@@ -18,26 +18,14 @@ import { ListForm } from './list-form'
 import { useGlide } from './motion'
 import { euros, Price } from './price'
 import { BackBar } from './set-cards'
+import { share } from './share'
 import { besideSearch, SortMenu } from './sort-menu'
-import { toast } from './toast'
 import { useChange } from './use-change'
 import { useGrowing, useRemembered } from './use-remembered'
 
 type List = OpenedList['list']
 
 const TRADES_FIRST = { trades: { label: 'Possible trades first', short: 'Trades' }, ...ENTRY_SORTS }
-
-/** Hands [text] to the phone's share menu, or copies it where people paste into a chat themselves. */
-async function share(text: string, copied: string) {
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    await navigator.share({ text }).catch(() => {}) // closing the menu is not an error
-    return
-  }
-  await navigator.clipboard.writeText(text).then(
-    () => toast(copied),
-    () => toast('Your browser did not allow copying.'),
-  )
-}
 
 /** Copies of [entry] on the visitor's lists that match a want or trade list of someone else. */
 const matching = (list: List, entry: ListEntry) =>

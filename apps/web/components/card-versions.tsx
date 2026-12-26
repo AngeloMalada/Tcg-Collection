@@ -1,16 +1,16 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useState } from 'react'
-import { openPrintings } from '@/lib/actions'
+import { useCallback, useEffect, useState, useTransition } from 'react'
+import { changeQuantity, openPrintings } from '@/lib/actions'
 import { withCopies } from '@/lib/cards'
 import { type Game, slugOf } from '@/lib/games'
 import type { Printing } from '@/lib/types'
 import { PrintingOption } from './add-card'
 import { CardSheet } from './card-sheet'
-import { Spinner } from './controls'
+import { Spinner, StepButton } from './controls'
 import { Dialog } from './dialog'
-import { Copies, Reload } from './use-change'
+import { Copies, Reload, save } from './use-change'
 
 /** For a card in any version: its printings to choose from, and then everything about the chosen one. */
 export function CardVersions(props: { game: Game; name: string; signedIn: boolean; onClose: () => void }) {
@@ -53,17 +53,20 @@ export function CardVersions(props: { game: Game; name: string; signedIn: boolea
   }
   return (
     <Dialog title={name} onClose={close}>
-      <p className="mb-3 text-sm text-muted">Choose a version to see its details.</p>
+      <p className="mb-3 text-sm text-muted">
+        Choose a version to see its details{signedIn && ', or press + to add it to your collection'}.
+      </p>
       {printings ? (
         <ul className="grid grid-cols-1 gap-1.5">
           {printings.map((printing) => (
-            <li key={printing.card.id} className="grid grid-cols-1">
+            <li key={printing.card.id} className="flex items-center gap-2">
               <PrintingOption
                 slug={slugOf(game)}
                 printing={printing}
                 owned={printing.owned}
                 onSelect={() => setChosenId(printing.card.id)}
               />
+              {signedIn && <AddButton printing={printing} onAdded={() => count(printing.card.id, 1, false)} />}
             </li>
           ))}
           {printings.length === 0 && <li className="py-2 text-sm text-muted">No versions of this card were found.</li>}
@@ -74,5 +77,22 @@ export function CardVersions(props: { game: Game; name: string; signedIn: boolea
         </p>
       )}
     </Dialog>
+  )
+}
+
+function AddButton({ printing, onAdded }: { printing: Printing; onAdded: () => void }) {
+  const [busy, startSaving] = useTransition()
+  return (
+    <StepButton
+      icon="add"
+      primary
+      label={`Add ${printing.setName} #${printing.card.collectorNumber}`}
+      disabled={busy}
+      onClick={() =>
+        startSaving(async () => {
+          if (await save(changeQuantity(printing.card.id, 1, true))) onAdded()
+        })
+      }
+    />
   )
 }

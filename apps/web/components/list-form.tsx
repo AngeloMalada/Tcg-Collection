@@ -17,8 +17,10 @@ const MAX_NAME = 60 // the API's limit too
 export function ListForm(props: {
   slug: GameSlug
   list?: Pick<ListSummary, 'id' | 'name' | 'type' | 'public'>
-  /** The tournament deck a new list is made from: its cards, and the copies the user lacks. */
+  /** The deck a new list is made from: its cards, and the copies the user lacks. */
   deck?: { id: string; name: string; cards: number; missing: number }
+  /** Whether to start with only the missing cards of the deck. */
+  missingOnly?: boolean
   onClose: () => void
 }) {
   const { slug, list, deck, onClose } = props
@@ -28,7 +30,7 @@ export function ListForm(props: {
   )
   /** Undefined until it is known; the list cannot be saved before that. */
   const [people, setPeople] = useState<string[] | null | undefined>(list ? undefined : [])
-  const [missingOnly, setMissingOnly] = useState(false)
+  const [missingOnly, setMissingOnly] = useState(props.missingOnly ?? false)
   const count = deck && (missingOnly ? deck.missing : deck.cards)
   const [deleting, setDeleting] = useState(false)
   const [busy, startSaving] = useTransition()

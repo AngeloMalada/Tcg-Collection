@@ -45,3 +45,20 @@ export type MetaDeck = InferResponseType<Me['decks'][':id']['$get'], 200>
 export type FoundCard = InferResponseType<Me['cards']['$get'], 200>['cards'][number]
 export type Printing = InferResponseType<Me['printings']['$get'], 200>['printings'][number] & { price: CardPrice | null }
 export type SharedEntry = InferResponseType<V1['catalog']['shared-list']['$post'], 200>['entries'][number]
+/** Copies of a card that are alike. */
+export type CopyGroup = InferResponseType<Me['cards'][':id']['copies']['$get'], 200>['copies'][number]
+export type Binder = InferResponseType<Me['binders']['$get'], 200>['binders'][number]
+export type BulkAction = Parameters<Me['collection']['bulk']['$post']>[0]['json']['action']
+/** The decks of the user and the public ones of others. */
+export type Decks = InferResponseType<Me['built-decks']['$get'], 200>
+export type DeckSummary = Decks['own'][number]
+export type DeckFormat = Decks['formats'][number]
+export type BuiltDeck = Omit<InferResponseType<V1['people']['decks'][':id']['$get'], 200>, 'signedIn'>
+export type DeckSection = BuiltDeck['cards'][number]['section']
+export type Trades = InferResponseType<Me['trades']['$get'], 200>
+export type RecordedTrade = Trades['trades'][number]
+export type NewTrade = Parameters<Me['trades']['$post']>[0]['json']
+export type Notifications = InferResponseType<Me['notifications']['$get'], 200>
+export type PriceTarget = InferResponseType<Me['targets']['$get'], 200>['targets'][number]
+export type Profile = InferResponseType<V1['people'][':name']['$get'], 200>
+export type ProfileSettings = InferResponseType<Me['profile']['$get'], 200>

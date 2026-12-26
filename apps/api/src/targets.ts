@@ -47,6 +47,8 @@ export async function addTarget(userId: string, cardId: string, target: z.infer<
   if ((await db.$count(priceTargets, eq(priceTargets.userId, userId))) >= MOST) return 'too many'
   const [price] = await findSettledPrices(card.game, [{ cardId, name: card.name, foil: target.foil }])
   if (price && isReached(target, price.amount)) return { now: price.amount }
+  const same = and(eq(priceTargets.userId, userId), eq(priceTargets.cardId, cardId), eq(priceTargets.foil, target.foil), eq(priceTargets.direction, target.direction), eq(priceTargets.price, target.price), isNull(priceTargets.reachedPrice))
+  if ((await db.$count(priceTargets, same)) > 0) return 'ok'
   await db.insert(priceTargets).values({ userId, cardId, game: card.game, ...target })
   return 'ok'
 }

@@ -32,7 +32,7 @@ export function AddCard({ slug, list, onClose }: { slug: GameSlug; list: TargetL
 }
 
 /** Finds a card of the game by name. */
-function NameSearch({ slug, onPick }: { slug: GameSlug; onPick: (name: string) => void }) {
+export function NameSearch({ slug, onPick }: { slug: GameSlug; onPick: (name: string) => void }) {
   const { game } = GAMES[slug]
   const [query, setQuery] = useState('')
   const { wanted, searching, found: names } = useSearch(game, query, searchNames)
@@ -70,7 +70,7 @@ function NameSearch({ slug, onPick }: { slug: GameSlug; onPick: (name: string) =
 }
 
 /** Every printing of a card; undefined until they are here, and none if that failed. */
-function usePrintings(game: Game, name: string) {
+export function usePrintings(game: Game, name: string) {
   const [found, setFound] = useState<{ name: string; printings: Printing[] }>()
   useEffect(() => {
     let current = true
@@ -216,7 +216,7 @@ function Version(props: {
       role={props.selected === undefined ? undefined : 'radio'}
       aria-checked={props.selected}
       onClick={props.onSelect}
-      className="flex items-center gap-2.5 rounded-lg border-2 border-border transition-colors hover:border-muted px-2.5 py-1.5 text-left aria-checked:border-accent aria-checked:bg-raised"
+      className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border-2 border-border transition-colors hover:border-muted px-2.5 py-1.5 text-left aria-checked:border-accent aria-checked:bg-raised"
     >
       <CardImage src={props.imageUrl} className="w-9 rounded" fallback={<GameBadge game={GAMES[props.slug].game} />} />
       <span className="min-w-0 flex-1">

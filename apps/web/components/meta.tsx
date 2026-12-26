@@ -7,6 +7,7 @@ import { cards, countCards } from '@/lib/lists'
 import type { MetaDeck, MetaDeckSummary, Ranking } from '@/lib/types'
 import { CardRow, rowGrid } from './card-row'
 import { CardVersions } from './card-versions'
+import { CopyDeck } from './deck-form'
 import { CardImage } from './card-sheet'
 import { ProgressBar } from './catalog'
 import { ActionLabel, actionButton, EmptyMessage, GameBadge } from './controls'
@@ -15,7 +16,7 @@ import { ListForm } from './list-form'
 import { BackBar } from './set-cards'
 
 /*
- * The decks that do well in tournaments: the ranking in the catalog, the decks of an
+ * The decks that do well in tournaments: the ranking among the decks, the decks of an
  * archetype, and one deck.
  */
 
@@ -84,7 +85,7 @@ export function ArchetypeDecks({ archetype, decks }: { archetype: string; decks:
       <header className="sticky top-0 z-10 border-b border-border bg-bg">
         <div className="page">
           <BackBar
-            href={`/app/${slug}/sets`}
+            href={`/app/${slug}/decks`}
             title={name}
             subtitle={<p className="mono">{decks.length} tournament decklists</p>}
           />
@@ -126,7 +127,7 @@ export function ArchetypeDecks({ archetype, decks }: { archetype: string; decks:
   )
 }
 
-const SECTIONS = { commander: 'Commander', main: 'Main deck', extra: 'Extra deck', side: 'Side deck' } as const
+export const SECTIONS = { commander: 'Commander', main: 'Main deck', extra: 'Extra deck', side: 'Side deck' } as const
 
 export function MetaDeckView({ archetype, deck }: { archetype: string; deck: MetaDeck }) {
   const { slug } = archetypeOf(archetype)
@@ -161,8 +162,9 @@ export function MetaDeckView({ archetype, deck }: { archetype: string; deck: Met
               From <SourceLink href={deck.url}>{SOURCES[slug].name}</SourceLink>. Copies of any version count as owned.
             </p>
           </div>
-          <div className="mt-3 shrink-0 sm:mt-0 sm:w-52">
-            <button type="button" className={actionButton(true)} onClick={() => setCreating(true)}>
+          <div className="mt-3 grid shrink-0 grid-cols-2 gap-2 sm:mt-0 sm:w-80">
+            <CopyDeck slug={slug} deck={{ id: deck.id, name: deck.name }} />
+            <button type="button" className={actionButton()} onClick={() => setCreating(true)}>
               <ActionLabel icon="add">Create list</ActionLabel>
             </button>
           </div>

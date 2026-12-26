@@ -53,11 +53,24 @@ Both apps have the same screens, and open each other's card lists.
   cards without an English print. "from" also marks a Yu-Gi-Oh! printing
   whose rarity cannot be told apart at Cardmarket. A list adds up the price of all its
   copies. The Android app asks `POST /v1/catalog/prices` and shows no prices without a connection.
-- **Value.** The Value tab shows what a collection is worth, how that changed, and its biggest risers and droppers
+- **Value.** Value, in the Collection tab, shows what a collection is worth, how that changed, and its biggest risers and droppers
   (`apps/api/src/portfolio.ts`). Cardmarket publishes no older prices, so the API keeps the copies and prices of every
   collection once a day in `portfolio_days`, after the daily price refresh, and again whenever someone looks. History
   starts on the day this was released. It needs an account, on Android too. Someone can also enter what they paid for a
   card (`apps/api/src/purchases.ts`), and sees their profit or loss there and in the card's details.
+- **Copies.** The synced collection only counts copies, so that every version of the Android app stays right about them.
+  Condition, language and binder are in the table `copies` (`apps/api/src/copies.ts`), which holds only copies that are not
+  near mint, English and outside any binder; the rest of the count is the usual kind, and goes first when copies are taken
+  away. Changing many cards at once keeps what they were in `last_edits`, for undo.
+- **Decks people build** (`apps/api/src/decks.ts`) name cards of any version, like tournament decks. `rules.ts` checks size,
+  copies and banned cards, with the lists of YGOPRODeck and Scryfall. A public deck is listed for all users.
+- **Trades** (`apps/api/src/trades.ts`) change the collection and keep the price of each card on that day, so the result can
+  be shown as of then and as of today. What the cards given away had cost leaves the purchases and counts as realised.
+- **Notifications** (`apps/api/src/notifications.ts`) are stored for the list behind the bell and pushed to browsers that
+  turned them on. Android has no push service: it asks for news every so often. Target prices (`targets.ts`) are checked
+  after the daily price refresh.
+- **Public pages.** `/people/<name>` shows the public lists and decks of whoever turned their page on
+  (`apps/api/src/profiles.ts`).
 - **Small answers.** Neon's free plan sends 5 GB a month, so a collection comes without the text of its cards
   (`getBriefCards`), which is read when one is opened. The Android app needs that text on lists, trades and alerts. After
   adding a copy the web app counts by itself (`useCopies` in `apps/web/components/use-change.ts`) instead of loading the
@@ -65,13 +78,13 @@ Both apps have the same screens, and open each other's card lists.
 - **Pictures.** Those of Yu-Gi-Oh! cards come from `/v1/pictures`, because YGOPRODeck asks everybody to host their own.
   The API downloads one when it is first needed and keeps it in Postgres (`apps/api/src/pictures.ts`); Vercel's CDN
   keeps it too. Pictures of Magic cards come from Scryfall.
-- **Meta.** The Yu-Gi-Oh! catalog ranks the decks that do best in TCG tournaments, with their decklists from YGOPRODeck
+- **Meta.** The Decks tab ranks the Yu-Gi-Oh! decks that do best in TCG tournaments, with their decklists from YGOPRODeck
   (`apps/api/src/meta.ts`). A list can be made from a deck: from all of it, or only from the cards the user lacks. The
   second kind says how many copies the deck needs and shows the ones still missing, so it follows the collection. The
   ranking is read once a day, a decklist once, and the last ones stay when that fails: these pages of YGOPRODeck are not
   part of its documented API and may change. Magic has a ranking for each format from the API of
   [TopDeck.gg](https://topdeck.gg) (`apps/api/src/topdeck.ts`), which needs a free key in `TOPDECK_API_KEY` and a link
-  to it wherever its results are shown. Without a key the Magic catalog has no Meta section.
+  to it wherever its results are shown. Without a key there are no meta decks for Magic.
 - **Web** has a landing page at `/`, which links to the newest APK on GitHub, and the app at `/app`. Links to lists stay
   outside `/app`, as the Android app opens and sends them. The app talks to the API
   from the Next.js server only. Clerk's middleware (`apps/web/proxy.ts`) keeps the session fresh there.

@@ -5,8 +5,8 @@ export type TourStep = {
   /** What to point at: the element with this `data-tour`. */
   target?: string
   /** The tab it is on. Those without one can be seen on every tab. */
-  tab?: 'sets' | 'collection' | 'lists' | 'friends' | 'value'
-  /** The category of the catalog it shows. */
+  tab?: 'sets' | 'collection' | 'decks' | 'lists' | 'friends' | 'value'
+  /** The category of the catalog, or the part of the decks, it shows. */
   category?: string
 }
 
@@ -24,13 +24,13 @@ export const TOUR: TourStep[] = [
   },
   {
     title: 'Find any card or set',
-    text: 'Search the catalog by name. Open a set to see every version of its cards with their prices, and press + for the ones you own.',
+    text: 'Search the catalog by name. Open a set to see every version of its cards with their prices. Press a card for its details, and + for the ones you own.',
     target: 'search',
     tab: 'sets',
   },
   {
     title: 'Whole decks',
-    text: 'Under Precons you find every structure deck, and boxes like Duel Devastator, to add to your collection in one go. Meta shows the Yu-Gi-Oh! decks that do best in tournaments, and turns one into a list of the cards you’re missing.',
+    text: 'Under Precons you find every structure deck, and boxes like Duel Devastator, to add to your collection in one go.',
     target: 'categories',
     tab: 'sets',
     category: 'Precons',
@@ -43,9 +43,15 @@ export const TOUR: TourStep[] = [
   },
   {
     title: 'Your collection',
-    text: 'All your cards with their prices. Search and sort them, mark favourites, and open a card to see how its price moved.',
+    text: 'All your cards with their prices. Open one to note its condition and language, what you paid, or a price to wait for. Select changes many cards at once.',
     target: 'nav-collection',
     tab: 'collection',
+  },
+  {
+    title: 'Sets, binders, trades and value',
+    text: 'See how complete your sets are, which binder each card is in, how much you gained with every trade or sale, and what it’s all worth over time.',
+    target: 'collection',
+    tab: 'value',
   },
   {
     title: 'Check a price',
@@ -53,8 +59,15 @@ export const TOUR: TourStep[] = [
     target: 'nav-scan',
   },
   {
+    title: 'Decks',
+    text: 'Build decks and see what you’re missing and whether they are legal. Next to yours are decks other people share, and the meta decks that do best in tournaments.',
+    target: 'nav-decks',
+    tab: 'decks',
+    category: 'own',
+  },
+  {
     title: 'Lists',
-    text: 'Collect the cards you want, trade or build a deck with, and see what they cost together. Share a list with a link, or copy it as text.',
+    text: 'Collect the cards you want or trade, and see what they cost together. Share a list with a link, or copy it as text.',
     target: 'nav-lists',
     tab: 'lists',
   },
@@ -65,20 +78,20 @@ export const TOUR: TourStep[] = [
     tab: 'friends',
   },
   {
-    title: 'What it’s all worth',
-    text: 'Follow the value of your collection over time, and see which cards rose and fell the most. Enter what you paid for a card to see your profit.',
-    target: 'nav-value',
-    tab: 'value',
-  },
-  {
     title: 'Duel mode',
     text: 'Count life points for Yu-Gi-Oh!, standard Magic and Commander, roll dice and toss a coin. You can also scan a Yu-Gi-Oh! card in another language to see the English one.',
     target: 'duel',
     tab: 'sets',
   },
   {
+    title: 'Notifications',
+    text: 'Friend requests, messages and prices you wait for are all here. Turn them on for this device to be told right away.',
+    target: 'notifications',
+    tab: 'sets',
+  },
+  {
     title: 'Account and settings',
-    text: 'Set price alerts for cards you have or want, export or import your collection, and manage your account.',
+    text: 'Set price alerts for cards you have or want, make a public page to share, export or import your collection, and manage your account.',
     target: 'settings',
     tab: 'sets',
   },

@@ -1,4 +1,4 @@
-import { DuelLink, GameSelector, SettingsLink, ThemeToggle } from '@/components/chrome'
+import { DuelLink, GameSelector, NotificationsLink, SettingsLink, ThemeToggle } from '@/components/chrome'
 import { TourButton } from '@/components/tour'
 import { gameFrom, setting } from '@/lib/api'
 
@@ -16,6 +16,7 @@ export default async function TabsLayout({ children, params }: LayoutProps<'/app
             <TourButton isNew={(await setting('tour')) !== 'seen'} />
             <DuelLink slug={slug} />
             <ThemeToggle />
+            <NotificationsLink slug={slug} />
             <SettingsLink slug={slug} />
           </div>
         </div>
