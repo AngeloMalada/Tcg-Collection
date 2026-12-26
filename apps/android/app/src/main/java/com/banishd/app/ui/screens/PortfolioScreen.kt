@@ -83,7 +83,7 @@ import kotlin.math.abs
 @Composable
 internal fun tone(amount: Double): Color = when {
     amount > 0 -> VaultEmerald
-    amount < 0 -> if (LocalVaultPalette.current.isLight) Color(0xFFDC2626) else Color(0xFFF87171)
+    amount < 0 -> if (LocalVaultPalette.current.isLight) Color(0xFFC81E1E) else Color(0xFFF87171)
     else -> TextMuted
 }
 
