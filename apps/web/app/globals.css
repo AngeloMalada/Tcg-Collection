@@ -18,11 +18,11 @@
   --primary: #7b3ff2;
   --on-primary: #ffffff;
   /* A contrasting colour, for lines, icons, text and what should stand out. */
-  --accent: #c6f135;
+  --accent: #fde047;
   /* On something filled with the accent: chosen pills, plus buttons, the scan button. */
   --on-accent: #0d0818;
   /* The accent on something dark whatever the theme: the camera, and the tour’s shade. */
-  --highlight: #c6f135;
+  --highlight: #fde047;
   --gold: #f59e0b;
   --emerald: #22c55e;
   --danger: #f87171;
@@ -74,9 +74,9 @@
   --muted: #8aab96;
   --primary: #15803d;
   --on-primary: #ffffff;
-  --accent: #f472b6;
+  --accent: #ff6b6b;
   --on-accent: #07130c;
-  --highlight: #f472b6;
+  --highlight: #ff6b6b;
   --gold: #f59e0b;
   --emerald: #22c55e;
   --danger: #f87171;
