@@ -46,7 +46,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="https"
-                    android:host="banishd.vercel.app"
+                    android:host="banishd.app"
                     android:pathPrefix="/lists/" />
             </intent-filter>
         </activity>

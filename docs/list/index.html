@@ -40,7 +40,7 @@
 
   // The app when it is installed, else the web app. web=1 keeps the web app from trying the app
   // again. Browsers inside other apps cannot open intent:// links.
-  var target = "https://banishd.vercel.app/list#" + match[1];
+  var target = "https://banishd.app/list#" + match[1];
   var agent = navigator.userAgent;
   if (/Android/i.test(agent) && !/; wv\)|FBAN|FBAV|Instagram/i.test(agent)) {
     target = "intent://list?" + match[1] +

@@ -14,7 +14,7 @@ async function deflate(text: string) {
 test('reads short links, plain and compressed', async () => {
   const lines = [card(4, '', 'M10', '146'), card(1, '', 'C21', '263', true)]
   for (const link of [
-    'https://banishd.vercel.app/list#r=TM_4.M10.146_1~.C21.263&web=1',
+    'https://banishd.app/list#r=TM_4.M10.146_1~.C21.263&web=1',
     `Here's my list: https://angelomalada.github.io/Banishd/list/#z=${await deflate('TM\n4 M10 146\n1* C21 263')} — have a look!`,
   ]) {
     expect(await decodeLink(link)).toEqual({ listType: 'TRADE', game: 'MTG', lines })
