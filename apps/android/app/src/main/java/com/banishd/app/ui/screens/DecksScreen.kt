@@ -42,14 +42,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.banishd.app.data.model.DeckFilters
 import com.banishd.app.data.model.FuzzySearch
 import com.banishd.app.data.model.TcgGame
 import com.banishd.app.data.model.TradeMatcher
 import com.banishd.app.data.model.cardCount
+import com.banishd.app.data.remote.Banlist
 import com.banishd.app.data.remote.BuiltDeck
 import com.banishd.app.data.remote.DeckCard
 import com.banishd.app.data.remote.DeckFormat
 import com.banishd.app.data.remote.DeckOverview
+import com.banishd.app.data.remote.DeckResults
 import com.banishd.app.data.remote.DeckSection
 import com.banishd.app.data.remote.DeckSettings
 import com.banishd.app.data.remote.DeckSummary
@@ -70,6 +73,7 @@ import com.banishd.app.ui.theme.VaultSurface
 import com.banishd.app.ui.theme.VaultSurfaceElevated
 import com.banishd.app.ui.viewmodel.DeckCardSearch
 import com.banishd.app.ui.viewmodel.Load
+import com.banishd.app.ui.viewmodel.map
 
 /** The parts of the Decks tab. */
 enum class DecksPart(val label: String) { OWN("Your decks"), COMMUNITY("Community"), META("Meta decks") }
@@ -163,7 +167,7 @@ private fun DeckRow(deck: DeckSummary, detail: String, onClick: () -> Unit) = Pa
     }
 }
 
-/** The archetypes that do best in tournaments. */
+/** The archetypes that do best in tournaments, or one by one the decks that did. */
 @Composable
 fun MetaDecksPart(
     game: TcgGame,
@@ -172,11 +176,24 @@ fun MetaDecksPart(
     formats: List<MagicFormat>,
     selectedFormat: String?,
     onSelectFormat: (String) -> Unit,
+    filters: DeckFilters,
+    onFilter: (DeckFilters) -> Unit,
+    banlists: List<Banlist>,
+    /** The decks that fit [filters], once they were asked for with [onLoadResults]. */
+    results: Load<DeckResults>,
+    onLoadResults: (query: String) -> Unit,
+    onMoreResults: () -> Unit,
     onOpen: (archetype: String) -> Unit,
+    onOpenDeck: (id: String) -> Unit,
     onRetry: () -> Unit,
     bottomContentPadding: Dp
 ) {
     var query by rememberSaveable(game) { mutableStateOf("") }
+    var isByDeck by rememberSaveable { mutableStateOf(false) }
+    // The archetypes are searched here, all decks by the server.
+    val wanted = if (isByDeck) query.trim() else ""
+    val needsResults = isByDeck || filters.isFiltering
+    LaunchedEffect(game, selectedFormat, filters, needsResults, wanted) { if (needsResults) onLoadResults(wanted) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -185,7 +202,14 @@ fun MetaDecksPart(
     ) {
         VaultSearchBar(query, { query = it }, "Search meta decks...")
         if (game == TcgGame.MTG && formats.isNotEmpty()) ChoicePills(formats.map { it.id to it.name }, selectedFormat, { format -> format?.let(onSelectFormat) })
-        MetaRankingList(game, ranking, query, onOpen, onRetry, bottomContentPadding)
+        ChoicePills(listOf(false to "By archetype", true to "All decks"), isByDeck, { isByDeck = it })
+        DeckFilterBar(filters, onFilter, if (game == TcgGame.YUGIOH) banlists else emptyList(), isSortable = isByDeck)
+        if (isByDeck) {
+            DeckResultList(game, results, { onOpenDeck(it.id) }, onMoreResults, { onLoadResults(wanted) }, bottomContentPadding)
+        } else {
+            val shown = if (filters.isFiltering) results.map { MetaRanking(since = "", it.total, it.archetypes) } else ranking
+            MetaRankingList(game, shown, filters.isFiltering, query, onOpen, { if (filters.isFiltering) onLoadResults(wanted) else onRetry() }, bottomContentPadding)
+        }
     }
 }
 

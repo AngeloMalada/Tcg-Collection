@@ -5,6 +5,7 @@ import com.banishd.app.data.local.entity.PreconDeckEntity
 import com.banishd.app.data.local.entity.TcgCardEntity
 import com.banishd.app.data.local.entity.TcgSetEntity
 import com.banishd.app.data.model.CardListType
+import com.banishd.app.data.model.DeckFilters
 import com.banishd.app.data.model.TcgGame
 import com.banishd.app.data.model.WEB_APP
 import kotlinx.coroutines.Dispatchers
@@ -249,11 +250,29 @@ data class MetaDeckSummary(
     /** How many people played in the tournament. */
     val players: Int? = null,
     /** Such as "4 days ago". */
-    val played: String
+    val played: String,
+    /** The id of its archetype, and what that is called. */
+    val archetype: String,
+    val archetypeName: String
 )
 
+/** The tournament decks that fit some filters, and how often each archetype is among them. */
 @Serializable
-private data class MetaDecksResponse(val decks: List<MetaDeckSummary>)
+data class DeckResults(
+    /** All that fit, whatever is searched for. */
+    val total: Int,
+    val archetypes: List<MetaArchetype>,
+    /** How many there are to load; [decks] are the first of them. */
+    val matching: Int,
+    val decks: List<MetaDeckSummary>
+)
+
+/** The days a list of forbidden and limited cards applied; [until] is null for the current one. */
+@Serializable
+data class Banlist(val since: String, val until: String? = null)
+
+@Serializable
+private data class BanlistsResponse(val banlists: List<Banlist>)
 
 /** A tournament deck with its cards, and the page it comes from. */
 @Serializable
@@ -435,8 +454,24 @@ class ApiClient(baseUrl: String = BuildConfig.API_BASE_URL) : AccountApi {
 
     suspend fun fetchMagicFormats(): List<MagicFormat> = get<MagicFormatsResponse>("catalog", "meta", "formats").formats
 
-    suspend fun fetchMetaDecks(archetype: String): List<MetaDeckSummary> =
-        get<MetaDecksResponse>("catalog", "meta", "decks") { addQueryParameter("archetype", archetype) }.decks
+    suspend fun fetchBanlists(): List<Banlist> = get<BanlistsResponse>("catalog", "meta", "banlists").banlists
+
+    /** Tournament decks from [offset] on: of a [format] of Magic, or without one of Yu-Gi-Oh!, and of one [archetype] or all. */
+    suspend fun fetchDeckResults(format: String?, archetype: String?, query: String, filters: DeckFilters, offset: Int = 0): DeckResults =
+        get("catalog", "meta", "results") {
+            val wanted = mapOf(
+                "format" to format,
+                "archetype" to archetype,
+                "q" to query.ifBlank { null },
+                "top" to filters.top?.toString(),
+                "days" to filters.days?.toString(),
+                "banlist" to filters.banlist,
+                "sort" to filters.sort.key,
+                "offset" to "$offset"
+            )
+            wanted.forEach { (name, value) -> value?.let { addQueryParameter(name, it) } }
+            this
+        }
 
     suspend fun fetchMetaDeck(id: String): MetaDeck = get("catalog", "meta", "decks", id)
 

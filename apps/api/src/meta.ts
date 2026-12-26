@@ -1,10 +1,11 @@
 import { waitUntil } from '@vercel/functions'
-import { and, eq, like, lt, sql } from 'drizzle-orm'
+import { and, eq, inArray, like, lt, sql } from 'drizzle-orm'
 import { HTTPException } from 'hono/http-exception'
 import { db } from './db.js'
 import { fetchByName, saveYugiohPrintings } from './catalog.js'
 import { countBy, nameKey } from './names.js'
 import { type CardRow, type Game, metaPages } from './schema.js'
+import { search } from './search.js'
 import * as topdeck from './topdeck.js'
 import * as upstream from './upstream.js'
 
@@ -45,10 +46,10 @@ export async function page<T>(key: string, maxAge: number, fetch: () => Promise<
   return found.data
 }
 
-export const refreshRanking = () => renew('ranking', upstream.fetchTopArchetypes)
+export const refreshRanking = () => renew('ranking', () => upstream.fetchTopArchetypes())
 
 /** The archetypes by their number of top places since the current format began. */
-export const ranking = () => page<Ranking>('ranking', RANKING_AGE, upstream.fetchTopArchetypes)
+export const ranking = () => page<Ranking>('ranking', RANKING_AGE, () => upstream.fetchTopArchetypes())
 
 /** Recent tournament decks of an archetype in the ranking, or null when it is not in there. */
 export async function archetypeDecks(archetype: string): Promise<MetaDeck[] | null> {
@@ -58,6 +59,162 @@ export async function archetypeDecks(archetype: string): Promise<MetaDeck[] | nu
   // One that has just left the ranking may still be open somewhere.
   if (!archetypes.some((a) => a.name === archetype)) return (await saved<MetaDeck[]>(key))?.data ?? null
   return page(key, DAY, () => upstream.fetchArchetypeDecks(archetype, since))
+}
+
+// --- All decks, to filter and sort ---
+
+/**
+ * The days on which a new Forbidden & Limited List of the TCG came into force, the latest first. Nothing we
+ * read from has them, so a new list has to be added here (https://www.yugioh-card.com/en/limited/).
+ */
+const BANLIST_DAYS = ['2026-10-19', '2026-09-21', '2026-05-18', '2026-02-02']
+const dayBefore = (day: string) => new Date(Date.parse(day) - DAY).toISOString().slice(0, 10)
+export const BANLISTS = BANLIST_DAYS.map((since, i) => ({ since, until: i === 0 ? null : dayBefore(BANLIST_DAYS[i - 1]!) }))
+type Banlist = (typeof BANLISTS)[number]
+
+export const DECK_SORTS = ['new', 'place', 'players'] as const
+export type DeckQuery = {
+  /** Of Magic; without one, the decks are those of Yu-Gi-Oh!. */
+  format?: string
+  /** The day a banlist came into force. Without one, the decks are from the current format. */
+  banlist?: string
+  /** By its id, as in archetypeDecks. */
+  archetype?: string
+  q: string
+  /** The worst place to include: 1 leaves only the winners. */
+  top?: number
+  days?: number
+  sort: (typeof DECK_SORTS)[number]
+  offset: number
+}
+const DECKS_AT_ONCE = 60
+
+type Listed = MetaDeck & { archetype: string; archetypeName: string; day: string }
+/** [isComplete] is false when some decks could not be read this time. */
+type Found = { decks: Listed[]; pictures: Map<string, string | null>; isComplete: boolean }
+
+const UNITS: Record<string, number> = { day: 1, week: 7, month: 30, year: 365 }
+/** The day of "2 weeks ago", as far as that says, or of "20 December". */
+export function dayOf(played: string, readAt: Date): string {
+  const [, count, unit = ''] = /^(\d+) ([a-z]+?)s? ago$/.exec(played) ?? []
+  let time = readAt.getTime() - Number(count ?? 0) * (UNITS[unit] ?? 0) * DAY
+  if (/^\d+ [A-Z]/.test(played)) {
+    const named = Date.parse(`${played} ${readAt.getUTCFullYear()} UTC`)
+    time = named > readAt.getTime() ? Date.parse(`${played} ${readAt.getUTCFullYear() - 1} UTC`) : named
+  }
+  return new Date(time).toISOString().slice(0, 10)
+}
+
+/** "Winner" is 1, "Runner-Up" 2 and "Top 8" 8. */
+export function placeOf(placement: string): number {
+  if (/^winner$/i.test(placement)) return 1
+  if (/^(runner-up|2nd)$/i.test(placement)) return 2
+  return Number(/^top (\d+)$/i.exec(placement)?.[1] ?? 9999)
+}
+
+/** The tournament decks that fit [query], and how often each archetype is among them. Null for what does not exist. */
+export async function deckResults(query: DeckQuery) {
+  const banlist = query.banlist === undefined ? null : BANLISTS.find((b) => b.since === query.banlist)
+  if (banlist === undefined || (query.format && banlist)) return null
+  const found = await (query.format ? allMagicDecks(query.format) : allYugiohDecks(banlist, query.archetype))
+  if (!found) return null
+  const since = query.days && new Date(Date.now() - query.days * DAY).toISOString().slice(0, 10)
+  const fitting = found.decks.filter(
+    (d) =>
+      (!query.archetype || d.archetype === query.archetype) &&
+      (!query.top || placeOf(d.placement) <= query.top) &&
+      (!since || d.day >= since),
+  )
+  const matching = query.q ? search(fitting, query.q, (d) => [d.name, d.archetypeName, d.player, d.tournament]) : fitting
+  const byDay = (a: Listed, b: Listed) => b.day.localeCompare(a.day)
+  const decks = matching.toSorted(
+    {
+      new: byDay,
+      place: (a: Listed, b: Listed) => placeOf(a.placement) - placeOf(b.placement) || byDay(a, b),
+      players: (a: Listed, b: Listed) => (b.players ?? 0) - (a.players ?? 0) || placeOf(a.placement) - placeOf(b.placement) || byDay(a, b),
+    }[query.sort],
+  )
+  const archetypes = [...Map.groupBy(fitting, (d) => d.archetypeName)]
+    .map(([name, decks]) => ({ name, decks: decks.length, imageUrl: found.pictures.get(name) ?? null }))
+    .sort((a, b) => b.decks - a.decks)
+  return {
+    /** All that fit, whatever is searched for. */
+    total: fitting.length,
+    archetypes,
+    matching: decks.length,
+    decks: decks.slice(query.offset, query.offset + DECKS_AT_ONCE).map(({ day: _, ...deck }) => deck),
+    isComplete: found.isComplete,
+  }
+}
+
+const picturesOf = ({ archetypes }: Ranking) => new Map(archetypes.map((a) => [a.name, a.imageUrl]))
+
+/** At once from as many as a person would open; YGOPRODeck has no way to ask for all. */
+const READERS = 6
+
+async function allYugiohDecks(banlist: Banlist | null, only?: string): Promise<Found> {
+  const top = await (banlist
+    ? page(`ranking@${banlist.since}`, banlist.until ? Infinity : RANKING_AGE, () => upstream.fetchTopArchetypes(banlist))
+    : ranking()
+  ).catch(unreadable)
+  const names = only === undefined ? top.archetypes.map((a) => a.name) : [only]
+  const keyOf = (name: string) => (banlist ? `archetype:${name}@${banlist.since}` : `archetype:${name}`)
+  const rows = await db.select().from(metaPages).where(inArray(metaPages.key, names.map(keyOf)))
+  const byKey = new Map(rows.map((row) => [row.key, { decks: row.data as MetaDeck[], readAt: row.fetchedAt }]))
+
+  const ranked = new Set(top.archetypes.map((a) => a.name))
+  const read = async (wanted: string[]) => {
+    const left = wanted.filter((name) => ranked.has(name))
+    const failures: unknown[] = []
+    await Promise.all(
+      Array.from({ length: READERS }, async () => {
+        for (let name = left.shift(); name !== undefined; name = left.shift()) {
+          try {
+            const decks = await renew(keyOf(name), () => upstream.fetchArchetypeDecks(name!, banlist?.since ?? top.since, banlist?.until))
+            byKey.set(keyOf(name), { decks, readAt: new Date() })
+          } catch (err) {
+            failures.push(err)
+          }
+        }
+      }),
+    )
+    if (failures.length > 0) console.error('Tournament decks:', failures.length, 'archetypes could not be read:', failures[0])
+    return failures
+  }
+  const failures = await read(names.filter((name) => !byKey.has(keyOf(name))))
+  if (failures.length > 0 && byKey.size === 0) unreadable(failures[0])
+  // The results of a list that is over do not change.
+  if (!banlist?.until) {
+    const old = names.filter((name) => Date.now() - (byKey.get(keyOf(name))?.readAt.getTime() ?? Infinity) > DAY)
+    if (old.length > 0) waitUntil(read(old))
+  }
+  return {
+    decks: names.flatMap((name) => {
+      const { decks, readAt } = byKey.get(keyOf(name)) ?? { decks: [], readAt: new Date() }
+      return decks.map((deck) => ({ ...deck, archetype: name, archetypeName: name, day: dayOf(deck.played, readAt) }))
+    }),
+    pictures: picturesOf(top),
+    isComplete: failures.length === 0,
+  }
+}
+
+function unreadable(err: unknown): never {
+  console.error('Tournament decks:', err)
+  throw new HTTPException(502, { message: 'The results could not be read from YGOPRODeck. Please try again later.' })
+}
+
+async function allMagicDecks(format: string): Promise<Found | null> {
+  const top = await magicRanking(format)
+  if (!top) return null
+  const found = await saved<Record<string, MetaDeck[]>>(decksKey(format))
+  const readAt = new Date(Date.now() - (found?.age ?? 0))
+  return {
+    decks: Object.entries(found?.data ?? {}).flatMap(([name, decks]) =>
+      decks.map((deck) => ({ ...deck, archetype: `${MAGIC}${format}:${name}`, archetypeName: name, day: dayOf(deck.played, readAt) })),
+    ),
+    pictures: picturesOf(top),
+    isComplete: true,
+  }
 }
 
 /** A tournament deck with its cards, or null when it is not one of those listed. */
@@ -90,7 +247,7 @@ export async function findMetaDeck(id: string) {
 const MAGIC = 'mtg:'
 /** Enough to see what is played; the total still counts the others. */
 const MAX_ARCHETYPES = 100
-const MAX_DECKS = 50
+const MAX_DECKS = 200
 
 export const gameOfDeck = (id: string): Game => (id.startsWith(MAGIC) ? 'MTG' : 'YUGIOH')
 

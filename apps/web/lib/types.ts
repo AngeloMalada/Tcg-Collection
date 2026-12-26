@@ -39,7 +39,11 @@ export type TradeCard = Trade['give'][number]
 /** The Yu-Gi-Oh! archetypes that do best in tournaments. */
 export type Ranking = InferResponseType<V1['catalog']['meta']['$get'], 200>
 export type MagicFormat = InferResponseType<V1['catalog']['meta']['formats']['$get'], 200>['formats'][number]
-export type MetaDeckSummary = InferResponseType<V1['catalog']['meta']['decks']['$get'], 200>['decks'][number]
+/** The tournament decks that fit some filters, and how often each archetype is among them. */
+export type DeckResults = InferResponseType<V1['catalog']['meta']['results']['$get'], 200>
+export type MetaDeckSummary = DeckResults['decks'][number]
+/** The days a list of forbidden and limited cards applied; [until] is null for the current one. */
+export type Banlist = InferResponseType<V1['catalog']['meta']['banlists']['$get'], 200>['banlists'][number]
 /** A tournament deck with the user's copies of its cards. */
 export type MetaDeck = InferResponseType<Me['decks'][':id']['$get'], 200>
 export type FoundCard = InferResponseType<Me['cards']['$get'], 200>['cards'][number]

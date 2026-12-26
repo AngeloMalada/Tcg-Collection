@@ -5,10 +5,8 @@ import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -39,12 +36,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.banishd.app.data.local.model.CardWithCollection
 import com.banishd.app.data.local.model.CollectionStats
 import com.banishd.app.data.model.CopyKind
@@ -53,7 +48,6 @@ import com.banishd.app.ui.components.AnimatedCounterText
 import com.banishd.app.ui.components.CardDetailBottomSheet
 import com.banishd.app.ui.components.CardListActions
 import com.banishd.app.ui.components.FavoriteStarButton
-import com.banishd.app.ui.components.GameBadge
 import com.banishd.app.ui.components.PriceText
 import com.banishd.app.ui.components.QuantityStepButton
 import com.banishd.app.ui.components.ScrollUpOnChange
@@ -67,7 +61,6 @@ import com.banishd.app.ui.theme.VaultAccent
 import com.banishd.app.ui.theme.VaultEmerald
 import com.banishd.app.ui.theme.VaultGold
 import com.banishd.app.ui.theme.VaultSurface
-import com.banishd.app.ui.theme.VaultSurfaceElevated
 import com.banishd.app.ui.viewmodel.EntrySort
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -300,25 +293,7 @@ private fun OwnedCardRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .width(42.dp)
-                    .height(58.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(VaultSurfaceElevated),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!card.imageUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = card.imageUrl,
-                        contentDescription = card.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize()
-                    )
-                } else {
-                    GameBadge(game = card.game)
-                }
-            }
+            Art(card.imageUrl, card.game, card.name)
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(

@@ -533,10 +533,15 @@ export async function searchYugiohNames(query: string): Promise<string[]> {
 const YGO_SITE = 'https://ygoprodeck.com'
 const TOURNAMENTS = { format: 'TCG', placement: 'All', tier: 'NA' }
 
-/** The archetypes with the most top places in tournaments since the current format began. */
-export async function fetchTopArchetypes() {
+/** The archetypes with the most top places in tournaments of these days, or since the current format began. */
+export async function fetchTopArchetypes(days?: { since: string; until: string | null }) {
   const url = `${YGO_SITE}/api/tournament/getTopArchetypes.php`
-  const root = await getJson(url, new URLSearchParams({ ...TOURNAMENTS, dateStart: 'Format' }))
+  const range: Record<string, string> = days ? { dateStart: days.since, dateEnd: days.until ?? 'now' } : { dateStart: 'Format' }
+  const root = await getJson(url, new URLSearchParams({ ...TOURNAMENTS, ...range }))
+  // It answers with the days it counted, which are others when it did not understand ours.
+  if (days && (root?.dateCutoffStart !== range.dateStart || root.dateCutoffEnd !== range.dateEnd)) {
+    throw new Error(`YGOPRODeck counted from ${root?.dateCutoffStart} to ${root?.dateCutoffEnd} instead of ${days.since} to ${days.until}`)
+  }
   const archetypes = (Array.isArray(root?.archetypes) ? root.archetypes : [])
     .filter((a: Json) => a.arch_1 && a.quantity > 0)
     .map((a: Json) => ({
@@ -549,9 +554,9 @@ export async function fetchTopArchetypes() {
 }
 
 /** The tournament decks of an archetype since [since], newest first. Results without a decklist are left out. */
-export async function fetchArchetypeDecks(archetype: string, since: string) {
+export async function fetchArchetypeDecks(archetype: string, since: string, until: string | null = null) {
   const url = `${YGO_SITE}/api/tournament/getDecks.php`
-  const form = new URLSearchParams({ ...TOURNAMENTS, archetype, dateStart: since, dateEnd: 'now' })
+  const form = new URLSearchParams({ ...TOURNAMENTS, archetype, dateStart: since, dateEnd: until ?? 'now' })
   const decks = await getJson(url, form)
   if (!Array.isArray(decks)) throw new Error('YGOPRODeck sent no decks')
   return decks

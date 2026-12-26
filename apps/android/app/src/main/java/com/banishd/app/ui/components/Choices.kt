@@ -77,7 +77,7 @@ fun <T> ChoicePills(options: List<Pair<T, String>>, selected: T, onSelect: (T) -
     }
 }
 
-/** A button that opens a menu of [options]. It is called [label], and shows [value] below that if there is one. */
+/** A button that opens a menu of [options]. It is called [label], and shows [value] below that if there is one. [isOn] makes it stand out. */
 @Composable
 fun <T> PickOne(
     label: String,
@@ -85,7 +85,8 @@ fun <T> PickOne(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     value: String? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    isOn: Boolean = false
 ) {
     var isOpen by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
@@ -98,7 +99,7 @@ fun <T> PickOne(
                 .semantics { contentDescription = if (value != null) "$label: $value" else label },
             color = if (value != null) VaultSurfaceElevated else VaultSurface,
             shape = shape,
-            border = BorderStroke(1.dp, SubtleBorder)
+            border = BorderStroke(1.dp, if (isOn) VaultAccent else SubtleBorder)
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = if (value != null) 7.dp else 8.dp),

@@ -23,8 +23,8 @@ android {
         applicationId = "com.banishd.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 55
-        versionName = "1.34.1"
+        versionCode = 56
+        versionName = "1.35.0"
 
         // Point a build at another backend with -PapiBaseUrl=http://10.0.2.2:8787 (this computer, from the emulator)
         val apiBaseUrl = providers.gradleProperty("apiBaseUrl").getOrElse("https://api.banishd.app")

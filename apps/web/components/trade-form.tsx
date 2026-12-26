@@ -9,7 +9,7 @@ import type { Printing } from '@/lib/types'
 import { NameSearch, PrintingOption, usePrintings } from './add-card'
 import { ConditionOptions, LanguageOptions } from './card-copies'
 import { CardImage } from './card-sheet'
-import { ActionLabel, actionButton, GameBadge, Spinner, Stepper } from './controls'
+import { ActionLabel, actionButton, Spinner, Stepper } from './controls'
 import { Dialog } from './dialog'
 import { Icon } from './icons'
 import { tone } from './portfolio'
@@ -167,7 +167,7 @@ function Row(props: { slug: GameSlug; card: Entry; isGiven: boolean; onChange: (
   return (
     <li className="py-2.5">
       <div className="flex items-center gap-2.5">
-        <CardImage src={card.imageUrl} className="w-9 rounded" fallback={<GameBadge game={game} />} />
+        <CardImage src={card.imageUrl} className="w-9 rounded" game={game} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{card.name}</p>
           <p className="mono truncate">{card.detail}</p>

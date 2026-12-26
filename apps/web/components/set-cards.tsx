@@ -127,7 +127,7 @@ export function SetCards(props: {
             {all.length === 0 ? 'No cards are listed for this set yet.' : 'No cards match this filter.'}
           </p>
         ) : (
-          <ul ref={glide} className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-2.5">
+          <ul ref={glide} className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-2 sm:grid-cols-[repeat(auto-fill,minmax(140px,1fr))] sm:gap-2.5">
             {visible.map((card) => (
               <CardTile key={card.id} card={card} onOpen={() => setOpenId(card.id)} />
             ))}
@@ -176,6 +176,7 @@ function CardTile({ card, onOpen }: { card: ShownCard; onOpen: () => void }) {
       <button type="button" className="press relative block" aria-label={`Details of ${card.name}`} onClick={onOpen}>
         <CardImage
           src={card.imageUrl}
+          game={card.game}
           className={`w-full rounded-md transition-opacity ${collected ? '' : 'opacity-[0.78]'}`}
           fallback={
             <span className="grid justify-items-center gap-1.5 p-2.5 text-center text-xs">
@@ -191,17 +192,17 @@ function CardTile({ card, onOpen }: { card: ShownCard; onOpen: () => void }) {
           </span>
         )}
       </button>
-      <div className="mt-2 flex items-center gap-1">
-        {/* The same as the art, which is enough for those who go through it with the keyboard. */}
-        <button type="button" tabIndex={-1} aria-hidden className="min-w-0 flex-1 text-left" onClick={onOpen}>
-          <span className="block truncate text-sm font-medium" title={card.name}>
-            {card.name}
-          </span>
-          <span className="block truncate font-mono text-xs text-muted">
-            {card.collectorNumber}
-            {card.versions && ` +${card.versions.length - 1}`}
-          </span>
-        </button>
+      {/* The same as the art, which is enough for those who go through it with the keyboard. */}
+      <button type="button" tabIndex={-1} aria-hidden className="mt-2 block w-full text-left" onClick={onOpen}>
+        <span className="line-clamp-2 min-h-[2lh] text-[13px] leading-[1.3] font-medium wrap-anywhere sm:line-clamp-1 sm:min-h-0 sm:text-sm" title={card.name}>
+          {card.name}
+        </span>
+      </button>
+      <div className="flex items-center gap-1">
+        <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted max-sm:text-[11px]">
+          {card.collectorNumber}
+          {card.versions && ` +${card.versions.length - 1}`}
+        </span>
         <FavoriteButton type="card" id={card.id} name={card.name} favorite={card.favorite} />
       </div>
       <p className="mt-0.5 flex">
@@ -210,7 +211,8 @@ function CardTile({ card, onOpen }: { card: ShownCard; onOpen: () => void }) {
       <p className="mt-0.5 h-5 truncate text-xs leading-5 text-muted">
         {card.price ? <Price price={card.price} className="text-sm! font-semibold!" /> : card.price === null && 'No price'}
       </p>
-      <div className="mt-2 rounded-md bg-bg p-1 *:justify-between">
+      {/* Three cards next to each other leave little room on a phone. */}
+      <div className="mt-1.5 *:justify-between *:gap-0!">
         <Stepper
           value={quantity}
           of={`Copies of ${card.name}`}

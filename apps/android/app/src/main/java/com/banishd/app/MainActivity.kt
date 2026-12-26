@@ -59,7 +59,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -516,7 +515,11 @@ private fun BanishdRoot(
     val formats by metaViewModel.formats.collectAsState()
     val format by metaViewModel.format.collectAsState()
     LaunchedEffect(selectedGame) { if (selectedGame == TcgGame.MTG) metaViewModel.loadFormats() }
-    val metaDecks by metaViewModel.decks.collectAsState()
+    val metaFilters by metaViewModel.filters.collectAsState()
+    val metaResults by metaViewModel.results.collectAsState()
+    val banlists by metaViewModel.banlists.collectAsState()
+    val archetypeFilters by metaViewModel.archetypeFilters.collectAsState()
+    val archetypeResults by metaViewModel.archetypeResults.collectAsState()
     val metaDeck by metaViewModel.deck.collectAsState()
 
     val portfolios by portfolioViewModel.portfolios.collectAsState()
@@ -739,7 +742,7 @@ private fun BanishdRoot(
                                     onClick = { navController.navigate("duel") { launchSingleTop = true } },
                                     modifier = Modifier.size(40.dp).tourTarget("duel")
                                 ) {
-                                    Icon(Icons.Default.Casino, contentDescription = "Duel mode", tint = VaultAccent)
+                                    Icon(painterResource(R.drawable.ic_swords), contentDescription = "Duel mode", tint = VaultAccent)
                                 }
                                 IconButton(
                                     onClick = { navController.navigate("notifications") { launchSingleTop = true } },
@@ -877,9 +880,13 @@ private fun BanishdRoot(
                     LaunchedEffect(name) { metaViewModel.openArchetype(name) }
                     ArchetypeScreen(
                         archetype = name,
-                        decks = metaDecks,
+                        results = archetypeResults,
+                        filters = archetypeFilters,
+                        onFilter = metaViewModel::filterArchetype,
+                        banlists = banlists,
                         onBack = { navController.popBackStack() },
                         onOpen = { navController.navigate("deck/${Uri.encode(it.id)}") { launchSingleTop = true } },
+                        onMore = metaViewModel::loadMoreOfArchetype,
                         onRetry = { metaViewModel.openArchetype(name) },
                         bottomContentPadding = floatingBarClearance
                     )
@@ -1178,8 +1185,12 @@ private fun BanishdRoot(
                     val decks by decksViewModel.decks.collectAsState()
                     val part = if (tourStep?.let { TOUR[it].target } == "nav-decks") DecksPart.OWN else decksPart
                     LaunchedEffect(part, selectedGame, isSignedIn, format) {
-                        if (part == DecksPart.META) metaViewModel.loadRanking(selectedGame)
-                        else if (isSignedIn) decksViewModel.load(selectedGame)
+                        if (part == DecksPart.META) {
+                            metaViewModel.loadRanking(selectedGame)
+                            metaViewModel.loadBanlists()
+                        } else if (isSignedIn) {
+                            decksViewModel.load(selectedGame)
+                        }
                     }
                     Column {
                         ChoicePills(
@@ -1195,9 +1206,16 @@ private fun BanishdRoot(
                                 formats = formats,
                                 selectedFormat = format,
                                 onSelectFormat = metaViewModel::selectFormat,
+                                filters = metaFilters.of(selectedGame),
+                                onFilter = metaViewModel::setFilters,
+                                banlists = banlists,
+                                results = metaResults,
+                                onLoadResults = { metaViewModel.loadResults(selectedGame, it) },
+                                onMoreResults = metaViewModel::loadMoreResults,
+                                onOpenDeck = { navController.navigate("deck/${Uri.encode(it)}") { launchSingleTop = true } },
                                 onOpen = {
                                     val archetype = if (selectedGame == TcgGame.MTG) magicArchetype(format.orEmpty(), it) else it
-                                    metaViewModel.openArchetype(archetype) // before the screen could show the previous one's decks
+                                    metaViewModel.showArchetype(archetype) // before the screen could show the previous one's decks
                                     navController.navigate("archetype/${Uri.encode(archetype)}") { launchSingleTop = true }
                                 },
                                 onRetry = {

@@ -3,12 +3,14 @@ package com.banishd.app.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,7 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -32,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,17 +57,24 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.banishd.app.data.model.DeckFilters
+import com.banishd.app.data.model.DeckSort
 import com.banishd.app.data.model.FuzzySearch
 import com.banishd.app.data.model.OwnedMetaCard
 import com.banishd.app.data.model.OwnedMetaDeck
 import com.banishd.app.data.model.TcgGame
 import com.banishd.app.data.model.archetypeName
 import com.banishd.app.data.model.gameOfMeta
+import com.banishd.app.data.model.periodName
+import com.banishd.app.data.remote.Banlist
+import com.banishd.app.data.remote.DeckResults
 import com.banishd.app.data.remote.DeckSection
 import com.banishd.app.data.remote.MetaArchetype
 import com.banishd.app.data.remote.MetaDeckSummary
 import com.banishd.app.data.remote.MetaRanking
 import com.banishd.app.ui.components.GameBadge
+import com.banishd.app.ui.components.PickOne
+import com.banishd.app.ui.components.SortMenu
 import com.banishd.app.ui.theme.MonoFont
 import com.banishd.app.ui.theme.SubtleBorder
 import com.banishd.app.ui.theme.TextMuted
@@ -85,11 +97,12 @@ private fun siteOf(game: TcgGame) = when (game) {
     TcgGame.MTG -> Site("TopDeck.gg", "https://topdeck.gg", "tournaments of 16 players or more")
 }
 
-/** The archetypes with the most top places in tournaments. */
+/** The archetypes with the most top places in tournaments, or when [isFiltered] with the most decks that fit. */
 @Composable
 fun MetaRankingList(
     game: TcgGame,
     ranking: Load<MetaRanking>,
+    isFiltered: Boolean,
     query: String,
     onOpen: (archetype: String) -> Unit,
     onRetry: () -> Unit,
@@ -107,7 +120,8 @@ fun MetaRankingList(
         item(key = "credit") {
             val since = remember(found.since) { longDate(found.since)?.let { " since $it" }.orEmpty() }
             val site = siteOf(game)
-            Source("Most top places in ${site.tournaments}$since. Results from ", site, site.url, ".")
+            if (isFiltered) Source("Published decklists from ${site.tournaments}, by ", site, site.url, ".")
+            else Source("Most top places in ${site.tournaments}$since. Results from ", site, site.url, ".")
         }
         if (shown.isEmpty()) {
             item(key = "none") { Message("No matching decks", "Try a different search.") }
@@ -155,50 +169,133 @@ private fun ArchetypeCard(game: TcgGame, rank: Int, archetype: MetaArchetype, to
     }
 }
 
-/** The recent tournament decks of an archetype. */
+/** Which tournament decks to show, and if [isSortable] in what order. */
+@Composable
+fun DeckFilterBar(
+    filters: DeckFilters,
+    onChange: (DeckFilters) -> Unit,
+    /** None for Magic, whose decks are always the recent ones. */
+    banlists: List<Banlist>,
+    isSortable: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val banlist = banlists.find { it.since == filters.banlist }
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            FilterMenu("Place", DeckFilters.TOPS, filters.top) { onChange(filters.copy(top = it)) }
+            // What a banlist that is over had last week is not worth asking.
+            if (banlist?.until == null) FilterMenu("Time", DeckFilters.TIMES, filters.days) { onChange(filters.copy(days = it)) }
+            if (banlists.isNotEmpty()) {
+                FilterMenu("Banlist", listOf(null to "Current format") + banlists.map { it to periodName(it) }, banlist) {
+                    onChange(filters.withBanlist(it))
+                }
+            }
+        }
+        if (isSortable) SortMenu(DeckSort.entries, filters.sort, { onChange(filters.copy(sort = it)) }, Modifier.height(32.dp))
+    }
+}
+
+/** One choice of a few, named after what is chosen unless that is everything (null). */
+@Composable
+private fun <T : Any> FilterMenu(label: String, options: List<Pair<T?, String>>, value: T?, onSelect: (T?) -> Unit) {
+    val chosen = options.find { it.first == value }?.takeIf { value != null }?.second
+    PickOne(chosen ?: label, options, onSelect, isOn = chosen != null)
+}
+
+/** The decks of [found], and more of them when the user gets to the end. */
+private fun LazyListScope.deckResults(found: DeckResults, isNamed: Boolean, onOpen: (MetaDeckSummary) -> Unit, onMore: () -> Unit) {
+    if (found.decks.isEmpty()) {
+        item(key = "none") { Message("No matching decks", "No player with a published decklist fits. Try other filters.") }
+    }
+    items(found.decks.distinctBy { it.archetype to it.id }, key = { "${it.archetype}|${it.id}" }) { deck -> DeckResult(deck, isNamed) { onOpen(deck) } }
+    if (found.decks.size < found.matching) {
+        item(key = "more") {
+            LaunchedEffect(found.decks.size) { onMore() }
+            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(24.dp), color = VaultAccent, strokeWidth = 2.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeckResult(deck: MetaDeckSummary, isNamed: Boolean, onClick: () -> Unit) = Panel(onClick = onClick) {
+    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Title(deck.name, Modifier.weight(1f))
+            Text(
+                text = deck.placement,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (deck.placement == "Winner") VaultGold else TextSecondary
+            )
+        }
+        Spacer(modifier = Modifier.height(3.dp))
+        Detail(joined(deck.tournament, deck.players?.let { "$it players" }), TextSecondary)
+        Detail(joined(deck.archetypeName.takeIf { isNamed && it != deck.name }, deck.player, deck.played), TextMuted)
+    }
+}
+
+/** All tournament decks that fit the filters. */
+@Composable
+fun DeckResultList(
+    game: TcgGame,
+    results: Load<DeckResults>,
+    onOpen: (MetaDeckSummary) -> Unit,
+    onMore: () -> Unit,
+    onRetry: () -> Unit,
+    bottomContentPadding: Dp
+) = Loaded(results, onRetry) { found ->
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = bottomContentPadding)
+    ) {
+        item(key = "credit") {
+            val site = siteOf(game)
+            Source("Published decklists from ${site.tournaments}, by ", site, site.url, ".")
+        }
+        deckResults(found, isNamed = true, onOpen, onMore)
+    }
+}
+
+/** The tournament decks of an archetype. */
 @Composable
 fun ArchetypeScreen(
     archetype: String,
-    decks: Load<List<MetaDeckSummary>>,
+    results: Load<DeckResults>,
+    filters: DeckFilters,
+    onFilter: (DeckFilters) -> Unit,
+    banlists: List<Banlist>,
     onBack: () -> Unit,
     onOpen: (MetaDeckSummary) -> Unit,
+    onMore: () -> Unit,
     onRetry: () -> Unit,
     bottomContentPadding: Dp
 ) {
+    val game = gameOfMeta(archetype)
     Column(modifier = Modifier.fillMaxSize()) {
-        Header(archetypeName(archetype), (decks as? Load.Ready)?.let { "${it.value.size} tournament decklists" }, TextMuted, onBack)
+        Header(archetypeName(archetype), (results as? Load.Ready)?.let { "${it.value.matching} tournament decklists" }, TextMuted, onBack)
         HorizontalDivider(color = SubtleBorder)
-        Loaded(decks, onRetry) { found ->
+        DeckFilterBar(
+            filters, onFilter, if (game == TcgGame.YUGIOH) banlists else emptyList(), isSortable = true,
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)
+        )
+        Loaded(results, onRetry) { found ->
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottomContentPadding)
             ) {
-                if (found.isEmpty()) {
-                    item { Message("No decklists yet", "None of the players has published theirs.") }
-                }
-                items(found, key = { it.id }) { deck ->
-                    Panel(onClick = { onOpen(deck) }) {
-                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Title(deck.name, Modifier.weight(1f))
-                                Text(
-                                    text = deck.placement,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (deck.placement == "Winner") VaultGold else TextSecondary
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Detail(joined(deck.tournament, deck.players?.let { "$it players" }), TextSecondary)
-                            Detail(joined(deck.player, deck.played), TextMuted)
-                        }
-                    }
-                }
-                item {
-                    val site = siteOf(gameOfMeta(archetype))
+                deckResults(found, isNamed = false, onOpen, onMore)
+                item(key = "credit") {
+                    val site = siteOf(game)
                     Source("Decklists from ", site, site.url, ".")
                 }
             }
@@ -397,17 +494,19 @@ internal fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null,
     )
 }
 
+/** A small picture of a card, in the shape of the cards of its [game] so that nothing is cut off. */
 @Composable
-internal fun Art(imageUrl: String?, game: TcgGame = TcgGame.YUGIOH) {
+internal fun Art(imageUrl: String?, game: TcgGame = TcgGame.YUGIOH, description: String? = null, width: Dp = 42.dp) {
     Box(
         modifier = Modifier
-            .size(width = 42.dp, height = 58.dp)
+            .width(width)
+            .aspectRatio(game.cardRatio)
             .clip(RoundedCornerShape(5.dp))
             .background(VaultSurfaceElevated),
         contentAlignment = Alignment.Center
     ) {
         if (imageUrl.isNullOrBlank()) GameBadge(game)
-        else AsyncImage(imageUrl, contentDescription = null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        else AsyncImage(imageUrl, contentDescription = description, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
     }
 }
 
