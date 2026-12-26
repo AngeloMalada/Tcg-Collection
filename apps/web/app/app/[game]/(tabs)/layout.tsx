@@ -1,4 +1,5 @@
-import { DuelLink, GameSelector, HomeLink, NotificationsLink, SettingsLink, ThemeToggle } from '@/components/chrome'
+import { DuelLink, GameSelector, HomeLink, NotificationsLink, SettingsLink } from '@/components/chrome'
+import { ThemeMenu } from '@/components/themes'
 import { TourButton } from '@/components/tour'
 import { gameFrom, setting } from '@/lib/api'
 
@@ -20,7 +21,7 @@ export default async function TabsLayout({ children, params }: LayoutProps<'/app
             <DuelLink slug={slug} />
             {/* The smallest phones have no room for it. It is in the settings too. */}
             <div className="max-[350px]:hidden">
-              <ThemeToggle />
+              <ThemeMenu />
             </div>
             <NotificationsLink slug={slug} />
             <SettingsLink slug={slug} />

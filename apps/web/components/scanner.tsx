@@ -245,11 +245,11 @@ export function Scanner({
           <span
             aria-hidden
             className={`absolute inset-0 m-auto rounded-lg border-2 shadow-[0_0_0_100vmax_rgb(0_0_0/0.55)] transition-colors ${
-              status === 'idle' ? 'border-white/70' : 'border-accent'
+              status === 'idle' ? 'border-white/70' : 'border-highlight'
             }`}
             style={{ width: `${FRAME.width * 100}%`, height: `${FRAME.height * 100}%` }}
           >
-            {status === 'looking' && <span className="sweep absolute inset-x-3 top-1/2 h-0.5 rounded-full bg-accent" />}
+            {status === 'looking' && <span className="sweep absolute inset-x-3 top-1/2 h-0.5 rounded-full bg-highlight" />}
           </span>
         ) : (
           <p className="absolute inset-0 flex items-center justify-center p-8 text-center text-sm text-white/80">
@@ -295,7 +295,7 @@ export function Scanner({
             type="button"
             aria-label="Flashlight"
             aria-pressed={torch}
-            className={`flex size-11 items-center justify-center justify-self-end rounded-full transition-colors ${torch ? 'bg-primary text-white' : 'text-dim'}`}
+            className={`flex size-11 items-center justify-center justify-self-end rounded-full transition-colors ${torch ? 'bg-primary text-on-primary' : 'text-dim'}`}
             onClick={switchTorch}
           >
             <Icon name="flash" />

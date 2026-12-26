@@ -98,7 +98,7 @@ import com.banishd.app.ui.theme.VaultSurfaceElevated
 @ReadOnlyComposable
 fun rarityColor(game: TcgGame, rarity: String): Color {
     val r = rarity.trim().lowercase()
-    // Light mode uses deeper shades so pale rarity colours stay readable on white.
+    // The white theme uses deeper shades so pale rarity colours stay readable on white.
     val light = LocalVaultPalette.current.isLight
     fun pick(dark: Long, onLight: Long) = Color(if (light) onLight else dark)
     return when (game) {

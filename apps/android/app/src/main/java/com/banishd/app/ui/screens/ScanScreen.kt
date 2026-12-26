@@ -102,6 +102,7 @@ import com.banishd.app.ui.theme.TextMuted
 import com.banishd.app.ui.theme.TextPrimary
 import com.banishd.app.ui.theme.TextSecondary
 import com.banishd.app.ui.theme.VaultAccent
+import com.banishd.app.ui.theme.VaultHighlight
 import com.banishd.app.ui.theme.VaultEmerald
 import com.banishd.app.ui.theme.VaultOnPrimary
 import com.banishd.app.ui.theme.VaultPrimary
@@ -390,7 +391,7 @@ private fun CameraPanel(
                         },
                         modifier = Modifier.matchParentSize()
                     )
-                    CodeFrame(if (state.isLooking) VaultAccent else Color.White.copy(alpha = 0.7f))
+                    CodeFrame(if (state.isLooking) VaultHighlight else Color.White.copy(alpha = 0.7f))
                 }
             } else {
                 Column(

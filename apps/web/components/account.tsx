@@ -15,7 +15,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           colorForeground: 'var(--ink)',
           colorMutedForeground: 'var(--dim)',
           colorPrimary: 'var(--primary)',
-          colorPrimaryForeground: '#fff',
+          colorPrimaryForeground: 'var(--on-primary)',
           colorInput: 'var(--bg)',
           colorInputForeground: 'var(--ink)',
           colorNeutral: 'var(--ink)',

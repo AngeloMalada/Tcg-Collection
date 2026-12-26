@@ -7,6 +7,7 @@ import type { GameSlug } from '@/lib/games'
 import { type Box, placeBeside, TOUR, type TourStep } from '@/lib/tour'
 import { actionButton } from './controls'
 import { Icon } from './icons'
+import { ThemePicker } from './themes'
 
 const StartTour = createContext(() => {})
 const CurrentStep = createContext<TourStep | undefined>(undefined)
@@ -137,7 +138,7 @@ function Tour(props: { slug: GameSlug; index: number; setIndex: (index: number) 
         aria-hidden
         style={hole}
         className={`absolute shadow-[0_0_0_200vmax_rgb(0_0_0/0.7)] motion-safe:transition-all motion-safe:duration-300 ${
-          found ? 'outline-2 outline-accent' : ''
+          found ? 'outline-2 outline-highlight' : ''
         } ${found?.round ? 'rounded-full' : 'rounded-xl'}`}
       />
       <div style={placeBeside(found?.box, screen)} className="absolute rounded-2xl border border-border bg-surface p-5 shadow-2xl">
@@ -145,6 +146,11 @@ function Tour(props: { slug: GameSlug; index: number; setIndex: (index: number) 
           <h2 className="text-lg font-semibold">{step.title}</h2>
           <p className="mt-1.5 text-sm text-pretty text-dim">{step.text}</p>
         </div>
+        {step.picksTheme && (
+          <div className="mt-4">
+            <ThemePicker />
+          </div>
+        )}
         <div className="mt-4 flex items-center gap-3">
           <span className="mono flex-1">
             {index + 1} of {TOUR.length}

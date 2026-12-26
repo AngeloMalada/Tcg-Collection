@@ -1,25 +1,114 @@
 @import 'tailwindcss';
 
-/* The Android app's palette (ui/theme/BanishdTheme.kt). Dark unless the light theme is chosen. */
-:root {
+/*
+ * The themes, see lib/themes.ts. The Android app has the same colours (ui/theme/BanishdTheme.kt).
+ * Any element can have a theme of its own, which is how the swatches show theirs.
+ */
+:root,
+[data-theme='purple'] {
   color-scheme: dark;
-  --bg: light-dark(#f6f3fc, #0d0818);
-  --surface: light-dark(#ffffff, #150e25);
-  --raised: light-dark(#f1ebfb, #201637);
-  --border: light-dark(#e1d7f2, #33264f);
-  --ink: light-dark(#1c1131, #f6f2ff);
-  --dim: light-dark(#564a6e, #b6aad0);
-  --muted: light-dark(#6a5d84, #9a8db8);
-  /* Behind white text: main buttons, chosen filters, the scan button. */
-  --primary: light-dark(#6b2fdc, #7b3ff2);
-  /* The same purple as a line, an icon or text. */
-  --accent: light-dark(#6b2fdc, #a97cff);
-  --gold: light-dark(#a84d08, #f59e0b);
-  --emerald: light-dark(#137638, #22c55e);
-  --danger: light-dark(#c81e1e, #f87171);
+  --bg: #0d0818;
+  --surface: #150e25;
+  --raised: #201637;
+  --border: #33264f;
+  --ink: #f6f2ff;
+  --dim: #b6aad0;
+  --muted: #9a8db8;
+  /* Behind on-primary: main buttons, chosen filters, the scan button. */
+  --primary: #7b3ff2;
+  --on-primary: #ffffff;
+  /* The same colour as a line, an icon or text. */
+  --accent: #a97cff;
+  /* The accent on something dark whatever the theme: the camera, and the tour’s shade. */
+  --highlight: #a97cff;
+  --gold: #f59e0b;
+  --emerald: #22c55e;
+  --danger: #f87171;
 }
-:root[data-theme='light'] {
+[data-theme='orange'] {
+  color-scheme: dark;
+  --bg: #140c06;
+  --surface: #20140b;
+  --raised: #302012;
+  --border: #4a331f;
+  --ink: #fff6ef;
+  --dim: #d0b8a5;
+  --muted: #b39a86;
+  --primary: #c2410c;
+  --on-primary: #ffffff;
+  --accent: #fb923c;
+  --highlight: #fb923c;
+  --gold: #facc15;
+  --emerald: #22c55e;
+  --danger: #f87171;
+}
+[data-theme='blue'] {
+  color-scheme: dark;
+  --bg: #070d1a;
+  --surface: #0d1628;
+  --raised: #15223b;
+  --border: #233555;
+  --ink: #f1f6ff;
+  --dim: #a9b9d4;
+  --muted: #8c9dbb;
+  --primary: #2563eb;
+  --on-primary: #ffffff;
+  --accent: #60a5fa;
+  --highlight: #60a5fa;
+  --gold: #f59e0b;
+  --emerald: #22c55e;
+  --danger: #f87171;
+}
+[data-theme='green'] {
+  color-scheme: dark;
+  --bg: #07130c;
+  --surface: #0d1d13;
+  --raised: #152b1d;
+  --border: #234431;
+  --ink: #f0fdf4;
+  --dim: #a8c7b3;
+  --muted: #8aab96;
+  --primary: #15803d;
+  --on-primary: #ffffff;
+  --accent: #4ade80;
+  --highlight: #4ade80;
+  --gold: #f59e0b;
+  --emerald: #22c55e;
+  --danger: #f87171;
+}
+[data-theme='white'] {
   color-scheme: light;
+  --bg: #f6f6f6;
+  --surface: #ffffff;
+  --raised: #ededed;
+  --border: #dcdcdc;
+  --ink: #111111;
+  --dim: #4a4a4a;
+  --muted: #636363;
+  --primary: #111111;
+  --on-primary: #ffffff;
+  --accent: #111111;
+  --highlight: #ffffff;
+  --gold: #a84d08;
+  --emerald: #137638;
+  --danger: #c81e1e;
+}
+[data-theme='black'] {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #0e0e0e;
+  --raised: #1c1c1c;
+  --border: #363636;
+  --ink: #ffffff;
+  --dim: #b8b8b8;
+  --muted: #969696;
+  --primary: #ffffff;
+  --on-primary: #000000;
+  --accent: #ffffff;
+  --highlight: #ffffff;
+  --gold: #f59e0b;
+  --emerald: #22c55e;
+  --danger: #f87171;
 }
 
 @theme inline {
@@ -31,10 +120,12 @@
   --color-dim: var(--dim);
   --color-muted: var(--muted);
   --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
   --color-gold: var(--gold);
   --color-emerald: var(--emerald);
   --color-danger: var(--danger);
   --color-accent: var(--accent);
+  --color-highlight: var(--highlight);
 }
 
 @layer base {
@@ -72,7 +163,7 @@
   @apply -mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0;
 }
 @utility pill {
-  @apply press flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-dim aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-white;
+  @apply press flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-dim aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-on-primary;
 }
 
 /* Something to press, which gives way a little. */
